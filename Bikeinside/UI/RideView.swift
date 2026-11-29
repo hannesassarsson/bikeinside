@@ -10,6 +10,7 @@ struct RideView: View {
         ZStack {
             if controller.isLoaded {
                 WorldView(controller: controller)
+                    .id(ObjectIdentifier(controller))
                     .ignoresSafeArea()
                     .transition(.opacity)
             }

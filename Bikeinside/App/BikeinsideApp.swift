@@ -69,6 +69,9 @@ struct RootView: View {
                                                 removal: .opacity.combined(with: .scale(scale: 1.02))))
                 case .ride(let controller):
                     RideView(controller: controller)
+                        // a new identity per ride, so a view leaving mid-transition is never
+                        // revived with the previous ride's 3D world inside it
+                        .id(ObjectIdentifier(controller))
                         .transition(.opacity)
                 case .summary(let record, let isNew, let update):
                     SummaryView(record: record, isNew: isNew, update: update)

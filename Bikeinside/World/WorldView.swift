@@ -10,10 +10,10 @@ struct WorldView: View {
         RealityView { content in
             guard let world = controller.world else { return }
             content.add(world.root)
-            subscription = content.subscribe(to: SceneEvents.Update.self) { event in
+            subscription = content.subscribe(to: SceneEvents.Update.self) { [weak controller] event in
                 let dt = event.deltaTime
                 MainActor.assumeIsolated {
-                    controller.frame(dt: dt)
+                    controller?.frame(dt: dt)
                 }
             }
         }
