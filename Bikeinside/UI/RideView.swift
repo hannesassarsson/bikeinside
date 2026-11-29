@@ -292,7 +292,7 @@ struct TopRightControls: View {
     let controller: RideController
 
     var body: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: 6) {
             Button { controller.autoPedal.toggle() } label: {
                 Label("Auto", systemImage: "figure.outdoor.cycle")
                     .foregroundStyle(controller.autoPedal ? Color.black : Color.white)
@@ -318,7 +318,8 @@ struct TopRightControls: View {
             }
             .help("Kortkommandon (H)")
         }
-        .buttonStyle(SecondaryButtonStyle())
+        .buttonStyle(SecondaryButtonStyle(horizontalPadding: 11))
+        .fixedSize()
     }
 }
 

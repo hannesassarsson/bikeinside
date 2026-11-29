@@ -107,12 +107,17 @@ struct PrimaryButtonStyle: ButtonStyle {
 }
 
 struct SecondaryButtonStyle: ButtonStyle {
+    /// Horizontal padding; icon-only buttons in tight rows use less.
+    var horizontalPadding: CGFloat = 16
+
     func makeBody(configuration: Configuration) -> some View {
         PressableLabel(isPressed: configuration.isPressed) { hovering in
             configuration.label
                 .font(.system(size: 14, weight: .semibold, design: .rounded))
                 .foregroundStyle(.white)
-                .padding(.horizontal, 16)
+                .lineLimit(1)
+                .fixedSize()
+                .padding(.horizontal, horizontalPadding)
                 .padding(.vertical, 9)
                 .background(Color.white.opacity(configuration.isPressed ? 0.20 : (hovering ? 0.15 : 0.10)), in: Capsule())
         }
