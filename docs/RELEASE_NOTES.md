@@ -6,6 +6,10 @@ Första gången: Systeminställningar → Integritet och säkerhet → *Öppna �
 Kräver macOS 15 (Sequoia) eller senare och en smart trainer med Bluetooth (FTMS) – eller cykla med tangentbordet för att prova.
 
 ### Nytt
+- Ny grafik: årstider (vår, sommar, höst, vinter), gräs och blommor längs vägen, träd som vajar i vinden
+- Vatten som glittrar, blöt väg med vattenpölar i regn, stänk från bakhjulet och snöfall på vintern
+- Sol och måne på himlen, stjärnor på kvällen, drivande moln och tända fönster i stugorna
+- Virtuella växlar, klubbar och topplistor för segment
 - Cykla din egen runda: importera GPX från Strava/Garmin
 - Dagsform från Garmin + incheckning som anpassar passet
 - Egna träningspass, planer, statistik och export till intervals.icu/.fit
