@@ -24,10 +24,41 @@ public struct WorldGeometry: Sendable {
     }
 }
 
+/// Graphics quality: trades scenery density and view distance for speed.
+public enum WorldQuality: String, Codable, Sendable, CaseIterable {
+    case low, medium, high
+
+    public var treeDensity: Double {
+        switch self {
+        case .low: return 0.35
+        case .medium: return 0.65
+        case .high: return 1
+        }
+    }
+
+    public var bushDensity: Double {
+        switch self {
+        case .low: return 0.3
+        case .medium: return 0.6
+        case .high: return 1
+        }
+    }
+
+    /// Multiplier on how far out trees are placed and how far the haze reaches.
+    public var viewScale: Double {
+        switch self {
+        case .low: return 0.6
+        case .medium: return 0.8
+        case .high: return 1
+        }
+    }
+
+    public var shadows: Bool { self != .low }
+}
+
 public enum WorldBuilder {
-    public static func build(route: Route, progress: (@Sendable (Double) -> Void)? = nil) -> WorldGeometry {
+    public static func build(route: Route, quality: WorldQuality = .high, progress: (@Sendable (Double) -> Void)? = nil) -> WorldGeometry {
         progress?(0.05)
-        // Long routes get a coarser grid and sparser forest so memory stays bounded.
         // Long routes get a coarser grid so the node count (memory, time) stays bounded.
         let long = route.length > 15_000
         let xs = route.points.map(\.x), zs = route.points.map(\.z)
@@ -39,7 +70,7 @@ public enum WorldBuilder {
         let chunks = terrain.meshChunks()
         progress?(0.55)
         var stats = WorldGeometry.Stats()
-        let scenery = buildScenery(route: route, terrain: terrain, stats: &stats)
+        let scenery = buildScenery(route: route, terrain: terrain, quality: quality, stats: &stats)
         progress?(0.85)
         let road = buildRoad(route: route)
         let arches = buildArches(route: route)
@@ -215,7 +246,7 @@ public enum WorldBuilder {
 
     // MARK: Scenery
 
-    static func buildScenery(route: Route, terrain: Terrain, stats: inout WorldGeometry.Stats) -> [Terrain.Chunk] {
+    static func buildScenery(route: Route, terrain: Terrain, quality: WorldQuality = .high, stats: inout WorldGeometry.Stats) -> [Terrain.Chunk] {
         let chunkSize = 64.0 * terrain.cellSize
         let chunkCols = Int((terrain.width / chunkSize).rounded(.up))
         let chunkRows = Int((terrain.depth / chunkSize).rounded(.up))
@@ -247,9 +278,12 @@ public enum WorldBuilder {
 
         // Trees: dense jittered grid near the road, sparse further out.
         let long = route.length > 15_000
-        let bands: [(spacing: Double, minD: Double, maxD: Double, lod: Int)] = long
+        let base: [(spacing: Double, minD: Double, maxD: Double, lod: Int)] = long
             ? [(12.5, 9, 150, 0), (34, 150, 650, 1)]
             : [(10.5, 9, 210, 0), (26, 210, 850, 1)]
+        // Lower quality: wider spacing (fewer trees) and a shorter forest band.
+        let k = 1 / quality.treeDensity.squareRoot()
+        let bands = base.map { (spacing: $0.spacing * k, minD: $0.minD, maxD: $0.maxD * quality.viewScale, lod: $0.lod) }
         for band in bands {
             var z = terrain.originZ
             while z < terrain.originZ + terrain.depth {
@@ -296,7 +330,7 @@ public enum WorldBuilder {
         Primitives.blob(into: &bush, center: Float3(0.6, 0.35, 0.3), radius: Float3(0.6, 0.5, 0.6), color: Float3(0.30, 0.48, 0.20), jitter: 0.2, seed: 22)
         var juniper = Mesh()
         Primitives.frustum(into: &juniper, center: Float3(), bottomRadius: 0.55, topRadius: 0, height: 2.6, sides: 6, color: Float3(0.16, 0.30, 0.20))
-        let bushSpacing = 7.0
+        let bushSpacing = 7.0 / quality.bushDensity.squareRoot()
         var bz = terrain.originZ
         while bz < terrain.originZ + terrain.depth {
             var bx = terrain.originX
@@ -317,7 +351,7 @@ public enum WorldBuilder {
         }
 
         // Rocks: more on mountains, a few boulders elsewhere.
-        let rockCount = route.theme == .mountain ? 1400 : (route.theme == .coast ? 1800 : 350)
+        let rockCount = Int(Double(route.theme == .mountain ? 1400 : (route.theme == .coast ? 1800 : 350)) * quality.treeDensity)
         var placed = 0, attempts = 0
         while placed < rockCount && attempts < rockCount * 20 {
             attempts += 1

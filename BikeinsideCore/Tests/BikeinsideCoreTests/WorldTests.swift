@@ -193,3 +193,14 @@ import Testing
         }
     }
 }
+
+@Suite struct QualityTests {
+    @Test func lowerQualityHasFewerTrees() {
+        let route = RouteBuilder.build(RouteLibrary.skogsslingan)
+        let lo = WorldBuilder.build(route: route, quality: .low)
+        let hi = WorldBuilder.build(route: route, quality: .high)
+        print("[quality] trees low \(lo.stats.trees) high \(hi.stats.trees) tris low \(lo.stats.triangles) high \(hi.stats.triangles)")
+        #expect(Double(lo.stats.trees) < Double(hi.stats.trees) * 0.5)
+        #expect(lo.stats.triangles < hi.stats.triangles)
+    }
+}

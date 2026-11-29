@@ -573,6 +573,7 @@ struct RidersPanel: View {
 
 struct StatusPanel: View {
     let controller: RideController
+    @Environment(AppModel.self) private var model
 
     var body: some View {
         let hud = controller.hud
@@ -605,6 +606,11 @@ struct StatusPanel: View {
                 if let err = controller.bluetooth.trainerControlError {
                     Text(err).font(.system(size: 11)).foregroundStyle(Theme.warn)
                 }
+            }
+            if model.settings.showFPS {
+                Text("\(Int(controller.fps.rounded())) FPS · grafik \(controller.quality.rawValue)")
+                    .font(.system(size: 11, weight: .semibold, design: .monospaced))
+                    .foregroundStyle(controller.fps < 30 ? Theme.warn : Theme.textSecondary)
             }
             if let mp = controller.multiplayer {
                 let others = hud.leaderboard.filter(\.isRemote).count

@@ -60,6 +60,17 @@ struct RootView: View {
             model.refreshHealth()
             ScreenshotDirector.startIfRequested(model: model)
         }
+        .alert("Återställ åkning?", isPresented: Binding(
+            get: { model.recoverableRide != nil && model.hasCompletedOnboarding && !model.isRiding },
+            set: { if !$0 && model.recoverableRide != nil { model.recoverRide(save: false) } })
+        ) {
+            Button("Spara i historiken") { model.recoverRide(save: true) }
+            Button("Släng", role: .destructive) { model.recoverRide(save: false) }
+        } message: {
+            if let r = model.recoverableRide {
+                Text("Appen avslutades mitt i en åkning på \(r.routeName) (\(Format.duration(Double(r.stats.duration))), \(Format.km(r.stats.distance)) km). Vill du spara den?")
+            }
+        }
         .sheet(isPresented: Binding(
             get: { !model.hasCompletedOnboarding },
             set: { if !$0 { model.hasCompletedOnboarding = true } })

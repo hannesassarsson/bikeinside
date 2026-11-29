@@ -28,10 +28,12 @@ final class WorldScene {
     private var hasCamera = false
 
     init(route: Route, geometry: WorldGeometry, rider: RiderProfile, bots botProfiles: [BotProfile], showNames: Bool,
-         weather: WeatherChoice = .day) throws {
+         weather: WeatherChoice = .day, quality: WorldQuality = .high) throws {
         self.route = route
         terrain = geometry.terrain
-        atmosphere = Atmosphere.forTheme(route.theme).with(weather)
+        var atmo = Atmosphere.forTheme(route.theme).with(weather)
+        atmo.fogEnd *= Float(quality.viewScale)
+        atmosphere = atmo
         let materials = try WorldMaterials(fogColor: atmosphere.fogLinear, fogEnd: atmosphere.fogEnd)
 
         // Sky dome (unlit, follows the camera) + image-based ambient light from the same sky.
@@ -80,7 +82,9 @@ final class WorldScene {
 
         // Sun with shadows that follow the camera.
         sun.light = DirectionalLightComponent(color: atmosphere.sunColor, intensity: atmosphere.sunIntensity)
-        sun.shadow = DirectionalLightComponent.Shadow(maximumDistance: 90, depthBias: 2)
+        if quality.shadows {
+            sun.shadow = DirectionalLightComponent.Shadow(maximumDistance: quality == .high ? 90 : 50, depthBias: 2)
+        }
         sun.orientation = simd_quatf(from: SIMD3(0, 0, -1), to: simd_normalize(atmosphere.sunDirection))
         root.addChild(sun)
 

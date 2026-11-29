@@ -140,6 +140,10 @@ final class ScreenshotDirector {
             c.finish(save: true)
             await wait(1.5)
             capture("10-sammanfattning")
+            if case .summary(let rec, _, _) = model.screen,
+               let png = ShareImage.png(for: rec, route: model.route(id: rec.routeId)) {
+                try? png.write(to: dir.appendingPathComponent("10b-delningsbild.png"))
+            }
             model.closeSummary()
             await wait(1.2)
             capture("11-historik")

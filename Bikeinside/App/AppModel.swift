@@ -79,6 +79,7 @@ final class AppModel {
         personalBests = storage.load([String: Double].self, from: "personal-bests.json") ?? [:]
         importedWorkouts = storage.load([Workout].self, from: "workouts.json") ?? []
         let store = Storage()
+        recoverableRide = store.loadCheckpoint()
         importedRoutes = store.load([ImportedRoute].self, from: "imported-routes.json") ?? []
         if let d = UserDefaults.standard.data(forKey: "checkIn") { checkIn = try? JSONDecoder().decode(CheckIn.self, from: d) }
         ghosts = store.load([String: GhostTrack].self, from: "ghosts.json") ?? [:]
@@ -213,13 +214,29 @@ final class AppModel {
             ghost: settings.ghostEnabled ? ghosts[route.id] : nil)
         let controller = RideController(config: config, bluetooth: bluetooth, settings: settings)
         controller.onFinish = { [weak self] record in self?.finishRide(record) }
+        controller.onCheckpoint = { [weak self] record in self?.storage.saveCheckpoint(record) }
         if selectedWorkout != nil, suggestedIntensity < 1 {
             controller.engine.workoutIntensity = suggestedIntensity
         }
         screen = .ride(controller)
     }
 
+    /// A ride that was in progress when the app quit unexpectedly.
+    var recoverableRide: RideRecord?
+
+    func recoverRide(save: Bool) {
+        if save, let r = recoverableRide, !history.contains(where: { $0.id == r.id }) {
+            history.insert(r.withoutSamples, at: 0)
+            history.sort { $0.startDate > $1.startDate }
+            storage.saveRide(r, index: history)
+            progression.apply(r, workoutCompleted: false, allRouteIds: RouteLibrary.all.map(\.id))
+        }
+        recoverableRide = nil
+        storage.clearCheckpoint()
+    }
+
     private func finishRide(_ record: RideRecord?) {
+        storage.clearCheckpoint()
         var workoutCompleted = false
         if case .ride(let c) = screen {
             workoutCompleted = c.engine.workoutStatus?.isFinished == true

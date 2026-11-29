@@ -75,6 +75,11 @@ final class RideController {
     @ObservationIgnored private var trainerAccumulator = 0.0
     @ObservationIgnored private let showNames: Bool
     @ObservationIgnored private let weather: WeatherChoice
+    @ObservationIgnored let quality: WorldQuality
+    /// Smoothed frames per second (shown when enabled in settings).
+    private(set) var fps: Double = 0
+    @ObservationIgnored private var fpsAccum = 0.0
+    @ObservationIgnored private var fpsFrames = 0
     /// Live multiplayer (nil when disabled in settings).
     let multiplayer: MultiplayerClient?
     @ObservationIgnored let coach: CoachAudio
@@ -86,7 +91,13 @@ final class RideController {
     private(set) var raceRemaining: Double?
     private(set) var raceInfo: RaceAnnouncement?
 
-    var usesVirtualPower: Bool { bluetooth.powerSource() == nil }
+    /// Keyboard power only when no power device is assigned at all. If a trainer
+    /// or power meter is assigned but silent, we record 0 W instead of made-up watts.
+    var usesVirtualPower: Bool { bluetooth.links[.trainer] == nil && bluetooth.links[.powerMeter] == nil }
+    /// A power device is assigned but not delivering data right now.
+    private(set) var sensorDropout = false
+    @ObservationIgnored private var checkpointAccum = 0.0
+    @ObservationIgnored var onCheckpoint: ((RideRecord) -> Void)?
 
     init(config: RideEngine.Configuration, bluetooth: BluetoothManager, settings: AppSettings) {
         engine = RideEngine(config: config)
@@ -98,6 +109,7 @@ final class RideController {
         trainerDifficulty = config.trainerDifficulty
         showNames = settings.showRiderNames
         weather = settings.weather
+        quality = settings.graphicsQuality
         multiplayer = settings.multiplayerEnabled
             ? MultiplayerClient(routeId: config.route.id, room: settings.multiplayerRoom) : nil
         virtualPower = (config.rider.ftp * 0.65).rounded()
@@ -122,13 +134,14 @@ final class RideController {
         let report: @Sendable (Double) -> Void = { [weak self] p in
             Task { @MainActor in self?.loadProgress = p }
         }
+        let quality = self.quality
         let geometry = await Task.detached(priority: .userInitiated) {
-            WorldBuilder.build(route: route, progress: report)
+            WorldBuilder.build(route: route, quality: quality, progress: report)
         }.value
         let rider = engine.config.rider
         let bots = engine.config.bots
         do {
-            world = try WorldScene(route: route, geometry: geometry, rider: rider, bots: bots, showNames: showNames, weather: weather)
+            world = try WorldScene(route: route, geometry: geometry, rider: rider, bots: bots, showNames: showNames, weather: weather, quality: quality)
         } catch {
             loadError = "Kunde inte bygga 3D-världen: \(error.localizedDescription)"
             return
@@ -148,9 +161,29 @@ final class RideController {
 
     func frame(dt: Double) {
         guard let world else { return }
+        fpsAccum += dt
+        fpsFrames += 1
+        if fpsAccum >= 1 {
+            fps = Double(fpsFrames) / fpsAccum
+            fpsAccum = 0
+            fpsFrames = 0
+        }
         let dt = min(max(dt, 0), 0.1)
         var inputs = bluetooth.inputs()
-        if inputs.power == nil {
+        let dropout = inputs.power == nil && !usesVirtualPower
+        if dropout != sensorDropout {
+            sensorDropout = dropout
+            if dropout {
+                push(Banner(symbol: "antenna.radiowaves.left.and.right.slash", title: "Ingen effekt från trainern",
+                            subtitle: "Försöker återansluta – trampa ett varv om den somnat", color: Theme.warn))
+                coach.say("Tappade anslutningen till trainern.", priority: true)
+            } else {
+                push(Banner(symbol: "checkmark.circle.fill", title: "Trainern är tillbaka", subtitle: "Data tas emot igen", color: Theme.good))
+            }
+        }
+        if dropout {
+            inputs.power = 0
+        } else if inputs.power == nil {
             if virtualFollowsTarget, ergEnabled, let target = engine.workoutStatus?.targetWatts {
                 virtualPower += (target - virtualPower) * Interp.damp(rate: 3, dt: dt)
             }
@@ -165,6 +198,13 @@ final class RideController {
             if !isPaused { mp.publish(engine.broadcastState(id: mp.id)) }
         }
         updateRace()
+
+        // Save progress every 30 s so a crash or power cut never loses the ride.
+        checkpointAccum += dt
+        if checkpointAccum >= 30, engine.samples.count >= 30 {
+            checkpointAccum = 0
+            onCheckpoint?(engine.finish(startDate: startDate))
+        }
 
         trainerAccumulator += dt
         if trainerAccumulator >= 0.1 {

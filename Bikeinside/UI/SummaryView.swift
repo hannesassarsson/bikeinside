@@ -1,3 +1,4 @@
+import AppKit
 import BikeinsideCore
 import Charts
 import SwiftUI
@@ -9,6 +10,8 @@ struct SummaryView: View {
     var update: Progression.Update? = nil
     @Environment(AppModel.self) private var model
     @State private var exporting = false
+    @State private var shareImage: PNGDocument?
+    @State private var copied = false
     @State private var ftpApplied = false
 
     var body: some View {
@@ -23,6 +26,23 @@ struct SummaryView: View {
                             .foregroundStyle(Theme.textSecondary)
                     }
                     Spacer()
+                    Menu {
+                        Button("Spara som bild…") {
+                            if let d = ShareImage.png(for: record, route: model.route(id: record.routeId)) { shareImage = PNGDocument(data: d) }
+                        }
+                        Button(copied ? "Kopierad!" : "Kopiera bild") {
+                            if let d = ShareImage.png(for: record, route: model.route(id: record.routeId)), let img = NSImage(data: d) {
+                                NSPasteboard.general.clearContents()
+                                NSPasteboard.general.writeObjects([img])
+                                copied = true
+                            }
+                        }
+                    } label: {
+                        Label("Dela bild", systemImage: "photo")
+                    }
+                    .menuStyle(.borderlessButton)
+                    .fixedSize()
+                    .buttonStyle(SecondaryButtonStyle())
                     Button {
                         exporting = true
                     } label: {
@@ -159,6 +179,8 @@ struct SummaryView: View {
             .frame(maxWidth: .infinity)
         }
         .background(Theme.background)
+        .fileExporter(isPresented: Binding(get: { shareImage != nil }, set: { if !$0 { shareImage = nil } }),
+                      document: shareImage, contentType: .png, defaultFilename: "Bikeinside-\(record.routeName).png") { _ in }
         .fileExporter(isPresented: $exporting, document: FITDocument(data: FITEncoder.encode(record)), contentType: .fitFile, defaultFilename: fileName) { _ in }
     }
 

@@ -61,6 +61,14 @@ struct ProfileView: View {
                         .frame(width: 280)
                         Toggle("Autopaus när du slutar trampa", isOn: $model.settings.autoPause)
                         Toggle("Visa namn ovanför medcyklister", isOn: $model.settings.showRiderNames)
+                        Picker("Grafik", selection: $model.settings.graphicsQuality) {
+                            Text("Låg (snabbast)").tag(WorldQuality.low)
+                            Text("Medel").tag(WorldQuality.medium)
+                            Text("Hög").tag(WorldQuality.high)
+                        }
+                        .pickerStyle(.segmented)
+                        .frame(width: 320)
+                        Toggle("Visa bildfrekvens (FPS) under åkning", isOn: $model.settings.showFPS)
                         Toggle("Röstcoach (svenska)", isOn: $model.settings.voiceCoach)
                         Toggle("Ljudeffekter och vindljud", isOn: $model.settings.soundEffects)
                         Toggle("Tävla mot spöket (ditt snabbaste varv)", isOn: $model.settings.ghostEnabled)

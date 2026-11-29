@@ -23,6 +23,16 @@ struct AppSettings: Codable, Equatable {
     var ghostEnabled: Bool = true
     var weather: WeatherChoice = .auto
     var intervalsAutoUpload: Bool = false
+    var graphicsQuality: WorldQuality = AppSettings.defaultQuality
+    var showFPS: Bool = false
+
+    static var defaultQuality: WorldQuality {
+        #if arch(arm64)
+        return .high
+        #else
+        return .low
+        #endif
+    }
 
     init() {}
 
@@ -45,6 +55,8 @@ struct AppSettings: Codable, Equatable {
         ghostEnabled = try c.decodeIfPresent(Bool.self, forKey: .ghostEnabled) ?? d.ghostEnabled
         weather = try c.decodeIfPresent(WeatherChoice.self, forKey: .weather) ?? d.weather
         intervalsAutoUpload = try c.decodeIfPresent(Bool.self, forKey: .intervalsAutoUpload) ?? d.intervalsAutoUpload
+        graphicsQuality = try c.decodeIfPresent(WorldQuality.self, forKey: .graphicsQuality) ?? d.graphicsQuality
+        showFPS = try c.decodeIfPresent(Bool.self, forKey: .showFPS) ?? d.showFPS
     }
 }
 
@@ -190,6 +202,21 @@ struct Storage {
         }
         save(index, to: "rides-index.json")
     }
+
+    // MARK: Crash recovery
+
+    private var checkpointURL: URL { root.appendingPathComponent("ride-in-progress.json") }
+
+    func saveCheckpoint(_ ride: RideRecord) {
+        if let data = try? Self.encoder.encode(ride) { try? data.write(to: checkpointURL, options: .atomic) }
+    }
+
+    func loadCheckpoint() -> RideRecord? {
+        guard let data = try? Data(contentsOf: checkpointURL) else { return nil }
+        return try? Self.decoder.decode(RideRecord.self, from: data)
+    }
+
+    func clearCheckpoint() { try? FileManager.default.removeItem(at: checkpointURL) }
 
     func loadRide(id: UUID) -> RideRecord? {
         guard let data = try? Data(contentsOf: ridesDir.appendingPathComponent("\(id.uuidString).json")) else { return nil }
