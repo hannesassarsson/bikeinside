@@ -76,6 +76,10 @@ final class RideController {
     @ObservationIgnored private let showNames: Bool
     @ObservationIgnored private let weather: WeatherChoice
     @ObservationIgnored let quality: WorldQuality
+    @ObservationIgnored private let club: String
+    @ObservationIgnored private let publishTimes: Bool
+    /// Top times for segments ridden this session (fetched when a segment starts).
+    private(set) var segmentLeaders: [String: [LeaderboardService.Entry]] = [:]
     /// Smoothed frames per second (shown when enabled in settings).
     private(set) var fps: Double = 0
     @ObservationIgnored private var fpsAccum = 0.0
@@ -110,6 +114,8 @@ final class RideController {
         showNames = settings.showRiderNames
         weather = settings.weather
         quality = settings.graphicsQuality
+        club = settings.club
+        publishTimes = settings.publishTimes
         multiplayer = settings.multiplayerEnabled
             ? MultiplayerClient(routeId: config.route.id, room: settings.multiplayerRoom) : nil
         virtualPower = (config.rider.ftp * 0.65).rounded()
@@ -261,6 +267,11 @@ final class RideController {
     private func handle(_ e: RideEvent) {
         switch e {
         case .segmentStarted(let s):
+            let segId = s.id
+            Task { [weak self] in
+                let top = await LeaderboardService.top(segmentId: segId, club: nil, limit: 3)
+                self?.segmentLeaders[segId] = top
+            }
             let grade = engine.route.averageGrade(from: s.startDistance, to: s.endDistance)
             push(Banner(
                 symbol: s.kind == .climb ? "mountain.2.fill" : "bolt.fill",
@@ -268,6 +279,17 @@ final class RideController {
                 subtitle: s.kind == .climb ? "\(Format.km(s.length, decimals: 1)) km · \(Format.percent(grade)) snitt" : "\(Int(s.length)) m – ge allt!",
                 color: s.kind == .climb ? Theme.accent : Theme.good))
         case .segmentFinished(let r):
+            if publishTimes, let seg = engine.route.segments.first(where: { $0.id == r.segmentId }) {
+                let name = engine.config.rider.name, weight = engine.config.rider.weightKg, c = club
+                Task { [weak self] in
+                    await LeaderboardService.submit(r, length: seg.length, name: name, club: c, weightKg: weight)
+                    let top = await LeaderboardService.top(segmentId: r.segmentId, club: nil, limit: 20)
+                    if let mine = top.first(where: \.is_me), let self {
+                        self.push(Banner(symbol: "list.number", title: "Plats \(mine.rank) på \(r.name)",
+                                         subtitle: "Topplistan för alla Pedly-cyklister", color: Theme.accentSecondary))
+                    }
+                }
+            }
             push(Banner(
                 symbol: r.isPersonalBest ? "trophy.fill" : "stopwatch",
                 title: "\(r.name): \(Format.duration(r.seconds))",

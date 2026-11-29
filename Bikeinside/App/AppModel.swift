@@ -13,7 +13,7 @@ final class AppModel {
     }
 
     enum Section: String, CaseIterable, Identifiable {
-        case ride, workouts, plan, history, devices, profile
+        case ride, workouts, plan, leaderboards, history, devices, profile
         var id: String { rawValue }
 
         var title: String {
@@ -23,6 +23,7 @@ final class AppModel {
             case .history: return "Historik"
             case .devices: return "Enheter"
             case .plan: return "Plan & statistik"
+            case .leaderboards: return "Topplistor"
             case .profile: return "Profil & inställningar"
             }
         }
@@ -34,6 +35,7 @@ final class AppModel {
             case .history: return "clock.arrow.circlepath"
             case .devices: return "antenna.radiowaves.left.and.right"
             case .plan: return "calendar"
+            case .leaderboards: return "trophy"
             case .profile: return "person.crop.circle"
             }
         }

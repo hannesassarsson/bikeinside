@@ -114,7 +114,8 @@ struct HUDOverlay: View {
                                      currentPower: hud.power3s, ergNote: ergNote(controller.engine))
                     }
                     if let seg = hud.segment {
-                        SegmentPanel(segment: seg.segment, progress: seg.progress, seconds: seg.seconds, route: controller.engine.route)
+                        SegmentPanel(segment: seg.segment, progress: seg.progress, seconds: seg.seconds, route: controller.engine.route,
+                                     leaders: controller.segmentLeaders[seg.segment.id] ?? [])
                     }
                     if controller.racePhase != .idle {
                         RacePanel(controller: controller)
@@ -523,6 +524,7 @@ struct SegmentPanel: View {
     let progress: Double
     let seconds: Double
     let route: Route
+    var leaders: [LeaderboardService.Entry] = []
 
     var body: some View {
         let isClimb = segment.kind == .climb
@@ -545,6 +547,14 @@ struct SegmentPanel: View {
             }
             .font(.system(size: 11, weight: .semibold))
             .foregroundStyle(Theme.textSecondary)
+            ForEach(leaders) { e in
+                HStack {
+                    Text("\(e.rank). \(e.name)").font(.system(size: 11, weight: e.is_me ? .heavy : .semibold))
+                        .foregroundStyle(e.is_me ? Theme.accent : .white)
+                    Spacer()
+                    Text(Format.duration(e.seconds)).font(.system(size: 11, weight: .bold, design: .rounded)).monospacedDigit()
+                }
+            }
         }
         .padding(14)
         .glass()

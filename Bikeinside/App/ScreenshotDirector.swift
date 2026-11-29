@@ -151,6 +151,9 @@ final class ScreenshotDirector {
             model.section = .plan
             await wait(1.5)
             capture("12-plan-statistik")
+            model.section = .leaderboards
+            await wait(3)
+            capture("13-topplistor")
         }
         log("done")
         NSApp.terminate(nil)

@@ -54,6 +54,7 @@ struct HomeView: View {
                     case .history: HistoryView()
                     case .devices: DevicesView()
                     case .plan: PlanStatsView()
+                    case .leaderboards: LeaderboardsView()
                     case .profile: ProfileView()
                     }
                 }
