@@ -353,6 +353,7 @@ public enum Primitives {
             frustum(into: &m, center: Float3(0, 1.8, 0), bottomRadius: 3.0, topRadius: 0, height: 14, sides: 5, color: needles)
         }
         m.applySway(height: 16, maxSway: 0.8)
+        m.applyHeightShade(height: 12, minFactor: detail ? 0.55 : 0.7)
         return m
     }
 
@@ -365,6 +366,7 @@ public enum Primitives {
         m.setKind(.needles)
         blob(into: &m, center: Float3(0, 12.5, 0), radius: Float3(3.4, 2.4, 3.4), color: crown, subdivide: false, jitter: detail ? 0.18 : 0, seed: 3)
         m.applySway(height: 15, maxSway: 0.8)
+        m.applyHeightShade(height: 14, minFactor: 0.7)
         return m
     }
 
@@ -382,6 +384,7 @@ public enum Primitives {
         m.setKind(.leaves)
         blob(into: &m, center: Float3(0, 8.6, 0), radius: Float3(2.6, 3.6, 2.6), color: leaves, subdivide: false, jitter: detail ? 0.14 : 0.05, seed: 9)
         m.applySway(height: 12, maxSway: 1)
+        m.applyHeightShade(height: 11, minFactor: 0.72)
         return m
     }
 
@@ -474,6 +477,104 @@ public enum Primitives {
                 box(into: &m, min: Float3(x0, y0, -0.15), max: Float3(x0 + w, y0 + 0.6, 0.15), color: c)
             }
         }
+        return m
+    }
+}
+
+// MARK: Ground cover and baked occlusion
+
+extension Mesh {
+    /// Baked ambient occlusion for upright props: darkens vertices towards
+    /// y = 0 (the base of a tree or bush sits in its own shadow).
+    public mutating func applyHeightShade(height: Float, minFactor: Float) {
+        for k in 0..<vertexCount {
+            let f = max(0, min(1, positions[k].y / height))
+            colors[k] *= minFactor + (1 - minFactor) * f.squareRoot()
+        }
+    }
+
+    /// Two-sided triangle (for thin things such as grass blades and petals).
+    mutating func addDoubleTriangle(_ a: Float3, _ b: Float3, _ c: Float3, color: Float3, tipColor: Float3? = nil) {
+        let n = Mesh.faceNormal(a, b, c)
+        let tip = tipColor ?? color
+        // Lean the normals upwards so blades catch the sky light like a meadow does.
+        let up = Mesh.normalize(n * 0.4 + Float3(0, 1, 0))
+        let down = Mesh.normalize(-n * 0.4 + Float3(0, 1, 0))
+        var i = addVertex(a, normal: up, color: color)
+        addVertex(b, normal: up, color: color)
+        addVertex(c, normal: up, color: tip)
+        indices.append(contentsOf: [i, i + 1, i + 2])
+        i = addVertex(a, normal: down, color: color)
+        addVertex(c, normal: down, color: tip)
+        addVertex(b, normal: down, color: color)
+        indices.append(contentsOf: [i, i + 1, i + 2])
+    }
+}
+
+extension Primitives {
+    /// A tuft of grass blades (~0.5 m), tagged `.grass` with sway at the tips.
+    public static func grassTuft(seed: UInt64) -> Mesh {
+        var m = Mesh()
+        m.setKind(.grass)
+        var rng = SeededRandom(seed: seed)
+        let blades = 5
+        for b in 0..<blades {
+            let a = Float(b) / Float(blades) * 2 * .pi + Float(rng.range(-0.3, 0.3))
+            let r = Float(rng.range(0.02, 0.12))
+            let base = Float3(cos(a) * r, 0, sin(a) * r)
+            let h = Float(rng.range(0.32, 0.62))
+            let lean = Float(rng.range(0.08, 0.22))
+            let tip = base + Float3(cos(a) * lean, h, sin(a) * lean)
+            let side = Float3(-sin(a), 0, cos(a)) * 0.035
+            let green = Float3(0.30, 0.50, 0.16) * Float(rng.range(0.85, 1.15))
+            m.addDoubleTriangle(base - side, base + side, tip, color: green * 0.55, tipColor: green * 1.1)
+        }
+        m.applySway(height: 0.6)
+        return m
+    }
+
+    /// Wildflowers: buttercups (yellow), daisies (white) or a lupin stand
+    /// (purple/pink spikes), with a few leaves. Tagged `.grass`.
+    public static func flowers(kind: Int, seed: UInt64) -> Mesh {
+        var m = Mesh()
+        m.setKind(.grass)
+        var rng = SeededRandom(seed: seed)
+        let stem = Float3(0.26, 0.44, 0.15)
+        switch kind % 3 {
+        case 0, 1:
+            let head = kind % 3 == 0 ? Float3(1.0, 0.82, 0.10) : Float3(0.96, 0.96, 0.92)
+            for _ in 0..<5 {
+                let p = Float3(Float(rng.range(-0.25, 0.25)), 0, Float(rng.range(-0.25, 0.25)))
+                let h = Float(rng.range(0.28, 0.5))
+                let top = p + Float3(0, h, 0)
+                m.addDoubleTriangle(p + Float3(-0.012, 0, 0), p + Float3(0.012, 0, 0), top, color: stem * 0.6, tipColor: stem)
+                // a small star of petals
+                let r: Float = 0.05
+                for k in 0..<3 {
+                    let a = Float(k) / 3 * 2 * .pi + Float(rng.range(0, 1))
+                    let d = Float3(cos(a), 0, sin(a))
+                    let e = Float3(-d.z, 0, d.x)
+                    m.addDoubleTriangle(top + d * r + e * 0.025, top - d * r + e * 0.025, top - d * r - e * 0.025 + Float3(0, 0.01, 0), color: head)
+                    m.addDoubleTriangle(top + d * r + e * 0.025, top - d * r - e * 0.025 + Float3(0, 0.01, 0), top + d * r - e * 0.025, color: head)
+                }
+            }
+        default:
+            let colors: [Float3] = [Float3(0.45, 0.28, 0.72), Float3(0.80, 0.42, 0.66), Float3(0.36, 0.34, 0.80)]
+            for _ in 0..<3 {
+                let p = Float3(Float(rng.range(-0.3, 0.3)), 0, Float(rng.range(-0.3, 0.3)))
+                let h = Float(rng.range(0.55, 0.85))
+                let c = colors[Int(rng.unit() * 3) % 3]
+                m.addDoubleTriangle(p + Float3(-0.015, 0, 0), p + Float3(0.015, 0, 0), p + Float3(0, h, 0), color: stem * 0.6, tipColor: stem)
+                frustum(into: &m, center: p + Float3(0, h - 0.05, 0), bottomRadius: 0.06, topRadius: 0, height: 0.38, sides: 4, color: c)
+                // palmate leaves near the ground
+                for k in 0..<3 {
+                    let a = Float(k) / 3 * 2 * .pi
+                    let d = Float3(cos(a), 0, sin(a))
+                    m.addDoubleTriangle(p + Float3(0, 0.12, 0), p + d * 0.18 + Float3(-d.z, 0.16, d.x) * 0.06, p + d * 0.2 + Float3(0, 0.1, 0), color: stem * 0.8)
+                }
+            }
+        }
+        m.applySway(height: 0.9)
         return m
     }
 }

@@ -40,6 +40,54 @@ import Testing
         #expect(Primitives.cottage().tags.contains { SurfaceKind.kind(of: $0) == .glow })
     }
 
+    @Test func seasonsFollowTheCalendarAndRepaintTheWorld() throws {
+        #expect(Season.forMonth(1) == .winter)
+        #expect(Season.forMonth(4) == .spring)
+        #expect(Season.forMonth(7) == .summer)
+        #expect(Season.forMonth(10) == .autumn)
+        #expect(Season.forMonth(12) == .winter)
+        let route = RouteBuilder.build(try #require(RouteLibrary.blueprint(id: "skogsslingan")))
+        let summer = WorldBuilder.build(route: route, quality: .medium, season: .summer)
+        let winter = WorldBuilder.build(route: route, quality: .medium, season: .winter)
+        let autumn = WorldBuilder.build(route: route, quality: .medium, season: .autumn)
+        #expect(summer.stats.groundCover > 1000)
+        #expect(winter.stats.groundCover == 0)
+        func brightness(_ w: WorldGeometry) -> Float {
+            var sum: Float = 0, n: Float = 0
+            for c in w.terrainChunks { for col in c.mesh.colors { sum += col.x + col.y + col.z; n += 3 } }
+            return sum / n
+        }
+        #expect(brightness(winter) > brightness(summer) + 0.3) // snow
+        // bare birches: no leaf triangles left in winter, but plenty in summer
+        func leafTriangles(_ w: WorldGeometry) -> Int {
+            w.sceneryChunks.reduce(0) { acc, c in
+                var k = 0, t = 0
+                while k + 2 < c.mesh.indices.count {
+                    if SurfaceKind.kind(of: c.mesh.tags[Int(c.mesh.indices[k])]) == .leaves { t += 1 }
+                    k += 3
+                }
+                return acc + t
+            }
+        }
+        #expect(leafTriangles(summer) > 1000)
+        #expect(leafTriangles(winter) == 0)
+        // autumn leaves are warm (red > green) somewhere
+        let warm = autumn.sceneryChunks.contains { c in
+            c.mesh.colors.indices.contains { SurfaceKind.kind(of: c.mesh.tags[$0]) == .leaves && c.mesh.colors[$0].x > c.mesh.colors[$0].y * 1.4 }
+        }
+        #expect(warm)
+    }
+
+    @Test func groundCoverPrototypesAreTaggedAndSway() {
+        let tuft = Primitives.grassTuft(seed: 1)
+        #expect(tuft.tags.allSatisfy { SurfaceKind.kind(of: $0) == .grass })
+        #expect(tuft.tags.contains { SurfaceKind.sway(of: $0) > 5 })
+        for k in 0..<3 {
+            let f = Primitives.flowers(kind: k, seed: 2)
+            #expect(f.vertexCount > 20 && f.vertexCount < 400)
+        }
+    }
+
     @Test func appendTransformsAndKeepsNormalsUnit() {
         var src = Mesh()
         Primitives.box(into: &src, min: Float3(0, 0, 0), max: Float3(1, 1, 1), color: Float3(1, 0, 0))
@@ -72,7 +120,7 @@ import Testing
         let elapsed = Date().timeIntervalSince(t0)
         let sceneryVerts = world.sceneryChunks.reduce(0) { $0 + $1.mesh.vertexCount }
         let terrainVerts = world.terrainChunks.reduce(0) { $0 + $1.mesh.vertexCount }
-        print("[world] \(route.name): \(String(format: "%.2f", elapsed)) s, grid \(world.terrain.cols)x\(world.terrain.rows), trees \(world.stats.trees), rocks \(world.stats.rocks), houses \(world.stats.houses), tris \(world.stats.triangles), terrainVerts \(terrainVerts), sceneryVerts \(sceneryVerts), chunks \(world.terrainChunks.count)/\(world.sceneryChunks.count)")
+        print("[world] \(route.name): \(String(format: "%.2f", elapsed)) s, grid \(world.terrain.cols)x\(world.terrain.rows), trees \(world.stats.trees), rocks \(world.stats.rocks), houses \(world.stats.houses), cover \(world.stats.groundCover), tris \(world.stats.triangles), terrainVerts \(terrainVerts), sceneryVerts \(sceneryVerts), chunks \(world.terrainChunks.count)/\(world.sceneryChunks.count)")
 
         let terrain = world.terrain
         // Road bed sits just below the road everywhere along the route.
@@ -109,7 +157,8 @@ import Testing
         }
         #expect(world.stats.trees > 2000)
         #expect(world.stats.houses > 5)
-        #expect(sceneryVerts < 3_000_000, "scenery too heavy")
+        // ~28 bytes per vertex: 3.4M ≈ 95 MB of vertex data on the high preset (incl. roadside grass)
+        #expect(sceneryVerts < 3_400_000, "scenery too heavy")
         #expect(!world.road.isEmpty && !world.arches.isEmpty)
         // all indices in range
         for chunk in world.terrainChunks + world.sceneryChunks {

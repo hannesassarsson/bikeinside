@@ -22,6 +22,7 @@ struct AppSettings: Codable, Equatable {
     /// Race your fastest previous lap on the route.
     var ghostEnabled: Bool = true
     var weather: WeatherChoice = .auto
+    var season: SeasonChoice = .auto
     var intervalsAutoUpload: Bool = false
     var graphicsQuality: WorldQuality = AppSettings.defaultQuality
     var showFPS: Bool = false
@@ -58,11 +59,50 @@ struct AppSettings: Codable, Equatable {
         soundEffects = try c.decodeIfPresent(Bool.self, forKey: .soundEffects) ?? d.soundEffects
         ghostEnabled = try c.decodeIfPresent(Bool.self, forKey: .ghostEnabled) ?? d.ghostEnabled
         weather = try c.decodeIfPresent(WeatherChoice.self, forKey: .weather) ?? d.weather
+        season = try c.decodeIfPresent(SeasonChoice.self, forKey: .season) ?? d.season
         intervalsAutoUpload = try c.decodeIfPresent(Bool.self, forKey: .intervalsAutoUpload) ?? d.intervalsAutoUpload
         graphicsQuality = try c.decodeIfPresent(WorldQuality.self, forKey: .graphicsQuality) ?? d.graphicsQuality
         showFPS = try c.decodeIfPresent(Bool.self, forKey: .showFPS) ?? d.showFPS
         club = try c.decodeIfPresent(String.self, forKey: .club) ?? d.club
         publishTimes = try c.decodeIfPresent(Bool.self, forKey: .publishTimes) ?? d.publishTimes
+    }
+}
+
+/// Time of year for the scenery.
+enum SeasonChoice: String, Codable, CaseIterable, Identifiable {
+    case auto, spring, summer, autumn, winter
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .auto: return "Efter datum"
+        case .spring: return "Vår"
+        case .summer: return "Sommar"
+        case .autumn: return "Höst"
+        case .winter: return "Vinter"
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .auto: return "calendar"
+        case .spring: return "camera.macro"
+        case .summer: return "sun.max"
+        case .autumn: return "leaf.fill"
+        case .winter: return "snowflake"
+        }
+    }
+
+    /// Resolves `.auto` from today's date.
+    func resolved(now: Date = Date()) -> Season {
+        switch self {
+        case .auto: return Season.forMonth(Calendar.current.component(.month, from: now))
+        case .spring: return .spring
+        case .summer: return .summer
+        case .autumn: return .autumn
+        case .winter: return .winter
+        }
     }
 }
 

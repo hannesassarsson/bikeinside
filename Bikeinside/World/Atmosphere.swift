@@ -44,6 +44,13 @@ struct Atmosphere {
 
     /// Rain particles around the camera.
     var rain = false
+    /// Falling snow instead of rain (rain in winter).
+    var snow = false
+    /// Whether the sun (or moon) disc is visible through the clouds.
+    var showsSun = true
+
+    /// Dark sky: stars, moon instead of sun.
+    var isNight: Bool { (zenith.x + zenith.y + zenith.z) / 3 < 0.15 }
 
     /// Applies time of day / weather on top of the theme's base look.
     func with(_ w: WeatherChoice) -> Atmosphere {
@@ -68,6 +75,7 @@ struct Atmosphere {
             a.ambientExponent = -1.2
             a.cloudiness = 0.15
         case .overcast:
+            a.showsSun = false
             a.zenith = SIMD3(0.52, 0.56, 0.62)
             a.horizon = SIMD3(0.72, 0.74, 0.77)
             a.sunIntensity *= 0.35
@@ -75,6 +83,7 @@ struct Atmosphere {
             a.cloudiness = 0.95
             a.fogEnd *= 0.8
         case .rain:
+            a.showsSun = false
             a.zenith = SIMD3(0.36, 0.40, 0.46)
             a.horizon = SIMD3(0.56, 0.59, 0.63)
             a.sunIntensity *= 0.22
@@ -83,12 +92,35 @@ struct Atmosphere {
             a.fogEnd *= 0.5
             a.rain = true
         case .fog:
+            a.showsSun = false
             a.zenith = SIMD3(0.70, 0.73, 0.76)
             a.horizon = SIMD3(0.80, 0.82, 0.84)
             a.sunIntensity *= 0.45
             a.ambientExponent = 0.7
             a.cloudiness = 0.6
             a.fogEnd = 420
+        }
+        return a
+    }
+
+    /// Seasonal tweaks: low, cool winter light with a white haze; warm autumn sun.
+    func with(_ season: Season) -> Atmosphere {
+        var a = self
+        switch season {
+        case .winter:
+            if !isNight {
+                a.horizon = a.horizon + (SIMD3(0.88, 0.90, 0.94) - a.horizon) * 0.45
+                a.sunIntensity *= 0.85
+            }
+            if a.rain {
+                a.rain = false // it snows instead: no wet roads
+                a.snow = true
+                a.fogEnd *= 0.8
+            }
+        case .autumn:
+            a.sunColor = a.sunColor.blended(withFraction: 0.15, of: NSColor(calibratedRed: 1, green: 0.78, blue: 0.5, alpha: 1)) ?? a.sunColor
+        case .spring, .summer:
+            break
         }
         return a
     }
@@ -103,6 +135,10 @@ struct Atmosphere {
         let h = w / 2
         var pixels = [UInt8](repeating: 255, count: w * h * 4)
         let noise = ValueNoise2D(seed: seed)
+        let night = isNight
+        // Clouds are lit by the sky: bright by day, dim grey-blue at night.
+        let dayness = Interp.clamp((horizon.x + horizon.y + horizon.z) / 3 * 1.6, 0.18, 1)
+        var starRng = SeededRandom(seed: seed &+ 7)
         for y in 0..<h {
             let elev = (0.5 - (Double(y) + 0.5) / Double(h)) * .pi // +π/2 top … −π/2 bottom
             let up = max(sin(elev), 0)
@@ -116,8 +152,17 @@ struct Atmosphere {
                     let n = noise.fbm(cos(u) * r * 1.2 + 10, sin(u) * r * 1.2 - 4, octaves: 5) * 0.5 + 0.5
                     let cover = Interp.smoothstep(1 - cloudiness * 0.9, 1.05 - cloudiness * 0.5, n)
                     let fade = Interp.smoothstep(0.02, 0.25, elev)
-                    let cloud = SIMD3<Double>(0.97, 0.97, 0.98) * (0.86 + 0.14 * up)
+                    let cloud = SIMD3<Double>(0.97, 0.97, 0.98) * (0.86 + 0.14 * up) * dayness
                     c = c + (cloud - c) * (cover * fade * 0.85)
+                    if night {
+                        // stars where the sky is clear, fading towards the hazy horizon
+                        let roll = starRng.unit()
+                        if roll > 0.9965 {
+                            let b = (roll - 0.9965) / 0.0035
+                            let s = (0.35 + 0.65 * b * b) * (1 - cover) * Interp.smoothstep(0.06, 0.4, elev)
+                            c += SIMD3(0.95, 0.96, 1.0) * s
+                        }
+                    }
                 }
                 let i = (y * w + x) * 4
                 pixels[i] = UInt8(Interp.clamp(c.x, 0, 1) * 255)

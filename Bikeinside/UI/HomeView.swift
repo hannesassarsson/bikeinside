@@ -126,6 +126,12 @@ struct StartRideView: View {
                     }
                 }
                 .frame(width: 220)
+                Picker("Årstid", selection: $model.settings.season) {
+                    ForEach(SeasonChoice.allCases) { s in
+                        Label(s.title, systemImage: s.symbol).tag(s)
+                    }
+                }
+                .frame(width: 190)
             }
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 250), spacing: 16)], spacing: 16) {
                 ForEach(RouteLibrary.all, id: \.id) { bp in

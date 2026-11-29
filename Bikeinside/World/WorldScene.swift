@@ -19,6 +19,11 @@ final class WorldScene {
     private var iblEntity: Entity?
     private var ghost: RiderEntity?
     private var rainEntity: Entity?
+    /// Spray thrown up by the rear wheel on wet roads.
+    private var sprayEntity: Entity?
+    /// Sun or moon disc (with glow), kept far away in the sun's direction.
+    private var sunDisc: Entity?
+    private var skyAngle: Float = 0
     private let route: Route
     private let terrain: Terrain
     private let atmosphere: Atmosphere
@@ -31,13 +36,14 @@ final class WorldScene {
          weather: WeatherChoice = .day, quality: WorldQuality = .high) throws {
         self.route = route
         terrain = geometry.terrain
-        var atmo = Atmosphere.forTheme(route.theme).with(weather)
+        var atmo = Atmosphere.forTheme(route.theme).with(weather).with(geometry.season)
         atmo.fogEnd *= Float(quality.viewScale)
         atmosphere = atmo
         let materials = try WorldMaterials(fogColor: atmosphere.fogLinear, fogEnd: atmosphere.fogEnd, wet: atmosphere.rain)
 
         // Sky dome (unlit, follows the camera) + image-based ambient light from the same sky.
-        let skyImage = atmosphere.skyImage(seed: route.seed)
+        // Night skies get a sharper texture so stars are points, not blobs.
+        let skyImage = atmosphere.skyImage(seed: route.seed, width: atmosphere.isNight ? 2048 : 1024)
         var skyMaterial = UnlitMaterial(color: atmosphere.horizonNSColor)
         skyMaterial.faceCulling = .front
         let skyEntity = ModelEntity(mesh: .generateSphere(radius: 1), materials: [skyMaterial])
@@ -76,7 +82,10 @@ final class WorldScene {
         for c in geometry.sceneryChunks { try add(c.mesh, material: materials.ground, shadows: true) }
         try add(geometry.road, material: materials.ground, shadows: false)
         try add(geometry.arches, material: materials.ground, shadows: true)
-        if let w = geometry.water { try add(w, material: materials.water, shadows: false) }
+        if let w = geometry.water {
+            // Frozen lakes are matte ice, not glittering water.
+            try add(w, material: geometry.season.hasIce ? materials.ground : materials.water, shadows: false)
+        }
         try add(geometry.backdrop, material: materials.distant, shadows: false)
         try add(geometry.furniture, material: materials.ground, shadows: true)
 
@@ -115,6 +124,54 @@ final class WorldScene {
         riderMaterial = materials.ground
         iblEntity = ibl
 
+        if atmosphere.showsSun {
+            let disc = Self.makeSunDisc(color: atmosphere.sunColor, moon: atmosphere.isNight)
+            root.addChild(disc)
+            sunDisc = disc
+        }
+
+        if atmosphere.snow {
+            // Snowflakes drifting down around the camera.
+            var p = ParticleEmitterComponent()
+            p.emitterShape = .box
+            p.emitterShapeSize = SIMD3(30, 1, 30)
+            p.birthLocation = .volume
+            p.emissionDirection = SIMD3(0.15, -1, 0.05)
+            p.speed = 1.6
+            p.speedVariation = 0.6
+            p.mainEmitter.birthRate = 2600
+            p.mainEmitter.lifeSpan = 7
+            p.mainEmitter.size = 0.045
+            p.mainEmitter.sizeVariation = 0.02
+            p.mainEmitter.color = .constant(.single(NSColor(calibratedWhite: 1, alpha: 0.9)))
+            p.mainEmitter.noiseStrength = 0.4
+            p.mainEmitter.noiseScale = 1.5
+            let e = Entity()
+            e.components.set(p)
+            root.addChild(e)
+            rainEntity = e
+        }
+
+        if atmosphere.rain {
+            // Spray from the rear wheel (local +Z = backwards, see update()).
+            var s = ParticleEmitterComponent()
+            s.emitterShape = .point
+            s.emissionDirection = SIMD3(0, 0.55, 1)
+            s.speed = 2.6
+            s.speedVariation = 1.0
+            s.mainEmitter.birthRate = 900
+            s.mainEmitter.lifeSpan = 0.45
+            s.mainEmitter.spreadingAngle = 0.35
+            s.mainEmitter.size = 0.012
+            s.mainEmitter.stretchFactor = 4
+            s.mainEmitter.acceleration = SIMD3(0, -9.8, 0)
+            s.mainEmitter.color = .constant(.single(NSColor(calibratedWhite: 0.85, alpha: 0.55)))
+            let spray = Entity()
+            spray.components.set(s)
+            root.addChild(spray)
+            sprayEntity = spray
+        }
+
         if atmosphere.rain {
             // Streaks of rain in a box that follows the camera.
             var p = ParticleEmitterComponent()
@@ -133,6 +190,25 @@ final class WorldScene {
             root.addChild(e)
             rainEntity = e
         }
+    }
+
+    /// Bright core plus two soft halos (constant-opacity spheres; robust on all GPUs).
+    private static func makeSunDisc(color: NSColor, moon: Bool) -> Entity {
+        let e = Entity()
+        let c = color.usingColorSpace(.sRGB) ?? color
+        let core = moon ? NSColor(calibratedRed: 0.92, green: 0.94, blue: 1.0, alpha: 1)
+            : NSColor(calibratedRed: 1, green: min(1, c.greenComponent * 1.05 + 0.1), blue: min(1, c.blueComponent * 1.05 + 0.15), alpha: 1)
+        let layers: [(radius: Float, opacity: Float)] = moon
+            ? [(42, 1), (95, 0.10), (220, 0.04)]
+            : [(55, 1), (150, 0.22), (420, 0.08)]
+        for l in layers {
+            var m = UnlitMaterial(color: core)
+            if l.opacity < 1 { m.blending = .transparent(opacity: .init(floatLiteral: l.opacity)) }
+            let s = ModelEntity(mesh: .generateSphere(radius: l.radius), materials: [m])
+            s.components.set(DynamicLightShadowComponent(castsShadow: false))
+            e.addChild(s)
+        }
+        return e
     }
 
     private func applyLighting(_ e: Entity) {
@@ -217,7 +293,17 @@ final class WorldScene {
         updateCamera(rider: me.position, heading: me.heading, grade: me.grade, mode: cameraMode, dt: dt)
         player.isHidden = cameraMode == .firstPerson
         sky.position = camPos
+        // clouds drift slowly across the sky
+        skyAngle += Float(dt) * 0.0025
+        sky.orientation = simd_quatf(angle: skyAngle, axis: SIMD3(0, 1, 0))
+        sunDisc?.position = camPos - simd_normalize(atmosphere.sunDirection) * 7000
         rainEntity?.position = camPos + SIMD3(0, 9, 0)
+        if let spray = sprayEntity {
+            let fwd = simd_normalize(SIMD3<Float>(me.heading.x, 0, me.heading.y))
+            spray.position = me.position - fwd * 0.55 + SIMD3(0, 0.12, 0)
+            spray.orientation = simd_quatf(from: SIMD3(0, 0, 1), to: -fwd)
+            spray.isEnabled = engine.speed > 2.5 && cameraMode != .firstPerson
+        }
     }
 
     private func updateCamera(rider p: SIMD3<Float>, heading h: SIMD2<Float>, grade: Float, mode: CameraMode, dt: Double) {

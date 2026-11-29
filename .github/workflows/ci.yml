@@ -62,7 +62,7 @@ jobs:
           retention-days: 14
       - name: Screenshots
         continue-on-error: true
-        timeout-minutes: 10
+        timeout-minutes: 14
         run: |
           mkdir -p shots
           python3 -m venv /tmp/rt && /tmp/rt/bin/pip install -q websockets || true

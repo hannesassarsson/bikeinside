@@ -75,6 +75,7 @@ final class RideController {
     @ObservationIgnored private var trainerAccumulator = 0.0
     @ObservationIgnored private let showNames: Bool
     @ObservationIgnored private let weather: WeatherChoice
+    @ObservationIgnored private let season: Season
     @ObservationIgnored let quality: WorldQuality
     @ObservationIgnored private let club: String
     @ObservationIgnored private let publishTimes: Bool
@@ -113,6 +114,7 @@ final class RideController {
         trainerDifficulty = config.trainerDifficulty
         showNames = settings.showRiderNames
         weather = settings.weather
+        season = settings.season.resolved()
         quality = settings.graphicsQuality
         club = settings.club
         publishTimes = settings.publishTimes
@@ -140,9 +142,9 @@ final class RideController {
         let report: @Sendable (Double) -> Void = { [weak self] p in
             Task { @MainActor in self?.loadProgress = p }
         }
-        let quality = self.quality
+        let quality = self.quality, season = self.season
         let geometry = await Task.detached(priority: .userInitiated) {
-            WorldBuilder.build(route: route, quality: quality, progress: report)
+            WorldBuilder.build(route: route, quality: quality, season: season, progress: report)
         }.value
         let rider = engine.config.rider
         let bots = engine.config.bots

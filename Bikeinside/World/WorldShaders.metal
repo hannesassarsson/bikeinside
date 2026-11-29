@@ -99,10 +99,9 @@ static void bikeinsideShade(realitykit::surface_parameters params, half roughnes
         float m = fbm3(xz * 0.9) - 0.5;      // patches of grass / soil
         float g = vnoise(xz * 6.0) - 0.5;    // blade-level grain
         base *= 1.0 + (m * 0.28 + g * 0.18) * near;
-        // steep slopes show bare rock
-        float steep = smoothstep(0.80, 0.62, n.y);
-        float3 rock = float3(0.20, 0.19, 0.18) * (0.8 + 0.4 * vnoise(xz * 2.0 + world.y));
-        base = mix(base, rock, steep * 0.75);
+        // steep slopes (already rock-coloured) get coarse cracks and lumps
+        float steep = smoothstep(0.85, 0.65, n.y);
+        base *= 1.0 + steep * (vnoise(float2(xz.x + xz.y, world.y) * 1.7) - 0.5) * 0.35 * near;
         if (wet) { base *= 0.85; rough = 0.7; }
     } else if (kind == kAsphalt) {
         float grain = vnoise(xz * 11.0) - 0.5;

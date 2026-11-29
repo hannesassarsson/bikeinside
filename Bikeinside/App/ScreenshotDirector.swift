@@ -76,20 +76,22 @@ final class ScreenshotDirector {
 
         // Rides in each world
         model.settings.paceGroup = .tempo
-        let tours: [(route: String, workout: String?, camera: CameraMode, untilClimb: Bool, weather: WeatherChoice)] = [
-            ("skogsslingan", nil, .chase, false, .day),
-            ("sjorundan", WorkoutLibrary.sweetSpot3x10.id, .close, false, .sunset),
-            ("fjallvagen", nil, .chase, true, .day),
-            ("skargardsvagen", nil, .chase, false, .rain),
-            ("grusvagen", nil, .chase, false, .evening),
-            ("milrundan", nil, .chase, false, .fog),
-        ] + (gpxRouteId.map { [($0, nil, .chase, false, .day)] } ?? [])
+        let tours: [(route: String, workout: String?, camera: CameraMode, untilClimb: Bool, weather: WeatherChoice, season: SeasonChoice)] = [
+            ("skogsslingan", nil, .chase, false, .day, .summer),
+            ("sjorundan", WorkoutLibrary.sweetSpot3x10.id, .close, false, .sunset, .autumn),
+            ("fjallvagen", nil, .chase, true, .day, .winter),
+            ("skargardsvagen", nil, .chase, false, .rain, .summer),
+            ("grusvagen", nil, .chase, false, .evening, .spring),
+            ("milrundan", nil, .chase, false, .fog, .autumn),
+            ("skogsslingan", nil, .close, false, .rain, .winter),
+        ] + (gpxRouteId.map { [($0, nil, .chase, false, .day, .spring)] } ?? [])
         var lastController: RideController?
         for (i, tour) in tours.enumerated() {
             model.selectedRouteId = tour.route
             model.selectedWorkoutId = tour.workout
             model.settings.cameraMode = tour.camera
             model.settings.weather = tour.weather
+            model.settings.season = tour.season
             model.startRide()
             guard case .ride(let c) = model.screen else { continue }
             var waited = 0.0
@@ -115,7 +117,7 @@ final class ScreenshotDirector {
                 c.sendCheer(Cheer.presets[0])
             }
             await wait(2.5) // let real frames render and HUD/camera settle
-            capture("0\(5 + i)-cykla-\(tour.route)-\(tour.weather.rawValue)", scene: c)
+            capture(String(format: "%02d", 5 + i) + "-cykla-\(tour.route)-\(tour.weather.rawValue)-\(tour.season.rawValue)", scene: c)
             if i == 0 {
                 c.cameraMode = .side
                 await wait(1.5)

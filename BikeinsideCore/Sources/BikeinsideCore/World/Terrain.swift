@@ -312,7 +312,7 @@ public struct Terrain: Sendable {
                         let p = nodePosition(c, r)
                         sumY += p.y
                         let n = normals[index(c, r)]
-                        let color = surfaceColor(node: index(c, r), position: p, normal: n, tint: tint)
+                        let color = surfaceColor(node: index(c, r), position: p, normal: n, tint: tint) * occlusion(c, r, position: p)
                         m.addVertex(Float3(Float(p.x), Float(p.y), Float(p.z)), normal: n, color: color)
                     }
                 }
@@ -333,6 +333,25 @@ public struct Terrain: Sendable {
             r0 = r1
         }
         return chunks
+    }
+
+    /// Baked ambient occlusion: hollows and the ground under dense forest
+    /// receive less sky light. 1 = fully open, lower = darker.
+    func occlusion(_ c: Int, _ r: Int, position p: Vec3) -> Float {
+        let k = 3
+        var sum: Float = 0
+        var count: Float = 0
+        for (dc, dr) in [(-k, 0), (k, 0), (0, -k), (0, k), (-k, -k), (k, k), (-k, k), (k, -k)] {
+            let cc = min(max(c + dc, 0), cols - 1), rr = min(max(r + dr, 0), rows - 1)
+            sum += heights[index(cc, rr)]
+            count += 1
+        }
+        let h = heights[index(c, r)]
+        // metres below the neighbourhood average, relative to the sampling radius
+        let concavity = (sum / count - h) / Float(Double(k) * cellSize)
+        let hollow = max(0, min(0.28, concavity * 1.6))
+        let canopy = Float(forestDensity(x: p.x, z: p.z)) * 0.2
+        return 1 - hollow - canopy
     }
 
     func surfaceColor(node: Int, position p: Vec3, normal n: Float3, tint: ValueNoise2D) -> Float3 {
