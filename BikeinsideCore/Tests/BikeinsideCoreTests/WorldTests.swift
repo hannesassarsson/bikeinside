@@ -78,6 +78,19 @@ import Testing
         #expect(warm)
     }
 
+    @Test func standingRaisesTheHipsAndLegsStillReachThePedals() {
+        let g = AvatarGeometry(heightCm: 180)
+        let up = g.standingHip(pitch: 0.25)
+        #expect(up.y > g.hip.y + 0.1)
+        #expect(abs(up.x - g.hip.x) < 0.08)
+        for a in stride(from: 0.0, to: 2 * .pi, by: 0.5) {
+            let l = g.leg(crankAngle: a, side: 1, hip: up)
+            let thigh = l.knee - l.hip, shin = l.ankle - l.knee
+            #expect(abs((thigh * thigh).sum().squareRoot() - g.thighLength) < 0.03)
+            #expect((shin * shin).sum().squareRoot() <= g.shinLength + 0.08)
+        }
+    }
+
     @Test func groundCoverPrototypesAreTaggedAndSway() {
         let tuft = Primitives.grassTuft(seed: 1)
         #expect(tuft.tags.allSatisfy { SurfaceKind.kind(of: $0) == .grass })

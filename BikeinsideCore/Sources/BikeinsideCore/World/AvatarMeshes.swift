@@ -10,6 +10,8 @@ public struct AvatarGeometry: Sendable {
     public static let crankLength: Float = 0.17
     /// Lateral offset of each foot/leg from the centre plane.
     public static let legOffset: Float = 0.1
+    /// Where the hands rest on the hoods; the upper body pivots around it when standing.
+    public static let hands = Float3(0.56, 0.86, 0)
 
     public let hip: Float3
     public let shoulder: Float3
@@ -34,8 +36,18 @@ public struct AvatarGeometry: Sendable {
         return Float3(Float(p.x) - 0.03, Float(p.y) + 0.05, side * AvatarGeometry.legOffset * 1.1)
     }
 
-    /// Hip, knee and ankle for one leg.
-    public func leg(crankAngle: Double, side: Float) -> (hip: Float3, knee: Float3, ankle: Float3) {
+    /// Hip position when the rider rises out of the saddle: the upper body
+    /// rotates forward (nose down) about the hands by `pitch` radians.
+    public func standingHip(pitch: Float) -> Float3 {
+        let p = AvatarGeometry.hands
+        let d = hip - p
+        let c = cos(-pitch), s = sin(-pitch)
+        return p + Float3(d.x * c - d.y * s, d.x * s + d.y * c, d.z)
+    }
+
+    /// Hip, knee and ankle for one leg. `hip` overrides the seated hip (standing).
+    public func leg(crankAngle: Double, side: Float, hip hipOverride: Float3? = nil) -> (hip: Float3, knee: Float3, ankle: Float3) {
+        let hip = hipOverride ?? self.hip
         let ankle = ankle(crankAngle: crankAngle, side: side)
         let k = LegIK.knee(hip: Vec2(Double(hip.x), Double(hip.y)), foot: Vec2(Double(ankle.x), Double(ankle.y)),
                            upper: Double(thighLength), lower: Double(shinLength))

@@ -33,6 +33,13 @@ final class WorldScene {
     private var hasCamera = false
     /// Seconds since the first frame; the camera swoops in from above at the start.
     private var introClock = 0.0
+    /// Camera's own (lagging) heading, so it swings round curves instead of snapping.
+    private var camHeading = SIMD2<Float>(1, 0)
+    private var camRoll: Float = 0
+    private var camFOV: Float = 62
+    private var lastHeading: SIMD2<Float>?
+    private var turnRate: Float = 0
+    private var bobPhase = 0.0
 
     init(route: Route, geometry: WorldGeometry, rider: RiderProfile, bots botProfiles: [BotProfile], showNames: Bool,
          weather: WeatherChoice = .day, quality: WorldQuality = .high) throws {
@@ -241,7 +248,7 @@ final class WorldScene {
         guard near else { return }
         let pose = roadPose(distance: d, lateral: -1.0)
         ghost.place(at: pose.position, heading: pose.heading, grade: pose.grade)
-        ghost.animate(dt: dt, speed: engine.speed, cadence: 88, power: engine.power)
+        ghost.animate(dt: dt, speed: engine.speed, cadence: 88, power: engine.power, grade: Double(pose.grade))
     }
 
     private func updateRemotes(_ riders: [RideEngine.Remote], dt: Double) {
@@ -263,7 +270,7 @@ final class WorldScene {
             guard let avatar else { continue }
             let pose = roadPose(distance: r.effectiveDistance, lateral: r.lateral)
             avatar.place(at: pose.position, heading: pose.heading, grade: pose.grade)
-            avatar.animate(dt: dt, speed: r.state.speed, cadence: r.state.cadence ?? 85, power: r.state.power)
+            avatar.animate(dt: dt, speed: r.state.speed, cadence: r.state.cadence ?? 85, power: r.state.power, grade: Double(pose.grade))
         }
     }
 
@@ -277,7 +284,7 @@ final class WorldScene {
     func update(engine: RideEngine, dt: Double, cameraMode: CameraMode) {
         let me = roadPose(distance: engine.distance, lateral: engine.riderLateral)
         player.place(at: me.position, heading: me.heading, grade: me.grade)
-        player.animate(dt: dt, speed: engine.speed, cadence: engine.cadence ?? 0, power: engine.power)
+        player.animate(dt: dt, speed: engine.speed, cadence: engine.cadence ?? 0, power: engine.power, grade: Double(me.grade))
 
         for b in engine.bots {
             guard let avatar = bots[b.profile.id] else { continue }
@@ -286,13 +293,15 @@ final class WorldScene {
             guard near else { continue }
             let pose = roadPose(distance: b.distance, lateral: b.lateral)
             avatar.place(at: pose.position, heading: pose.heading, grade: pose.grade)
-            avatar.animate(dt: dt, speed: b.speed, cadence: 88, power: b.power)
+            avatar.animate(dt: dt, speed: b.speed, cadence: 88, power: b.power, grade: Double(pose.grade))
         }
 
         updateRemotes(engine.remoteRiders, dt: dt)
         updateGhost(engine, dt: dt)
 
-        updateCamera(rider: me.position, heading: me.heading, grade: me.grade, mode: cameraMode, dt: dt)
+        let ahead = roadPose(distance: engine.distance + 16 + engine.speed * 0.8, lateral: engine.riderLateral * 0.5)
+        updateCamera(rider: me.position, heading: me.heading, grade: me.grade, ahead: ahead.position, speed: engine.speed,
+                     cadence: engine.cadence ?? 0, power: engine.power, mode: cameraMode, dt: dt)
         player.isHidden = cameraMode == .firstPerson
         sky.position = camPos
         // clouds drift slowly across the sky
@@ -308,24 +317,41 @@ final class WorldScene {
         }
     }
 
-    private func updateCamera(rider p: SIMD3<Float>, heading h: SIMD2<Float>, grade: Float, mode: CameraMode, dt: Double) {
-        let fwd = simd_normalize(SIMD3<Float>(h.x, 0, h.y))
+    private func updateCamera(rider p: SIMD3<Float>, heading h: SIMD2<Float>, grade: Float, ahead: SIMD3<Float>, speed: Double,
+                              cadence: Double, power: Double, mode: CameraMode, dt: Double) {
+        let fdt = Float(dt)
+        // Turn rate of the road under the rider (rad/s) drives roll and look-ahead.
+        if let last = lastHeading, dt > 0 {
+            let cross = last.x * h.y - last.y * h.x
+            let rate = asin(max(-1, min(1, cross))) / fdt
+            turnRate += (rate - turnRate) * Float(Interp.damp(rate: 5, dt: dt))
+        }
+        lastHeading = h
+        // The camera's heading trails the rider's, so curves feel like a swing, not a cut.
+        let headingRate: Double = mode == .firstPerson ? 10 : (mode == .drone ? 1.5 : 3.2)
+        if !hasCamera { camHeading = h }
+        camHeading = simd_normalize(camHeading + (h - camHeading) * Float(Interp.damp(rate: headingRate, dt: dt)))
+
+        let fwd = simd_normalize(SIMD3<Float>(camHeading.x, 0, camHeading.y))
         let right = SIMD3<Float>(-fwd.z, 0, fwd.x)
         let up = SIMD3<Float>(0, 1, 0)
+        let v = Float(speed)
+        let fast = min(max((v - 7) / 9, 0), 1) // 0 at 25 km/h … 1 at ~58 km/h
+        let lookAhead = ahead + up * 0.6
         var pos: SIMD3<Float>
         var target: SIMD3<Float>
         var rate: Double = 4
         switch mode {
         case .chase:
-            // high enough that the rider sits low in frame and the road ahead is visible
-            pos = p - fwd * 6.5 + up * 3.0
-            target = p + fwd * 14 + up * 0.4
+            // pulls back and down a touch with speed, looks where the road goes
+            pos = p - fwd * (6.5 + fast * 1.5) + up * (3.0 - fast * 0.5)
+            target = simd_mix(p + fwd * 14 + up * 0.4, lookAhead, SIMD3(repeating: 0.55))
         case .close:
-            pos = p - fwd * 3.2 + up * 1.7 + right * 0.9
-            target = p + fwd * 6 + up * 0.9
+            pos = p - fwd * (3.2 + fast * 0.6) + up * 1.7 + right * 0.9
+            target = simd_mix(p + fwd * 6 + up * 0.9, lookAhead, SIMD3(repeating: 0.35))
         case .firstPerson:
-            pos = p + fwd * 0.45 + up * 1.62
-            target = p + fwd * 25 + up * (1.4 + grade * 25)
+            pos = p + simd_normalize(SIMD3<Float>(h.x, 0, h.y)) * 0.45 + up * 1.62
+            target = simd_mix(p + fwd * 25 + up * (1.4 + grade * 25), lookAhead + up * 0.9, SIMD3(repeating: 0.5))
             rate = 12
         case .side:
             pos = p + right * 6 + up * 1.6 - fwd * 1
@@ -334,6 +360,17 @@ final class WorldScene {
             pos = p - fwd * 22 + up * 14 + right * 6
             target = p + fwd * 10
             rate = 2
+        }
+        // Pedalling bob (chase/close: barely; first person: head movement).
+        bobPhase += dt * max(cadence, 0) / 60 * 2 * .pi
+        let effort = Float(min(max(power / 400, 0), 1))
+        switch mode {
+        case .firstPerson:
+            pos += up * Float(sin(bobPhase * 2)) * 0.012 * (0.4 + effort) + right * Float(sin(bobPhase)) * 0.02 * effort
+        case .chase, .close:
+            pos += up * Float(sin(bobPhase * 2)) * 0.008 * effort
+        default:
+            break
         }
         introClock += dt
         if introClock < 3.5 {
@@ -353,5 +390,16 @@ final class WorldScene {
         let ground = Float(terrain.height(x: Double(camPos.x), z: Double(camPos.z)))
         camPos.y = max(camPos.y, ground + 0.6, p.y + 0.4)
         camera.look(at: camTarget, from: camPos, relativeTo: nil)
+
+        // Bank into curves (more in first person) and widen the view with speed.
+        let bank: Float = mode == .firstPerson ? 0.5 : (mode == .drone || mode == .side ? 0 : 0.22)
+        let targetRoll = max(-0.12, min(0.12, -atan(v * turnRate / 9.81) * bank))
+        camRoll += (targetRoll - camRoll) * Float(Interp.damp(rate: 3, dt: dt))
+        if abs(camRoll) > 0.0005 {
+            camera.orientation = camera.orientation * simd_quatf(angle: camRoll, axis: SIMD3(0, 0, 1))
+        }
+        let fovTarget: Float = (mode == .firstPerson ? 70 : 60) + fast * (mode == .drone ? 4 : 12)
+        camFOV += (fovTarget - camFOV) * Float(Interp.damp(rate: 1.5, dt: dt))
+        camera.camera.fieldOfViewInDegrees = camFOV
     }
 }
