@@ -404,14 +404,20 @@ final class WorldScene {
         switch mode {
         case .chase:
             // pulls back and down a touch with speed, looks where the road goes
-            pos = p - fwd * (6.5 + fast * 1.5) + up * (3.0 - fast * 0.5)
-            target = simd_mix(p + fwd * 14 + up * 0.4, lookAhead, SIMD3(repeating: 0.55))
+            let back: Float = 6.5 + fast * 1.5, height: Float = 3.0 - fast * 0.5
+            pos = p - fwd * back + up * height
+            let straight: SIMD3<Float> = p + fwd * 14 + up * 0.4
+            target = simd_mix(straight, lookAhead, SIMD3<Float>(repeating: 0.55))
         case .close:
             pos = p - fwd * (3.2 + fast * 0.6) + up * 1.7 + right * 0.9
-            target = simd_mix(p + fwd * 6 + up * 0.9, lookAhead, SIMD3(repeating: 0.35))
+            let straight: SIMD3<Float> = p + fwd * 6 + up * 0.9
+            target = simd_mix(straight, lookAhead, SIMD3<Float>(repeating: 0.35))
         case .firstPerson:
             pos = p + simd_normalize(SIMD3<Float>(h.x, 0, h.y)) * 0.45 + up * 1.62
-            target = simd_mix(p + fwd * 25 + up * (1.4 + grade * 25), lookAhead + up * 0.9, SIMD3(repeating: 0.5))
+            let eye: Float = 1.4 + grade * 25
+            let straight: SIMD3<Float> = p + fwd * 25 + up * eye
+            let road: SIMD3<Float> = lookAhead + up * 0.9
+            target = simd_mix(straight, road, SIMD3<Float>(repeating: 0.5))
             rate = 12
         case .side:
             pos = p + right * 6 + up * 1.6 - fwd * 1
@@ -426,9 +432,13 @@ final class WorldScene {
         let effort = Float(min(max(power / 400, 0), 1))
         switch mode {
         case .firstPerson:
-            pos += up * Float(sin(bobPhase * 2)) * 0.012 * (0.4 + effort) + right * Float(sin(bobPhase)) * 0.02 * effort
+            let vertical: Float = Float(sin(bobPhase * 2)) * 0.012 * (0.4 + effort)
+            let sideways: Float = Float(sin(bobPhase)) * 0.02 * effort
+            pos += up * vertical
+            pos += right * sideways
         case .chase, .close:
-            pos += up * Float(sin(bobPhase * 2)) * 0.008 * effort
+            let vertical: Float = Float(sin(bobPhase * 2)) * 0.008 * effort
+            pos += up * vertical
         default:
             break
         }
