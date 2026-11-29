@@ -99,7 +99,7 @@ final class ScreenshotDirector {
                 await wait(0.5)
                 waited += 0.5
             }
-            log("world \(tour.route) loaded after \(waited) s")
+            log("world \(tour.route) loaded after \(waited) s · asked \(tour.weather.rawValue)/\(tour.season.rawValue) · settings \(model.settings.weather.rawValue)/\(model.settings.season.rawValue) · ride \(c.weather.rawValue)/\(c.season.rawValue)")
             c.virtualFollowsTarget = tour.workout != nil
             c.virtualPower = 245
             if i == 0 { c.autoPedal = true } // show the test-ride autotramp button in action

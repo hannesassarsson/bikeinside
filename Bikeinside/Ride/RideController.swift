@@ -220,7 +220,7 @@ final class RideController {
         if fpsAccum >= 1 {
             fps = Double(fpsFrames) / fpsAccum
             if engine.elapsed > 10 { fpsSamples.append(fps) }
-            if !fpsWarned, fpsSamples.count == 20, let avg = averageFPS, avg < 34, quality != .low {
+            if !fpsWarned, !Motion.isScreenshotRun, fpsSamples.count == 20, let avg = averageFPS, avg < 34, quality != .low {
                 fpsWarned = true
                 push(Banner(symbol: "speedometer", title: "Låg bildfrekvens (\(Int(avg)) FPS)",
                             subtitle: "Grafiken sänks automatiskt till nästa åkning", color: Theme.warn))

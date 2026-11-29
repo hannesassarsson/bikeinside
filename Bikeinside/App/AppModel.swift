@@ -250,7 +250,7 @@ final class AppModel {
     /// After a ride: drop one quality step if it stuttered, go up one if it was
     /// very smooth on a lower setting than the machine default.
     private func adjustQuality(after c: RideController) {
-        guard settings.autoQuality, let fps = c.averageFPS else { return }
+        guard settings.autoQuality, !Motion.isScreenshotRun, let fps = c.averageFPS else { return }
         let order: [WorldQuality] = [.low, .medium, .high]
         guard let i = order.firstIndex(of: settings.graphicsQuality) else { return }
         if fps < 34, i > 0 {
