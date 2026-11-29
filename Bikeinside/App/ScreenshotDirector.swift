@@ -102,6 +102,7 @@ final class ScreenshotDirector {
             log("world \(tour.route) loaded after \(waited) s")
             c.virtualFollowsTarget = tour.workout != nil
             c.virtualPower = 245
+            if i == 0 { c.autoPedal = true } // show the test-ride autotramp button in action
             // Fast-forward the simulation so riders spread out and we're somewhere interesting.
             let target = tour.untilClimb ? 1800.0 : 600.0
             var steps = 0

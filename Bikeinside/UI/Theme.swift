@@ -88,30 +88,110 @@ struct Card<Content: View>: View {
     }
 }
 
-/// Big primary call-to-action button.
+/// Big primary call-to-action button: lifts on hover, springs when pressed.
 struct PrimaryButtonStyle: ButtonStyle {
     var color: Color = Theme.accent
 
     func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .font(.system(size: 16, weight: .bold, design: .rounded))
-            .foregroundStyle(.black)
-            .padding(.horizontal, 22)
-            .padding(.vertical, 12)
-            .background(color.opacity(configuration.isPressed ? 0.75 : 1), in: Capsule())
-            .scaleEffect(configuration.isPressed ? 0.98 : 1)
+        PressableLabel(isPressed: configuration.isPressed) { hovering in
+            configuration.label
+                .font(.system(size: 16, weight: .bold, design: .rounded))
+                .foregroundStyle(.black)
+                .padding(.horizontal, 22)
+                .padding(.vertical, 12)
+                .background(color.opacity(configuration.isPressed ? 0.8 : 1), in: Capsule())
+                .shadow(color: color.opacity(hovering ? 0.45 : 0), radius: hovering ? 14 : 0, y: 4)
+                .brightness(hovering && !configuration.isPressed ? 0.05 : 0)
+        }
     }
 }
 
 struct SecondaryButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .font(.system(size: 14, weight: .semibold, design: .rounded))
-            .foregroundStyle(.white)
-            .padding(.horizontal, 16)
-            .padding(.vertical, 9)
-            .background(Color.white.opacity(configuration.isPressed ? 0.18 : 0.10), in: Capsule())
+        PressableLabel(isPressed: configuration.isPressed) { hovering in
+            configuration.label
+                .font(.system(size: 14, weight: .semibold, design: .rounded))
+                .foregroundStyle(.white)
+                .padding(.horizontal, 16)
+                .padding(.vertical, 9)
+                .background(Color.white.opacity(configuration.isPressed ? 0.20 : (hovering ? 0.15 : 0.10)), in: Capsule())
+        }
     }
+}
+
+/// Shared press/hover behaviour for the button styles.
+private struct PressableLabel<Content: View>: View {
+    let isPressed: Bool
+    @ViewBuilder var content: (Bool) -> Content
+    @State private var hovering = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        content(hovering)
+            .scaleEffect(reduceMotion ? 1 : (isPressed ? 0.95 : (hovering ? 1.03 : 1)))
+            .animation(Motion.snappy, value: isPressed)
+            .animation(Motion.snappy, value: hovering)
+            .onHover { hovering = $0 }
+    }
+}
+
+// MARK: - Motion
+
+/// One set of springs for the whole app so everything moves the same way.
+enum Motion {
+    /// Buttons, toggles, small state changes.
+    static let snappy = Animation.spring(response: 0.3, dampingFraction: 0.78)
+    /// Panels and content appearing, section changes.
+    static let smooth = Animation.spring(response: 0.5, dampingFraction: 0.86)
+    /// Large screen changes.
+    static let gentle = Animation.spring(response: 0.75, dampingFraction: 0.9)
+
+    /// The CI screenshot tour skips the intro so captures are deterministic.
+    static let isScreenshotRun = ProcessInfo.processInfo.environment["BIKEINSIDE_SCREENSHOTS"] != nil
+}
+
+/// Fades and slides a view in the first time it appears.
+private struct AppearModifier: ViewModifier {
+    let delay: Double
+    let edge: Edge
+    let distance: CGFloat
+    @State private var shown = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func body(content: Content) -> some View {
+        let d = (shown || reduceMotion) ? 0 : distance
+        content
+            .opacity(shown ? 1 : 0)
+            .offset(x: edge == .leading ? -d : (edge == .trailing ? d : 0),
+                    y: edge == .top ? -d : (edge == .bottom ? d : 0))
+            .onAppear {
+                withAnimation(Motion.smooth.delay(delay)) { shown = true }
+            }
+    }
+}
+
+/// Subtle lift on hover for cards that can be clicked.
+private struct HoverLift: ViewModifier {
+    var scale: CGFloat = 1.02
+    @State private var hovering = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func body(content: Content) -> some View {
+        content
+            .scaleEffect(hovering && !reduceMotion ? scale : 1)
+            .shadow(color: .black.opacity(hovering ? 0.35 : 0), radius: hovering ? 16 : 0, y: hovering ? 8 : 0)
+            .animation(Motion.snappy, value: hovering)
+            .onHover { hovering = $0 }
+    }
+}
+
+extension View {
+    /// Fade + slide in from `edge` after `delay` seconds when first shown.
+    func appear(delay: Double = 0, from edge: Edge = .bottom, distance: CGFloat = 16) -> some View {
+        modifier(AppearModifier(delay: delay, edge: edge, distance: distance))
+    }
+
+    func hoverLift(_ scale: CGFloat = 1.02) -> some View { modifier(HoverLift(scale: scale)) }
 }
 
 /// Small label/value pair.

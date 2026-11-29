@@ -63,6 +63,23 @@ final class RideController {
     var virtualPower: Double = 160
     /// In a workout without a power source, follow the target automatically.
     var virtualFollowsTarget = true
+    /// Testing aid: the app pedals for you (overrides the trainer and power meter).
+    /// A ride where this was ever on is treated as a test ride: no leaderboard
+    /// times, no upload, no ghost or personal bests and it is not saved.
+    var autoPedal = false {
+        didSet {
+            guard autoPedal != oldValue else { return }
+            if autoPedal {
+                autoPedalUsed = true
+                autoPedalPower = max(engine.power, ftp * 0.5)
+                push(Banner(symbol: "figure.outdoor.cycle", title: "Autotramp på", subtitle: "Teståkning – sparas inte och publiceras inte", color: Theme.accentSecondary))
+            } else {
+                push(Banner(symbol: "figure.outdoor.cycle", title: "Autotramp av", subtitle: "Nu är det dina ben som gäller", color: .white))
+            }
+        }
+    }
+    private(set) var autoPedalUsed = false
+    @ObservationIgnored private var autoPedalPower = 0.0
     var ergEnabled: Bool {
         didSet { engine.setErgEnabled(ergEnabled) }
     }
@@ -178,6 +195,13 @@ final class RideController {
         }
         let dt = min(max(dt, 0), 0.1)
         var inputs = bluetooth.inputs()
+        if autoPedal {
+            // Steady endurance pace, or the workout target, with a little natural wobble.
+            let target = engine.workoutStatus?.targetWatts ?? (ftp * 0.72).rounded()
+            autoPedalPower += (target - autoPedalPower) * Interp.damp(rate: 1.5, dt: dt)
+            inputs.power = isPaused ? 0 : max(0, autoPedalPower + sin(engine.elapsed * 0.7) * 6)
+            inputs.cadence = isPaused ? 0 : 88 + sin(engine.elapsed * 0.4) * 3
+        }
         let dropout = inputs.power == nil && !usesVirtualPower
         if dropout != sensorDropout {
             sensorDropout = dropout
@@ -209,7 +233,7 @@ final class RideController {
 
         // Save progress every 30 s so a crash or power cut never loses the ride.
         checkpointAccum += dt
-        if checkpointAccum >= 30, engine.samples.count >= 30 {
+        if checkpointAccum >= 30, engine.samples.count >= 30, !autoPedalUsed {
             checkpointAccum = 0
             onCheckpoint?(engine.finish(startDate: startDate))
         }
@@ -281,7 +305,7 @@ final class RideController {
                 subtitle: s.kind == .climb ? "\(Format.km(s.length, decimals: 1)) km · \(Format.percent(grade)) snitt" : "\(Int(s.length)) m – ge allt!",
                 color: s.kind == .climb ? Theme.accent : Theme.good))
         case .segmentFinished(let r):
-            if publishTimes, let seg = engine.route.segments.first(where: { $0.id == r.segmentId }) {
+            if publishTimes, !autoPedalUsed, let seg = engine.route.segments.first(where: { $0.id == r.segmentId }) {
                 let name = engine.config.rider.name, weight = engine.config.rider.weightKg, c = club
                 Task { [weak self] in
                     await LeaderboardService.submit(r, length: seg.length, name: name, club: c, weightKg: weight)

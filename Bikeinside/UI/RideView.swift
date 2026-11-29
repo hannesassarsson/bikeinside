@@ -11,6 +11,7 @@ struct RideView: View {
             if controller.isLoaded {
                 WorldView(controller: controller)
                     .ignoresSafeArea()
+                    .transition(.opacity)
             }
 
             if let error = controller.loadError {
@@ -22,16 +23,25 @@ struct RideView: View {
                 .background(Theme.background)
             } else if !controller.isLoaded {
                 LoadingView(routeName: controller.engine.route.name, progress: controller.loadProgress)
+                    .transition(.opacity.combined(with: .scale(scale: 1.04)))
             } else {
                 HUDOverlay(controller: controller)
+                    .transition(.opacity)
             }
 
             if controller.showEndConfirm {
                 EndRideDialog(controller: controller)
+                    .transition(.opacity.combined(with: .scale(scale: 0.94)))
+                    .zIndex(2)
             } else if controller.isPaused {
                 PausedOverlay(controller: controller)
+                    .transition(.opacity.combined(with: .scale(scale: 1.03)))
+                    .zIndex(2)
             }
         }
+        .animation(Motion.gentle, value: controller.isLoaded)
+        .animation(Motion.smooth, value: controller.isPaused)
+        .animation(Motion.smooth, value: controller.showEndConfirm)
         .focusable()
         .focusEffectDisabled()
         .focused($focused)
@@ -65,6 +75,7 @@ struct RideView: View {
         case "n": controller.skipStep()
         case "h", "?": controller.showHelp.toggle()
         case "j": controller.sendCheer(Cheer.presets[0])
+        case "a": controller.autoPedal.toggle()
         default: return .ignored
         }
         return .handled
@@ -126,9 +137,14 @@ struct HUDOverlay: View {
                     BannerStack(banners: controller.banners)
                 }
                 .frame(width: 330, alignment: .leading)
+                .animation(Motion.smooth, value: hud.segment?.segment.id)
+                .animation(Motion.smooth, value: controller.racePhase)
+                .animation(Motion.smooth, value: hud.ghostGap == nil)
+                .appear(delay: 0.45, from: .leading, distance: 40)
 
                 Spacer(minLength: 0)
                 MainMetrics(hud: hud, ftp: ftp)
+                    .appear(delay: 0.3, from: .top, distance: 30)
                 Spacer(minLength: 0)
 
                 VStack(alignment: .trailing, spacing: 12) {
@@ -138,9 +154,12 @@ struct HUDOverlay: View {
                     }
                     if hud.leaderboard.count > 1 {
                         RidersPanel(rows: hud.leaderboard)
+                            .transition(.move(edge: .trailing).combined(with: .opacity))
                     }
                 }
                 .frame(width: 330, alignment: .trailing)
+                .animation(Motion.smooth, value: hud.leaderboard.count > 1)
+                .appear(delay: 0.45, from: .trailing, distance: 40)
             }
             .padding(.horizontal, 18)
             .padding(.top, 34)
@@ -157,11 +176,14 @@ struct HUDOverlay: View {
                     .frame(width: 330, height: 190)
             }
             .padding(18)
+            .appear(delay: 0.6, from: .bottom, distance: 30)
 
             if controller.showHelp {
                 HelpPanel().padding(.bottom, 18)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
             }
         }
+        .animation(Motion.smooth, value: controller.showHelp)
     }
 }
 
@@ -205,11 +227,13 @@ struct MainMetrics: View {
                     Text("\(Int(hud.power3s.rounded()))")
                         .font(.system(size: 64, weight: .heavy, design: .rounded))
                         .monospacedDigit()
-                        .contentTransition(.numericText())
+                        .contentTransition(.numericText(value: hud.power3s))
+                        .animation(Motion.snappy, value: Int(hud.power3s.rounded()))
                     Text("W").font(.system(size: 20, weight: .bold, design: .rounded)).foregroundStyle(Theme.textSecondary)
                 }
                 HStack(spacing: 6) {
                     Capsule().fill(Theme.zoneColor(zone)).frame(width: 34, height: 6)
+                        .animation(Motion.smooth, value: zone)
                     Text("Z\(zone.rawValue) · \(Format.number(hud.wattsPerKg, decimals: 1)) W/kg")
                         .font(.system(size: 12, weight: .semibold))
                         .foregroundStyle(Theme.textSecondary)
@@ -241,8 +265,10 @@ struct MainMetrics: View {
                     .padding(.horizontal, 10).padding(.vertical, 4)
                     .background(Theme.accentSecondary.opacity(0.85), in: Capsule())
                     .offset(y: 12)
+                    .transition(.scale(scale: 0.6).combined(with: .opacity))
             }
         }
+        .animation(Motion.snappy, value: hud.draftFactor < 0.9)
     }
 
     private var divider: some View {
@@ -267,8 +293,16 @@ struct TopRightControls: View {
 
     var body: some View {
         HStack(spacing: 8) {
+            Button { controller.autoPedal.toggle() } label: {
+                Label("Auto", systemImage: "figure.outdoor.cycle")
+                    .foregroundStyle(controller.autoPedal ? Color.black : Color.white)
+            }
+            .background(controller.autoPedal ? Theme.accentSecondary : .clear, in: Capsule())
+            .animation(Motion.snappy, value: controller.autoPedal)
+            .help("Autotramp: appen trampar åt dig så du kan titta runt (A). Teståkningen sparas inte.")
             Button { controller.cycleCamera() } label: {
                 Label(controller.cameraMode.title, systemImage: "video.fill")
+                    .contentTransition(.interpolate)
             }
             .help("Byt kamera (C eller 1–5)")
             Button { controller.togglePause() } label: {
@@ -620,7 +654,17 @@ struct StatusPanel: View {
                     .font(.system(size: 13, weight: .bold))
                     .foregroundStyle(Theme.warn)
             }
-            if controller.usesVirtualPower {
+            if controller.autoPedal {
+                VStack(alignment: .leading, spacing: 4) {
+                    Label("Autotramp: \(Int(controller.hud.power3s.rounded())) W", systemImage: "figure.outdoor.cycle")
+                        .font(.system(size: 13, weight: .bold))
+                        .foregroundStyle(Theme.accentSecondary)
+                        .contentTransition(.numericText())
+                    Text("Appen trampar åt dig. Tryck A eller Auto för att sluta.")
+                        .font(.system(size: 11))
+                        .foregroundStyle(Theme.textSecondary)
+                }
+            } else if controller.usesVirtualPower {
                 VStack(alignment: .leading, spacing: 4) {
                     Label("Simulerad effekt: \(Int(controller.virtualPower.rounded())) W", systemImage: "keyboard")
                         .font(.system(size: 13, weight: .bold))
@@ -745,7 +789,7 @@ struct HelpPanel: View {
         let keys: [(String, String)] = [
             ("↑ / ↓", "Simulerad effekt ±10 W (shift ±50)"), ("← / →", "Virtuell växel lättare / tyngre"), ("Mellanslag", "Pausa / fortsätt"),
             ("C, 1–5", "Kameravinklar"), ("E", "ERG på/av"), ("+ / −", "Passintensitet ±5 %"),
-            ("N", "Hoppa till nästa steg"), ("J", "Skicka \"Heja!\" (online)"), ("Esc", "Avsluta åkningen"), ("H", "Visa/dölj hjälp"),
+            ("N", "Hoppa till nästa steg"), ("J", "Skicka \"Heja!\" (online)"), ("A", "Autotramp av/på (test)"), ("Esc", "Avsluta åkningen"), ("H", "Visa/dölj hjälp"),
         ]
         LazyVGrid(columns: [GridItem(.fixed(110), alignment: .trailing), GridItem(.flexible(), alignment: .leading)], spacing: 6) {
             ForEach(keys.indices, id: \.self) { i in

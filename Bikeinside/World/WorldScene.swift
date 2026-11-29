@@ -31,6 +31,8 @@ final class WorldScene {
     private var camPos = SIMD3<Float>(0, 5, 10)
     private var camTarget = SIMD3<Float>(0, 1, 0)
     private var hasCamera = false
+    /// Seconds since the first frame; the camera swoops in from above at the start.
+    private var introClock = 0.0
 
     init(route: Route, geometry: WorldGeometry, rider: RiderProfile, bots botProfiles: [BotProfile], showNames: Bool,
          weather: WeatherChoice = .day, quality: WorldQuality = .high) throws {
@@ -333,8 +335,14 @@ final class WorldScene {
             target = p + fwd * 10
             rate = 2
         }
+        introClock += dt
+        if introClock < 3.5 {
+            // slower follow at first so the swoop-in is smooth, not a snap
+            rate = min(rate, 0.8 + introClock * 1.1)
+        }
         if !hasCamera {
-            camPos = pos
+            // Start high above and behind, then glide down to the rider.
+            camPos = pos - fwd * 45 + up * 38 + right * 12
             camTarget = target
             hasCamera = true
         } else {

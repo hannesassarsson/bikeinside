@@ -24,6 +24,13 @@ struct SummaryView: View {
                             .font(.system(size: 36, weight: .heavy, design: .rounded))
                         Text("\(record.workoutName.map { "\($0) · " } ?? "")\(record.routeName) · \(Format.date(record.startDate))")
                             .foregroundStyle(Theme.textSecondary)
+                        if model.summaryIsTestRide {
+                            Label("Teståkning med autotramp – sparas inte i historiken och publiceras inte", systemImage: "figure.outdoor.cycle")
+                                .font(.system(size: 12, weight: .bold))
+                                .foregroundStyle(Theme.accentSecondary)
+                                .padding(.horizontal, 10).padding(.vertical, 5)
+                                .background(Theme.accentSecondary.opacity(0.15), in: Capsule())
+                        }
                     }
                     Spacer()
                     Menu {
@@ -54,8 +61,9 @@ struct SummaryView: View {
                         .buttonStyle(PrimaryButtonStyle())
                         .keyboardShortcut(.defaultAction)
                 }
+                .appear(delay: 0, from: .top, distance: 12)
 
-                if model.intervalsKey != nil {
+                if model.intervalsKey != nil, !model.summaryIsTestRide {
                     HStack(spacing: 10) {
                         Button {
                             model.upload(record)
@@ -72,6 +80,7 @@ struct SummaryView: View {
 
                 if let u = update {
                     ProgressionCard(update: u)
+                        .appear(delay: 0.1)
                 }
 
                 if let ftp = record.ftpEstimate {
@@ -116,6 +125,7 @@ struct SummaryView: View {
                         StatTile(title: "Kadens", value: s.averageCadence.map { "\($0)" } ?? "–", unit: "rpm")
                     }
                 }
+                .appear(delay: 0.18)
 
                 if !record.samples.isEmpty {
                     SectionTitle("Effekt och höjd")
@@ -123,6 +133,7 @@ struct SummaryView: View {
                         RideChart(samples: record.samples, ftp: record.ftp)
                             .frame(height: 240)
                     }
+                    .appear(delay: 0.28)
                 }
 
                 HStack(alignment: .top, spacing: 16) {

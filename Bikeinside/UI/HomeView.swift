@@ -58,12 +58,16 @@ struct HomeView: View {
                     case .profile: ProfileView()
                     }
                 }
+                // each section rises in softly when you switch to it
+                .id(model.section)
+                .transition(.asymmetric(insertion: .opacity.combined(with: .offset(y: 14)), removal: .opacity))
                 .padding(28)
                 .padding(.top, 10)
                 .frame(maxWidth: 1100, alignment: .leading)
                 .frame(maxWidth: .infinity)
             }
             .background(Theme.background)
+            .animation(Motion.smooth, value: model.section)
         }
     }
 }
@@ -134,9 +138,10 @@ struct StartRideView: View {
                 .frame(width: 190)
             }
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 250), spacing: 16)], spacing: 16) {
-                ForEach(RouteLibrary.all, id: \.id) { bp in
+                ForEach(Array(RouteLibrary.all.enumerated()), id: \.element.id) { i, bp in
                     RouteCard(route: model.route(id: bp.id), selected: model.selectedRouteId == bp.id)
                         .onTapGesture { model.selectedRouteId = bp.id }
+                        .appear(delay: 0.04 * Double(i))
                 }
                 ForEach(model.importedRoutes) { imp in
                     RouteCard(route: model.route(id: imp.id), selected: model.selectedRouteId == imp.id)
@@ -340,7 +345,9 @@ struct RouteCard: View {
         .background(selected ? Theme.panelHighlight : Theme.panel, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(selected ? Theme.accent : .white.opacity(0.06), lineWidth: selected ? 2 : 1))
         .contentShape(Rectangle())
-        .animation(.easeOut(duration: 0.15), value: selected)
+        .scaleEffect(selected ? 1.0 : 0.985)
+        .animation(Motion.snappy, value: selected)
+        .hoverLift()
     }
 
     private var themeName: String {

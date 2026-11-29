@@ -244,9 +244,25 @@ final class AppModel {
         storage.clearCheckpoint()
     }
 
+    /// The summary on screen is from a test ride (autotramp) and was not saved.
+    private(set) var summaryIsTestRide = false
+
     private func finishRide(_ record: RideRecord?) {
         storage.clearCheckpoint()
         var workoutCompleted = false
+        if case .ride(let c) = screen, c.autoPedalUsed {
+            // Test ride: show the summary but keep history, ghosts, bests and uploads clean.
+            bluetooth.setTrainerTarget(.none)
+            settings.cameraMode = c.cameraMode
+            if let record, record.stats.duration >= 30 {
+                summaryIsTestRide = true
+                screen = .summary(record, isNew: true, update: nil)
+            } else {
+                screen = .home
+            }
+            return
+        }
+        summaryIsTestRide = false
         if case .ride(let c) = screen {
             workoutCompleted = c.engine.workoutStatus?.isFinished == true
             let routeId = c.engine.route.id
@@ -279,7 +295,8 @@ final class AppModel {
 
     func closeSummary() {
         screen = .home
-        section = .history
+        section = summaryIsTestRide ? .ride : .history
+        summaryIsTestRide = false
     }
 
     func applyFTP(_ ftp: Double) {

@@ -56,23 +56,39 @@ struct BikeinsideApp: App {
 
 struct RootView: View {
     @Environment(AppModel.self) private var model
+    @State private var showSplash = !Motion.isScreenshotRun
 
     var body: some View {
         ZStack {
             Theme.background.ignoresSafeArea()
-            switch model.screen {
-            case .home:
-                HomeView()
-                    .transition(.opacity)
-            case .ride(let controller):
-                RideView(controller: controller)
-                    .transition(.opacity)
-            case .summary(let record, let isNew, let update):
-                SummaryView(record: record, isNew: isNew, update: update)
-                    .transition(.opacity)
+            Group {
+                switch model.screen {
+                case .home:
+                    HomeView()
+                        .transition(.asymmetric(insertion: .opacity.combined(with: .scale(scale: 0.97)),
+                                                removal: .opacity.combined(with: .scale(scale: 1.02))))
+                case .ride(let controller):
+                    RideView(controller: controller)
+                        .transition(.opacity)
+                case .summary(let record, let isNew, let update):
+                    SummaryView(record: record, isNew: isNew, update: update)
+                        .transition(.asymmetric(insertion: .opacity.combined(with: .offset(y: 40)),
+                                                removal: .opacity))
+                }
+            }
+            // The app underneath settles into place as the splash lifts away.
+            .scaleEffect(showSplash ? 0.96 : 1)
+            .opacity(showSplash ? 0 : 1)
+
+            if showSplash {
+                LaunchSplash {
+                    withAnimation(Motion.gentle) { showSplash = false }
+                }
+                .transition(.opacity.combined(with: .scale(scale: 1.08)))
+                .zIndex(1)
             }
         }
-        .animation(.easeInOut(duration: 0.25), value: screenKey)
+        .animation(Motion.gentle, value: screenKey)
         .task {
             model.refreshHealth()
             model.checkForUpdate()
@@ -90,7 +106,7 @@ struct RootView: View {
             }
         }
         .sheet(isPresented: Binding(
-            get: { !model.hasCompletedOnboarding },
+            get: { !model.hasCompletedOnboarding && !showSplash },
             set: { if !$0 { model.hasCompletedOnboarding = true } })
         ) {
             OnboardingView()
