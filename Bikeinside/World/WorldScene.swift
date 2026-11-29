@@ -34,7 +34,7 @@ final class WorldScene {
         var atmo = Atmosphere.forTheme(route.theme).with(weather)
         atmo.fogEnd *= Float(quality.viewScale)
         atmosphere = atmo
-        let materials = try WorldMaterials(fogColor: atmosphere.fogLinear, fogEnd: atmosphere.fogEnd)
+        let materials = try WorldMaterials(fogColor: atmosphere.fogLinear, fogEnd: atmosphere.fogEnd, wet: atmosphere.rain)
 
         // Sky dome (unlit, follows the camera) + image-based ambient light from the same sky.
         let skyImage = atmosphere.skyImage(seed: route.seed)

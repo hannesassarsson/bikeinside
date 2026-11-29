@@ -9,7 +9,12 @@ public struct Mesh: Sendable {
     public var positions: [Float3] = []
     public var normals: [Float3] = []
     public var colors: [Float3] = []
+    /// Per-vertex surface tag (`SurfaceKind` in the top 3 bits, wind sway
+    /// 0–31 in the low 5). Uploaded as vertex-colour alpha for the shaders.
+    public var tags: [UInt8] = []
     public var indices: [UInt32] = []
+    /// Tag given to vertices added from now on.
+    public var currentTag: UInt8 = 0
 
     public init() {}
 
@@ -21,6 +26,7 @@ public struct Mesh: Sendable {
         positions.reserveCapacity(vertices)
         normals.reserveCapacity(vertices)
         colors.reserveCapacity(vertices)
+        tags.reserveCapacity(vertices)
         indices.reserveCapacity(n)
     }
 
@@ -30,6 +36,7 @@ public struct Mesh: Sendable {
         positions.append(p)
         normals.append(normal)
         colors.append(color)
+        tags.append(currentTag)
         return UInt32(positions.count - 1)
     }
 
@@ -65,8 +72,31 @@ public struct Mesh: Sendable {
             n = Float3(c * n.x + s * n.z, n.y, -s * n.x + c * n.z)
             normals.append(Mesh.normalize(n))
             colors.append(m.colors[k] * tint)
+            tags.append(k < m.tags.count ? m.tags[k] : m.currentTag)
         }
         indices.append(contentsOf: m.indices.map { $0 + base })
+    }
+
+    /// Sets the kind for subsequently added vertices (no sway).
+    public mutating func setKind(_ kind: SurfaceKind) { currentTag = SurfaceKind.tag(kind, sway: 0) }
+
+    /// Runs `body` with `kind` as the current kind, then restores the previous tag.
+    public mutating func with(_ kind: SurfaceKind, _ body: (inout Mesh) -> Void) {
+        let saved = currentTag
+        setKind(kind)
+        body(&self)
+        currentTag = saved
+    }
+
+    /// Gives every vertex a wind-sway amount that grows with height above
+    /// y = 0 (quadratic, so the base stays planted). `height` is where sway
+    /// reaches `maxSway` (0…1).
+    public mutating func applySway(height: Float, maxSway: Float = 1) {
+        for k in 0..<tags.count {
+            let f = max(0, min(1, positions[k].y / height))
+            let sway = UInt8(max(0, min(31, (f * f * maxSway * 31).rounded())))
+            tags[k] = (tags[k] & 0xE0) | sway
+        }
     }
 
     public static func faceNormal(_ a: Float3, _ b: Float3, _ c: Float3) -> Float3 {
@@ -88,6 +118,22 @@ public struct Mesh: Sendable {
             hi = Float3(Swift.max(hi.x, p.x), Swift.max(hi.y, p.y), Swift.max(hi.z, p.z))
         }
         return (lo, hi)
+    }
+}
+
+/// What a surface is, so the shaders can add matching detail.
+public enum SurfaceKind: UInt8, Sendable, CaseIterable {
+    case generic = 0, terrain, asphalt, gravel, needles, leaves, grass, glow
+
+    public static func tag(_ kind: SurfaceKind, sway: UInt8) -> UInt8 { kind.rawValue << 5 | min(sway, 31) }
+    public static func kind(of tag: UInt8) -> SurfaceKind { SurfaceKind(rawValue: tag >> 5) ?? .generic }
+    public static func sway(of tag: UInt8) -> UInt8 { tag & 31 }
+}
+
+extension Mesh {
+    /// Dark glass pane (box) used for windows; tagged `.glow` by callers so it lights up at night.
+    mutating func addWindowPane(min a: Float3, max b: Float3) {
+        Primitives.box(into: &self, min: a, max: b, color: Float3(0.12, 0.16, 0.22))
     }
 }
 
@@ -295,6 +341,7 @@ public enum Primitives {
         let bark = Float3(0.30, 0.21, 0.14)
         let needles = Float3(0.11, 0.27, 0.14)
         frustum(into: &m, center: Float3(), bottomRadius: 0.35, topRadius: 0.2, height: 3, sides: detail ? 5 : 3, color: bark)
+        m.setKind(.needles)
         if detail {
             let tiers: [(y: Float, r: Float, h: Float, shade: Float)] = [
                 (1.8, 3.2, 7.0, 0.85), (5.6, 2.4, 6.4, 1.0), (9.4, 1.5, 5.6, 1.15),
@@ -305,6 +352,7 @@ public enum Primitives {
         } else {
             frustum(into: &m, center: Float3(0, 1.8, 0), bottomRadius: 3.0, topRadius: 0, height: 14, sides: 5, color: needles)
         }
+        m.applySway(height: 16, maxSway: 0.8)
         return m
     }
 
@@ -314,7 +362,9 @@ public enum Primitives {
         let bark = Float3(0.62, 0.36, 0.20)
         let crown = Float3(0.20, 0.36, 0.17)
         frustum(into: &m, center: Float3(), bottomRadius: 0.35, topRadius: 0.22, height: 11, sides: detail ? 6 : 4, color: bark)
+        m.setKind(.needles)
         blob(into: &m, center: Float3(0, 12.5, 0), radius: Float3(3.4, 2.4, 3.4), color: crown, subdivide: false, jitter: detail ? 0.18 : 0, seed: 3)
+        m.applySway(height: 15, maxSway: 0.8)
         return m
     }
 
@@ -329,7 +379,9 @@ public enum Primitives {
             frustum(into: &m, center: Float3(0, 4, 0), bottomRadius: 0.16, topRadius: 0.15, height: 0.35, sides: 5, color: dark)
         }
         frustum(into: &m, center: Float3(0, 4.35, 0), bottomRadius: 0.15, topRadius: 0.09, height: 5, sides: 5, color: white)
+        m.setKind(.leaves)
         blob(into: &m, center: Float3(0, 8.6, 0), radius: Float3(2.6, 3.6, 2.6), color: leaves, subdivide: false, jitter: detail ? 0.14 : 0.05, seed: 9)
+        m.applySway(height: 12, maxSway: 1)
         return m
     }
 
@@ -360,8 +412,9 @@ public enum Primitives {
         // windows (white frames) on the long sides and a door
         for x in [Float(-2.4), 2.4] {
             box(into: &m, min: Float3(x - 0.6, 1.1, d), max: Float3(x + 0.6, 2.3, d + 0.08), color: white)
-            box(into: &m, min: Float3(x - 0.45, 1.25, d + 0.02), max: Float3(x + 0.45, 2.15, d + 0.1), color: Float3(0.12, 0.16, 0.22))
+            m.with(.glow) { $0.addWindowPane(min: Float3(x - 0.45, 1.25, d + 0.02), max: Float3(x + 0.45, 2.15, d + 0.1)) }
             box(into: &m, min: Float3(x - 0.6, 1.1, -d - 0.08), max: Float3(x + 0.6, 2.3, -d), color: white)
+            m.with(.glow) { $0.addWindowPane(min: Float3(x - 0.45, 1.25, -d - 0.1), max: Float3(x + 0.45, 2.15, -d - 0.02)) }
         }
         box(into: &m, min: Float3(-0.55, 0, d), max: Float3(0.55, 2.2, d + 0.1), color: white)
         box(into: &m, min: Float3(-0.4, 0, d + 0.02), max: Float3(0.4, 2.05, d + 0.14), color: Float3(0.36, 0.22, 0.12))
@@ -390,6 +443,11 @@ public enum Primitives {
         rect(cv1, x0 + len, bottom, ch0, blue); rect(cv1, x0 + len, ch1, top, blue)
         rect(cv0, cv1, bottom, top, yellow)
         rect(x0, cv0, ch0, ch1, yellow); rect(cv1, x0 + len, ch0, ch1, yellow)
+        // the cloth flutters more towards the free end
+        for k in 0..<m.vertexCount where m.positions[k].x > 0.075 && m.positions[k].y > 7 {
+            let f = min(1, (m.positions[k].x - x0) / len)
+            m.tags[k] = SurfaceKind.tag(.generic, sway: UInt8((f * 31).rounded()))
+        }
         return m
     }
 

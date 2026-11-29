@@ -16,6 +16,30 @@ import Testing
         }
     }
 
+    @Test func surfaceTagsRoundTripAndFollowAppend() {
+        for kind in SurfaceKind.allCases {
+            let t = SurfaceKind.tag(kind, sway: 17)
+            #expect(SurfaceKind.kind(of: t) == kind)
+            #expect(SurfaceKind.sway(of: t) == 17)
+        }
+        let spruce = Primitives.spruce(detail: true)
+        #expect(spruce.tags.count == spruce.vertexCount)
+        // trunk base planted, crown tip sways, crown is needles
+        let top = spruce.positions.indices.max { spruce.positions[$0].y < spruce.positions[$1].y }!
+        #expect(SurfaceKind.kind(of: spruce.tags[top]) == .needles)
+        #expect(SurfaceKind.sway(of: spruce.tags[top]) > 15)
+        let low = spruce.positions.indices.min { spruce.positions[$0].y < spruce.positions[$1].y }!
+        #expect(SurfaceKind.sway(of: spruce.tags[low]) == 0)
+        var m = Mesh()
+        m.setKind(.asphalt)
+        m.addTriangle(Float3(), Float3(1, 0, 0), Float3(0, 0, 1), color: Float3(1, 1, 1))
+        m.append(spruce, transform: MeshTransform(translation: Float3(5, 0, 5)))
+        #expect(m.tags.count == m.vertexCount)
+        #expect(SurfaceKind.kind(of: m.tags[0]) == .asphalt)
+        #expect(m.tags[3...] == spruce.tags[...])
+        #expect(Primitives.cottage().tags.contains { SurfaceKind.kind(of: $0) == .glow })
+    }
+
     @Test func appendTransformsAndKeepsNormalsUnit() {
         var src = Mesh()
         Primitives.box(into: &src, min: Float3(0, 0, 0), max: Float3(1, 1, 1), color: Float3(1, 0, 0))
@@ -42,6 +66,9 @@ import Testing
         let route = RouteBuilder.build(try #require(RouteLibrary.blueprint(id: id)))
         let t0 = Date()
         let world = WorldBuilder.build(route: route)
+        for chunk in world.terrainChunks { #expect(chunk.mesh.tags.allSatisfy { SurfaceKind.kind(of: $0) == .terrain }) }
+        #expect(world.road.tags.count == world.road.vertexCount)
+        #expect(world.road.tags.contains { SurfaceKind.kind(of: $0) == .asphalt || SurfaceKind.kind(of: $0) == .gravel })
         let elapsed = Date().timeIntervalSince(t0)
         let sceneryVerts = world.sceneryChunks.reduce(0) { $0 + $1.mesh.vertexCount }
         let terrainVerts = world.terrainChunks.reduce(0) { $0 + $1.mesh.vertexCount }

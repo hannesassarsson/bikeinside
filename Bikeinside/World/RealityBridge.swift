@@ -17,6 +17,7 @@ enum RenderError: LocalizedError {
 
 extension Mesh {
     /// Uploads to a RealityKit mesh: position, normal and vertex colour (RGBA8).
+    /// The alpha byte carries the surface tag (kind + wind sway) for the shaders.
     @MainActor
     func meshResource() throws -> MeshResource {
         let n = positions.count
@@ -32,7 +33,7 @@ extension Mesh {
         desc.indexCapacity = indices.count
         desc.indexType = .uint32
         let ll = try LowLevelMesh(descriptor: desc)
-        let positions = self.positions, normals = self.normals, colors = self.colors
+        let positions = self.positions, normals = self.normals, colors = self.colors, tags = self.tags
         ll.withUnsafeMutableBytes(bufferIndex: 0) { raw in
             guard let base = raw.baseAddress else { return }
             func byte(_ v: Float) -> UInt8 { UInt8(max(0, min(255, (v * 255).rounded()))) }
@@ -48,7 +49,7 @@ extension Mesh {
                 base.storeBytes(of: byte(c.x), toByteOffset: o + 24, as: UInt8.self)
                 base.storeBytes(of: byte(c.y), toByteOffset: o + 25, as: UInt8.self)
                 base.storeBytes(of: byte(c.z), toByteOffset: o + 26, as: UInt8.self)
-                base.storeBytes(of: UInt8(255), toByteOffset: o + 27, as: UInt8.self)
+                base.storeBytes(of: i < tags.count ? tags[i] : 0, toByteOffset: o + 27, as: UInt8.self)
             }
         }
         let indices = self.indices
@@ -72,18 +73,22 @@ struct WorldMaterials {
     /// Same shading with much lighter haze, for the distant mountain ring.
     let distant: CustomMaterial
 
-    init(fogColor: SIMD3<Float>, fogEnd: Float) throws {
+    /// `wet` makes roads dark and glossy with puddles and the wind stronger (rain).
+    init(fogColor: SIMD3<Float>, fogEnd: Float, wet: Bool = false) throws {
         guard let device = MTLCreateSystemDefaultDevice() else { throw RenderError.noMetal }
         guard let library = device.makeDefaultLibrary() else { throw RenderError.noShaders }
-        let fog = SIMD4<Float>(fogColor.x, fogColor.y, fogColor.z, fogEnd)
-        var g = try CustomMaterial(surfaceShader: CustomMaterial.SurfaceShader(named: "bikeinsideSurface", in: library), lightingModel: .lit)
+        // The sign of the fog distance carries the wet flag (see WorldShaders.metal).
+        let fog = SIMD4<Float>(fogColor.x, fogColor.y, fogColor.z, wet ? -fogEnd : fogEnd)
+        let wind = CustomMaterial.GeometryModifier(named: "bikeinsideWind", in: library)
+        var g = try CustomMaterial(surfaceShader: CustomMaterial.SurfaceShader(named: "bikeinsideSurface", in: library),
+                                   geometryModifier: wind, lightingModel: .lit)
         g.custom.value = fog
         ground = g
         var w = try CustomMaterial(surfaceShader: CustomMaterial.SurfaceShader(named: "bikeinsideWater", in: library), lightingModel: .lit)
         w.custom.value = fog
         water = w
         var d = g
-        d.custom.value = SIMD4<Float>(fogColor.x, fogColor.y, fogColor.z, max(fogEnd * 3.2, 9000))
+        d.custom.value = SIMD4<Float>(fogColor.x, fogColor.y, fogColor.z, max(fogEnd * 3.2, 9000)) // never wet
         distant = d
     }
 }

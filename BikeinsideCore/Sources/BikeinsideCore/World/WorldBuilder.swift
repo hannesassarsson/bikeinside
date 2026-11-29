@@ -149,14 +149,18 @@ public enum WorldBuilder {
         if route.surface == .gravel {
             // Swedish gravel road: grey-brown, two worn wheel tracks, grassy verges, no paint.
             let gravel = Float3(0.58, 0.52, 0.43), track = Float3(0.47, 0.42, 0.35), verge = Float3(0.36, 0.44, 0.24)
+            m.setKind(.terrain)
             ribbon(from: half, to: half + 1.6, dy: -0.02, color: verge, dropOuter: 0.5)
             ribbon(from: -half - 1.6, to: -half, dy: -0.02, color: verge, dropOuter: 0.5)
+            m.setKind(.gravel)
             ribbon(from: -half, to: half, dy: 0, color: gravel)
             ribbon(from: 0.9, to: 1.7, dy: 0.008, color: track)
             ribbon(from: -1.7, to: -0.9, dy: 0.008, color: track)
         } else {
+            m.setKind(.gravel)
             ribbon(from: half, to: half + 1.6, dy: -0.02, color: shoulder, dropOuter: 0.5)
             ribbon(from: -half - 1.6, to: -half, dy: -0.02, color: shoulder, dropOuter: 0.5)
+            m.setKind(.asphalt)
             ribbon(from: -half, to: half, dy: 0, color: asphalt)
             ribbon(from: half - 0.35, to: half - 0.2, dy: 0.012, color: paint)
             ribbon(from: -half + 0.2, to: -half + 0.35, dy: 0.012, color: paint)
@@ -326,10 +330,14 @@ public enum WorldBuilder {
 
         // Bushes and juniper near the road for detail at eye level.
         var bush = Mesh()
+        bush.setKind(.leaves)
         Primitives.blob(into: &bush, center: Float3(0, 0.5, 0), radius: Float3(0.9, 0.7, 0.9), color: Float3(0.24, 0.42, 0.18), jitter: 0.2, seed: 21)
         Primitives.blob(into: &bush, center: Float3(0.6, 0.35, 0.3), radius: Float3(0.6, 0.5, 0.6), color: Float3(0.30, 0.48, 0.20), jitter: 0.2, seed: 22)
+        bush.applySway(height: 1.4, maxSway: 0.35)
         var juniper = Mesh()
+        juniper.setKind(.needles)
         Primitives.frustum(into: &juniper, center: Float3(), bottomRadius: 0.55, topRadius: 0, height: 2.6, sides: 6, color: Float3(0.16, 0.30, 0.20))
+        juniper.applySway(height: 2.6, maxSway: 0.3)
         let bushSpacing = 7.0 / quality.bushDensity.squareRoot()
         var bz = terrain.originZ
         while bz < terrain.originZ + terrain.depth {

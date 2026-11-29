@@ -303,6 +303,7 @@ public struct Terrain: Sendable {
             while c0 < cols - 1 {
                 let c1 = min(c0 + chunkCells, cols - 1)
                 var m = Mesh()
+                m.setKind(.terrain)
                 let w = c1 - c0 + 1, h = r1 - r0 + 1
                 m.reserve(vertices: w * h, indices: (w - 1) * (h - 1) * 6)
                 var sumY = 0.0
