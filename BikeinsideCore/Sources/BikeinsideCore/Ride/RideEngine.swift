@@ -152,6 +152,19 @@ public final class RideEngine {
     public private(set) var segmentResults: [SegmentResult] = []
     public private(set) var lapCount = 0
 
+    /// Virtual gear 1 (lightest) … `gearCount` (heaviest). Neutral gear feels like the real road;
+    /// each step adds or removes about one percent of simulated grade on the trainer.
+    public static let gearCount = 15
+    public static let neutralGear = 8
+    public static let gradePerGear = 0.9
+    public private(set) var gear = RideEngine.neutralGear
+
+    @discardableResult
+    public func shift(_ delta: Int) -> Int {
+        gear = min(max(gear + delta, 1), Self.gearCount)
+        return gear
+    }
+
     /// Workout intensity multiplier the rider can nudge (+/- 5 %).
     public var workoutIntensity: Double = 1.0 {
         didSet { workoutIntensity = Interp.clamp(workoutIntensity, 0.5, 1.5) }
@@ -235,6 +248,7 @@ public final class RideEngine {
         let rho = CyclingPhysics.airDensity(altitude: routeSample.elevation)
         let cw = 0.5 * rho * params.cda * draftFactor
         let g = grade * 100 * Interp.clamp(config.trainerDifficulty, 0, 1)
+            + Double(gear - Self.neutralGear) * Self.gradePerGear
         return .simulation(gradePercent: Interp.clamp(g, -15, 20), crr: params.crr, windResistance: cw)
     }
 

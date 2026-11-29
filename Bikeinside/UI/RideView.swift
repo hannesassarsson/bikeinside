@@ -44,6 +44,8 @@ struct RideView: View {
         switch press.key {
         case .upArrow: controller.adjustVirtualPower(step); return .handled
         case .downArrow: controller.adjustVirtualPower(-step); return .handled
+        case .rightArrow: controller.shiftGear(+1); return .handled
+        case .leftArrow: controller.shiftGear(-1); return .handled
         case .space: controller.togglePause(); return .handled
         case .escape:
             if controller.showEndConfirm { controller.cancelEnd() } else { controller.requestEnd() }
@@ -467,6 +469,31 @@ struct RacePanel: View {
     }
 }
 
+/// Virtual gear indicator with − / + buttons (← / → on the keyboard).
+struct GearControl: View {
+    let controller: RideController
+
+    var body: some View {
+        let gear = controller.gear
+        HStack(spacing: 8) {
+            Button { controller.shiftGear(-1) } label: { Image(systemName: "minus") }
+                .buttonStyle(.borderless)
+                .help("Lättare växel (←)")
+            HStack(alignment: .bottom, spacing: 2) {
+                ForEach(1...RideEngine.gearCount, id: \.self) { g in
+                    RoundedRectangle(cornerRadius: 1.5)
+                        .fill(g == gear ? Theme.accent : (g < gear ? Color.white.opacity(0.45) : Color.white.opacity(0.15)))
+                        .frame(width: 5, height: CGFloat(6 + g))
+                }
+            }
+            Button { controller.shiftGear(+1) } label: { Image(systemName: "plus") }
+                .buttonStyle(.borderless)
+                .help("Tyngre växel (→)")
+            Text("Växel \(gear)").font(.system(size: 12, weight: .bold, design: .rounded)).monospacedDigit()
+        }
+    }
+}
+
 struct GhostPanel: View {
     let gap: Double
     let lapSeconds: Double?
@@ -619,6 +646,9 @@ struct StatusPanel: View {
                     .font(.system(size: 12, weight: .semibold))
                     .foregroundStyle(mp.status == .online ? Theme.accentSecondary : Theme.warn)
             }
+            if !hud.trainerMode.hasPrefix("ERG") {
+                GearControl(controller: controller)
+            }
             HStack(spacing: 14) {
                 Label("+\(Int(hud.ascent.rounded())) m", systemImage: "arrow.up.right")
                 if hud.lap > 0 { Label("Varv \(hud.lap)", systemImage: "arrow.triangle.2.circlepath") }
@@ -703,7 +733,7 @@ struct BannerStack: View {
 struct HelpPanel: View {
     var body: some View {
         let keys: [(String, String)] = [
-            ("↑ / ↓", "Simulerad effekt ±10 W (shift ±50)"), ("Mellanslag", "Pausa / fortsätt"),
+            ("↑ / ↓", "Simulerad effekt ±10 W (shift ±50)"), ("← / →", "Virtuell växel lättare / tyngre"), ("Mellanslag", "Pausa / fortsätt"),
             ("C, 1–5", "Kameravinklar"), ("E", "ERG på/av"), ("+ / −", "Passintensitet ±5 %"),
             ("N", "Hoppa till nästa steg"), ("J", "Skicka \"Heja!\" (online)"), ("Esc", "Avsluta åkningen"), ("H", "Visa/dölj hjälp"),
         ]

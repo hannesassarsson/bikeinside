@@ -375,3 +375,23 @@ enum MiniFITReader {
         #expect(flatGravel < flatAsphalt - 0.4)
     }
 }
+
+@Suite struct VirtualGearTests {
+    @Test func gearsShiftTrainerGradeWithinBounds() {
+        let route = RouteBuilder.build(RouteLibrary.sjorundan)
+        let e = RideEngine(config: .init(route: route, rider: .default, trainerDifficulty: 0))
+        e.tick(dt: 0.1, inputs: RideInputs(power: 150))
+        func simGrade() -> Double { if case .simulation(let g, _, _) = e.trainerTarget { return g }; return .nan }
+        #expect(abs(simGrade()) < 1e-9, "neutral gear, difficulty 0 → flat")
+        e.shift(+3)
+        #expect(abs(simGrade() - 2.7) < 1e-9)
+        #expect(e.shift(+100) == RideEngine.gearCount)
+        #expect(e.shift(-100) == 1)
+        #expect(simGrade() < 0, "light gear eases resistance")
+        // ERG ignores gears
+        let w = Workout(id: "w", name: "w", summary: "", category: .custom, steps: [WorkoutStep(kind: .work, duration: 600, start: .watts(200), label: "x")])
+        let erg = RideEngine(config: .init(route: route, rider: .default, mode: .workout(w), ergProtection: false))
+        erg.shift(5)
+        #expect(erg.trainerTarget == .erg(watts: 200))
+    }
+}

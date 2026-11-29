@@ -390,4 +390,17 @@ final class RideController {
     }
 
     func cycleCamera() { cameraMode = cameraMode.next }
+
+    /// Current virtual gear (mirrors the engine so SwiftUI updates).
+    private(set) var gear = RideEngine.neutralGear
+
+    func shiftGear(_ delta: Int) {
+        let g = engine.shift(delta)
+        if g != gear {
+            gear = g
+            coach.play("Pop")
+            bluetooth.setTrainerTarget(isPaused ? .none : engine.trainerTarget)
+            publishHUD()
+        }
+    }
 }
