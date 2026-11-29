@@ -51,11 +51,14 @@ jobs:
             build 2>&1 | tee build-release.log | grep -E "error:|BUILD" || true
           grep -q "BUILD SUCCEEDED" build-release.log
           ditto -c -k --keepParent build/Build/Products/Release/Bikeinside.app Bikeinside.zip
+          scripts/make_dmg.sh build/Build/Products/Release/Bikeinside.app Bikeinside.dmg
       - name: Upload app
         uses: actions/upload-artifact@v4
         with:
           name: Bikeinside-app
-          path: Bikeinside.zip
+          path: |
+            Bikeinside.zip
+            Bikeinside.dmg
           retention-days: 14
       - name: Screenshots
         continue-on-error: true

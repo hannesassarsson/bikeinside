@@ -1,0 +1,49 @@
+name: Release
+
+# Builds a DMG and publishes a GitHub Release when a version tag (v1.2.3) is pushed,
+# or manually from the Actions tab.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version (e.g. 0.6.0)"
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Select newest Xcode
+        run: sudo xcode-select -s "$(ls -d /Applications/Xcode_*.app | sort -V | tail -1)"
+      - name: Version
+        id: v
+        run: |
+          V="${{ github.event.inputs.version }}"
+          if [ -z "$V" ]; then V="${GITHUB_REF_NAME#v}"; fi
+          echo "version=$V" >> "$GITHUB_OUTPUT"
+      - name: Test core
+        working-directory: BikeinsideCore
+        run: swift test
+      - name: Build app
+        run: |
+          set -o pipefail
+          xcodebuild -project Bikeinside.xcodeproj -scheme Bikeinside -configuration Release \
+            -destination 'platform=macOS' -derivedDataPath build \
+            CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM= \
+            MARKETING_VERSION=${{ steps.v.outputs.version }} CURRENT_PROJECT_VERSION=${{ github.run_number }} \
+            build | tail -5
+      - name: Make DMG
+        run: scripts/make_dmg.sh build/Build/Products/Release/Bikeinside.app "Bikeinside-${{ steps.v.outputs.version }}.dmg"
+      - name: Publish release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ steps.v.outputs.version }}
+          name: Bikeinside ${{ steps.v.outputs.version }}
+          files: Bikeinside-${{ steps.v.outputs.version }}.dmg
+          body_path: docs/RELEASE_NOTES.md

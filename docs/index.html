@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="sv">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bikeinside – cykla inomhus på din Mac</title>
+<meta name="description" content="Gratis inomhuscykling för Mac: smart trainer, svenska världar, egna GPX-rundor, träningspass och cykling med vänner.">
+<style>
+  :root { --bg:#0f1116; --panel:#1a1d25; --text:#f3f4f6; --muted:#9aa1ad; --accent:#ff8f2e; }
+  @media (prefers-color-scheme: light) { :root { --bg:#f7f7f9; --panel:#fff; --text:#12141a; --muted:#5b6270; } }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; background:var(--bg); color:var(--text); }
+  main { max-width: 1040px; margin: 0 auto; padding: 48px 16px 80px; }
+  header { display:flex; align-items:center; gap:12px; font-weight:800; font-size:22px; }
+  h1 { font-size: clamp(34px, 6vw, 60px); line-height:1.05; margin: 48px 0 16px; }
+  .lead { font-size: 20px; color: var(--muted); max-width: 640px; }
+  .cta { display:inline-block; margin-top:28px; background:var(--accent); color:#111; padding:16px 28px; border-radius:999px; font-weight:800; text-decoration:none; font-size:18px; }
+  .small { color:var(--muted); font-size:14px; margin-top:10px; }
+  .grid { display:grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap:16px; margin-top:56px; }
+  .card { background:var(--panel); border-radius:16px; padding:20px; }
+  .card h3 { margin:0 0 8px; }
+  .card p { margin:0; color:var(--muted); line-height:1.5; }
+  img.hero { width:100%; border-radius:16px; margin-top:40px; box-shadow: 0 20px 60px rgba(0,0,0,.35); }
+  ol { line-height:1.8; color:var(--muted); }
+</style>
+</head>
+<body>
+<main>
+  <header>🚲 Bikeinside</header>
+  <h1>Cykla inomhus.<br>Gratis. På din Mac.</h1>
+  <p class="lead">Koppla din smarta trainer och cykla genom svensk skog, runt sjöar och upp på fjället – eller importera din egen runda från Strava. Kör strukturerade pass, häng med vänner online och få passet anpassat efter hur du sovit.</p>
+  <a class="cta" href="https://github.com/hannesassarsson/bikeinside/releases/latest">Ladda ner för Mac</a>
+  <p class="small">Kräver macOS 15 eller senare. Inget konto, ingen prenumeration – din data stannar på din dator.</p>
+
+  <div class="grid">
+    <div class="card"><h3>🗺️ Din egen runda</h3><p>Importera GPX från Strava, Garmin eller RideWithGPS. Appen bygger en 3D-värld med rätt kurvor och backar.</p></div>
+    <div class="card"><h3>💓 Dagsform</h3><p>Sömn, HRV och vilopuls från Garmin – appen föreslår om du ska köra hårt, lugnt eller vila.</p></div>
+    <div class="card"><h3>👥 Cykla tillsammans</h3><p>Rumskod för kompisar och klubbar, grupplopp med nedräkning, draft och heja-rop.</p></div>
+    <div class="card"><h3>📈 Träna smart</h3><p>Färdiga pass, egna pass, FTP-test, träningsplaner och statistik. Export till .fit och intervals.icu.</p></div>
+    <div class="card"><h3>🚴 Alla trainers</h3><p>Smart trainers med Bluetooth FTMS, wattmätare, pulsband och kadenssensorer. ERG och backsimulering.</p></div>
+    <div class="card"><h3>🌲 Svensk natur</h3><p>Skog, sjö, fjäll, skärgård och grus – i sol, solnedgång, regn eller dimma.</p></div>
+  </div>
+
+  <h2 style="margin-top:56px">Installera</h2>
+  <ol>
+    <li>Ladda ner <b>.dmg</b>-filen och dra Bikeinside till Program.</li>
+    <li>Första gången: öppna appen. macOS säger att den inte kan verifieras eftersom den är gratis och inte signerad av Apple.</li>
+    <li>Gå till <b>Systeminställningar → Integritet och säkerhet</b> och tryck <b>Öppna ändå</b>.</li>
+  </ol>
+</main>
+</body>
+</html>

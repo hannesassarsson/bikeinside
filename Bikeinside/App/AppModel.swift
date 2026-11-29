@@ -221,6 +221,13 @@ final class AppModel {
         screen = .ride(controller)
     }
 
+    /// Newer release available on GitHub (version, page).
+    var availableUpdate: (version: String, url: URL)?
+
+    func checkForUpdate() {
+        Task { availableUpdate = await UpdateChecker.check() }
+    }
+
     /// A ride that was in progress when the app quit unexpectedly.
     var recoverableRide: RideRecord?
 

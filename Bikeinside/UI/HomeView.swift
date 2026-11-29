@@ -31,8 +31,19 @@ struct HomeView: View {
                 .padding(.bottom, 8)
             }
             .safeAreaInset(edge: .bottom) {
-                DeviceSummary()
-                    .padding(12)
+                VStack(spacing: 8) {
+                    if let u = model.availableUpdate {
+                        Link(destination: u.url) {
+                            Label("Ny version \(u.version) – ladda ner", systemImage: "arrow.down.circle.fill")
+                                .font(.system(size: 12, weight: .bold))
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .padding(10)
+                                .background(Theme.accent.opacity(0.2), in: RoundedRectangle(cornerRadius: 10))
+                        }
+                    }
+                    DeviceSummary()
+                }
+                .padding(12)
             }
         } detail: {
             ScrollView {

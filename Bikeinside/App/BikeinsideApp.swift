@@ -58,6 +58,7 @@ struct RootView: View {
         .animation(.easeInOut(duration: 0.25), value: screenKey)
         .task {
             model.refreshHealth()
+            model.checkForUpdate()
             ScreenshotDirector.startIfRequested(model: model)
         }
         .alert("Återställ åkning?", isPresented: Binding(
