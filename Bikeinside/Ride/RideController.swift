@@ -79,6 +79,17 @@ final class RideController {
         }
     }
     private(set) var autoPedalUsed = false
+
+    /// Big full-screen cue when a workout step changes (shown for ~2.5 s).
+    struct StepFlash: Equatable, Identifiable {
+        let id: Int
+        let title: String
+        let detail: String
+        let target: String
+        let color: Color
+    }
+    private(set) var stepFlash: StepFlash?
+    @ObservationIgnored private var lastCountdownTick: Int?
     @ObservationIgnored private var autoPedalPower = 0.0
     var ergEnabled: Bool {
         didSet { engine.setErgEnabled(ergEnabled) }
@@ -259,6 +270,16 @@ final class RideController {
     }
 
     private func publishHUD() {
+        // Countdown ticks for the last three seconds before the next step.
+        if let ws = engine.workoutStatus, !ws.isFinished, ws.nextStep != nil, !isPaused {
+            let n = Int(ws.remainingInStep.rounded(.up))
+            if n <= 3, n >= 1, n != lastCountdownTick {
+                lastCountdownTick = n
+                coach.play("Tink")
+            } else if n > 3 {
+                lastCountdownTick = nil
+            }
+        }
         var h = HUDState()
         h.power = engine.power
         h.power3s = engine.power3s
@@ -324,9 +345,23 @@ final class RideController {
         case .lapCompleted(let lap, let secs):
             push(Banner(symbol: "arrow.triangle.2.circlepath", title: "Varv \(lap) klart", subtitle: Format.duration(secs), color: Theme.accentSecondary))
         case .workoutStep(let index, let step):
-            guard index > 0 else { return }
-            let target = step.isFree ? "Kör efter känsla" : "\(Int(step.start.watts(ftp: ftp) * engine.workoutIntensity)) W"
-            push(Banner(symbol: "chevron.forward.circle.fill", title: step.label, subtitle: "\(target) i \(Format.duration(step.duration))", color: Theme.zoneColor(power: step.start.watts(ftp: ftp), ftp: ftp)))
+            guard index > 0, let w = engine.workoutStatus?.workout else { return }
+            let watts = step.start.watts(ftp: ftp) * engine.workoutIntensity
+            let target = step.isFree ? "Fritt" : "\(Int(watts.rounded())) W"
+            // "Intervall 2 av 5" for the hard parts, otherwise the step's own label
+            let efforts = w.steps.indices.filter { w.steps[$0].kind == .work }
+            var title = step.label
+            if step.kind == .work, let n = efforts.firstIndex(of: index) {
+                title = "Intervall \(n + 1) av \(efforts.count)"
+            }
+            let flash = StepFlash(id: index, title: title, detail: "\(step.label) · \(Format.duration(step.duration))",
+                                  target: target, color: step.isFree ? .white : Theme.zoneColor(power: watts, ftp: ftp))
+            stepFlash = flash
+            coach.play(step.kind == .work ? "Hero" : "Glass")
+            Task { [weak self] in
+                try? await Task.sleep(for: .milliseconds(2600))
+                if self?.stepFlash?.id == flash.id { self?.stepFlash = nil }
+            }
         case .workoutFinished:
             push(Banner(symbol: "checkmark.seal.fill", title: "Passet är klart!", subtitle: "Bra jobbat. Rulla vidare eller avsluta.", color: Theme.good))
         case .kilometer(let km):
@@ -429,6 +464,16 @@ final class RideController {
 
     func adjustIntensity(_ delta: Double) {
         engine.workoutIntensity += delta
+        coach.play("Pop")
+        bluetooth.setTrainerTarget(isPaused ? .none : engine.trainerTarget)
+        publishHUD()
+    }
+
+    /// Makes only the running interval easier/harder.
+    func adjustStep(_ watts: Double) {
+        engine.adjustCurrentStep(byWatts: watts)
+        coach.play("Pop")
+        bluetooth.setTrainerTarget(isPaused ? .none : engine.trainerTarget)
         publishHUD()
     }
 

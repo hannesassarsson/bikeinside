@@ -141,6 +141,33 @@ public struct RideStats: Codable, Equatable, Sendable {
     }
 }
 
+/// How one workout step went: what was asked and what was ridden.
+public struct IntervalResult: Codable, Equatable, Sendable {
+    public var index: Int
+    public var label: String
+    public var kind: WorkoutStep.Kind
+    public var seconds: Double
+    public var targetWatts: Double
+    public var averagePower: Double
+    public var averageHeartRate: Double?
+
+    public init(index: Int, label: String, kind: WorkoutStep.Kind, seconds: Double, targetWatts: Double,
+                averagePower: Double, averageHeartRate: Double?) {
+        self.index = index
+        self.label = label
+        self.kind = kind
+        self.seconds = seconds
+        self.targetWatts = targetWatts
+        self.averagePower = averagePower
+        self.averageHeartRate = averageHeartRate
+    }
+
+    /// Ridden ÷ asked (1 = spot on).
+    public var compliance: Double { targetWatts > 0 ? averagePower / targetWatts : 1 }
+    /// The hard parts of a workout (what people compare between sessions).
+    public var isEffort: Bool { kind == .work || kind == .steady || kind == .ramp }
+}
+
 /// A finished, saved ride.
 public struct RideRecord: Codable, Identifiable, Equatable, Sendable {
     public var id: UUID
@@ -155,12 +182,15 @@ public struct RideRecord: Codable, Identifiable, Equatable, Sendable {
     public var segments: [SegmentResult]
     public var ftpEstimate: Double?
     public var samples: [RideSample]
+    /// Per-step results for workouts (nil for free rides and older recordings).
+    public var intervals: [IntervalResult]?
 
     public init(
         id: UUID = UUID(), startDate: Date, routeId: String, routeName: String, workoutName: String?,
         riderWeightKg: Double, ftp: Double, elapsedSeconds: Int, stats: RideStats, segments: [SegmentResult],
-        ftpEstimate: Double?, samples: [RideSample]
+        ftpEstimate: Double?, samples: [RideSample], intervals: [IntervalResult]? = nil
     ) {
+        self.intervals = intervals
         self.id = id
         self.startDate = startDate
         self.routeId = routeId

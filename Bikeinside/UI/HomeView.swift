@@ -275,6 +275,7 @@ struct HeaderStat: View {
 /// in the chosen weather and season, with the route facts and the start button.
 struct StartHero: View {
     @Environment(AppModel.self) private var model
+    @State private var previewing: Workout?
 
     var body: some View {
         @Bindable var model = model
@@ -304,10 +305,19 @@ struct StartHero: View {
                         if route.surface == .gravel { HeroChip(symbol: "circle.dotted", text: "Grus") }
                         if model.reverseDirection && !model.isImported { HeroChip(symbol: "arrow.uturn.backward", text: "Baklänges") }
                     }
-                    Label(model.selectedWorkout.map { "\($0.name) · \(Format.duration($0.duration))" } ?? "Fri cykling",
-                          systemImage: model.selectedWorkout == nil ? "figure.outdoor.cycle" : "chart.bar.fill")
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundStyle(.white.opacity(0.85))
+                    if let w = model.selectedWorkout {
+                        Button { previewing = w } label: {
+                            Label("\(w.name) · \(Format.duration(w.duration)) · visa passet", systemImage: "chart.bar.fill")
+                                .font(.system(size: 13, weight: .semibold))
+                                .foregroundStyle(.white.opacity(0.9))
+                        }
+                        .buttonStyle(.plain)
+                        .help("Förhandsvisa hela passet")
+                    } else {
+                        Label("Fri cykling", systemImage: "figure.outdoor.cycle")
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(.white.opacity(0.85))
+                    }
                 }
                 Spacer(minLength: 0)
                 VStack(alignment: .trailing, spacing: 10) {
@@ -329,6 +339,7 @@ struct StartHero: View {
             .padding(26)
         }
         .frame(height: 320)
+        .sheet(item: $previewing) { w in WorkoutPreview(workout: w) }
         .overlay(alignment: .topTrailing) {
             HStack(spacing: 8) {
                 ChipMenu(title: "Väder", selection: $model.settings.weather, options: WeatherChoice.allCases,

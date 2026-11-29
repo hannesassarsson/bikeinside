@@ -29,6 +29,14 @@ struct RideView: View {
                     .transition(.opacity)
             }
 
+            if let flash = controller.stepFlash {
+                StepFlashView(flash: flash)
+                    .id(flash.id)
+                    .transition(.opacity)
+                    .allowsHitTesting(false)
+                    .zIndex(1)
+            }
+
             if controller.showEndConfirm {
                 EndRideDialog(controller: controller)
                     .transition(.opacity.combined(with: .scale(scale: 0.94)))
@@ -41,6 +49,7 @@ struct RideView: View {
         }
         .animation(Motion.gentle, value: controller.isLoaded)
         .animation(Motion.smooth, value: controller.isPaused)
+        .animation(Motion.smooth, value: controller.stepFlash)
         .animation(Motion.smooth, value: controller.showEndConfirm)
         .focusable()
         .focusEffectDisabled()
@@ -76,6 +85,8 @@ struct RideView: View {
         case "h", "?": controller.showHelp.toggle()
         case "j": controller.sendCheer(Cheer.presets[0])
         case "a": controller.autoPedal.toggle()
+        case ".": controller.adjustStep(5)
+        case ",": controller.adjustStep(-5)
         default: return .ignored
         }
         return .handled
@@ -147,7 +158,9 @@ struct HUDOverlay: View {
                 VStack(alignment: .leading, spacing: 12) {
                     if let ws = hud.workout {
                         WorkoutPanel(status: ws, ftp: ftp, intensity: controller.engine.workoutIntensity, ergEnabled: controller.ergEnabled,
-                                     currentPower: hud.power3s, ergNote: ergNote(controller.engine))
+                                     currentPower: hud.power3s, ergNote: ergNote(controller.engine),
+                                     onAdjustStep: { controller.adjustStep($0) },
+                                     onAdjustIntensity: { controller.adjustIntensity($0) })
                     }
                     if let seg = hud.segment {
                         SegmentPanel(segment: seg.segment, progress: seg.progress, seconds: seg.seconds, route: controller.engine.route,
@@ -168,8 +181,15 @@ struct HUDOverlay: View {
                 .appear(delay: 0.45, from: .leading, distance: 40)
 
                 Spacer(minLength: 0)
-                MainMetrics(hud: hud, ftp: ftp)
-                    .appear(delay: 0.3, from: .top, distance: 30)
+                VStack(spacing: 22) {
+                    MainMetrics(hud: hud, ftp: ftp)
+                        .appear(delay: 0.3, from: .top, distance: 30)
+                    if let ws = hud.workout, !ws.isFinished, ws.nextStep != nil, ws.remainingInStep <= 10 {
+                        IntervalCountdown(status: ws, ftp: ftp)
+                            .transition(.scale(scale: 0.7).combined(with: .opacity))
+                    }
+                }
+                .animation(Motion.snappy, value: (hud.workout?.remainingInStep ?? 99) <= 10)
                 Spacer(minLength: 0)
 
                 VStack(alignment: .trailing, spacing: 12) {
@@ -355,6 +375,8 @@ struct WorkoutPanel: View {
     let ergEnabled: Bool
     let currentPower: Double
     var ergNote: String? = nil
+    var onAdjustStep: ((Double) -> Void)? = nil
+    var onAdjustIntensity: ((Double) -> Void)? = nil
 
     var body: some View {
         let w = status.workout
@@ -417,6 +439,17 @@ struct WorkoutPanel: View {
                         .font(.system(size: 11))
                         .foregroundStyle(Theme.textSecondary)
                 }
+                if status.targetWatts != nil, let onAdjustStep, let onAdjustIntensity {
+                    VStack(spacing: 6) {
+                        AdjustRow(title: "Intervallet",
+                                  value: status.stepAdjustment == 0 ? "±0 W" : "\(status.stepAdjustment > 0 ? "+" : "−")\(Int(abs(status.stepAdjustment))) W",
+                                  highlighted: status.stepAdjustment != 0,
+                                  minus: { onAdjustStep(-5) }, plus: { onAdjustStep(5) })
+                        AdjustRow(title: "Hela passet", value: "\(Int((intensity * 100).rounded())) %",
+                                  highlighted: abs(intensity - 1) > 0.001,
+                                  minus: { onAdjustIntensity(-0.02) }, plus: { onAdjustIntensity(0.02) })
+                    }
+                }
             }
             WorkoutChart(workout: w, ftp: ftp, progress: status.elapsed)
                 .frame(height: 46)
@@ -431,6 +464,124 @@ struct WorkoutPanel: View {
         }
         .padding(14)
         .glass()
+    }
+}
+
+/// "−  label  value  +" row for nudging targets during a workout.
+struct AdjustRow: View {
+    let title: String
+    let value: String
+    var highlighted = false
+    let minus: () -> Void
+    let plus: () -> Void
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Text(title).font(.system(size: 11, weight: .semibold)).foregroundStyle(Theme.textSecondary)
+            Spacer()
+            stepButton("minus", action: minus)
+            Text(value)
+                .font(.system(size: 12, weight: .bold, design: .rounded))
+                .monospacedDigit()
+                .foregroundStyle(highlighted ? Theme.warn : .white)
+                .contentTransition(.numericText())
+                .frame(minWidth: 52)
+            stepButton("plus", action: plus)
+        }
+        .animation(Motion.snappy, value: value)
+    }
+
+    private func stepButton(_ symbol: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.system(size: 11, weight: .heavy))
+                .frame(width: 26, height: 22)
+                .background(.white.opacity(0.12), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+/// Large countdown ring for the last seconds before the next interval, so you
+/// see it even while watching the road.
+struct IntervalCountdown: View {
+    let status: RideEngine.WorkoutStatus
+    let ftp: Double
+
+    var body: some View {
+        let left = max(0, status.remainingInStep)
+        let n = Int(left.rounded(.up))
+        let color: Color = status.nextTargetWatts.map { Theme.zoneColor(power: $0, ftp: ftp) } ?? .white
+        HStack(spacing: 16) {
+            ZStack {
+                Circle().stroke(.white.opacity(0.15), lineWidth: 7)
+                Circle()
+                    .trim(from: 0, to: left / 10)
+                    .stroke(color, style: StrokeStyle(lineWidth: 7, lineCap: .round))
+                    .rotationEffect(.degrees(-90))
+                    .animation(.linear(duration: 0.12), value: left)
+                Text("\(n)")
+                    .font(.system(size: 34, weight: .heavy, design: .rounded))
+                    .monospacedDigit()
+                    .contentTransition(.numericText(countsDown: true))
+                    .animation(Motion.snappy, value: n)
+            }
+            .frame(width: 70, height: 70)
+            .scaleEffect(n <= 3 ? 1.08 : 1)
+            .animation(Motion.snappy, value: n <= 3)
+            VStack(alignment: .leading, spacing: 2) {
+                Text("NÄSTA")
+                    .font(.system(size: 11, weight: .heavy)).tracking(1)
+                    .foregroundStyle(Theme.textSecondary)
+                Text(status.nextStep?.label ?? "")
+                    .font(.system(size: 17, weight: .bold, design: .rounded))
+                Text(status.nextTargetWatts.map { "\(Int($0.rounded())) W" } ?? "Fritt")
+                    .font(.system(size: 26, weight: .heavy, design: .rounded))
+                    .monospacedDigit()
+                    .foregroundStyle(color)
+            }
+        }
+        .padding(.horizontal, 18)
+        .padding(.vertical, 12)
+        .glass(18)
+        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(color.opacity(n <= 3 ? 0.9 : 0.35), lineWidth: 2))
+    }
+}
+
+/// Full-screen cue at a step change: the screen edges glow in the new zone
+/// colour and the new target pops up in the middle.
+struct StepFlashView: View {
+    let flash: RideController.StepFlash
+    @State private var pulse = false
+
+    var body: some View {
+        ZStack {
+            RoundedRectangle(cornerRadius: 28, style: .continuous)
+                .strokeBorder(flash.color, lineWidth: pulse ? 10 : 26)
+                .blur(radius: 18)
+                .opacity(pulse ? 0.35 : 0.9)
+                .ignoresSafeArea()
+            VStack(spacing: 6) {
+                Text(flash.title.uppercased())
+                    .font(.system(size: 15, weight: .heavy)).tracking(1.5)
+                    .foregroundStyle(.white.opacity(0.85))
+                Text(flash.target)
+                    .font(.system(size: 64, weight: .heavy, design: .rounded))
+                    .foregroundStyle(flash.color)
+                    .shadow(color: flash.color.opacity(0.6), radius: 18)
+                Text(flash.detail)
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(Theme.textSecondary)
+            }
+            .padding(.horizontal, 34)
+            .padding(.vertical, 20)
+            .glass(24)
+            .scaleEffect(pulse ? 1 : 0.85)
+            .offset(y: -40)
+        }
+        .onAppear {
+            withAnimation(.spring(response: 0.45, dampingFraction: 0.6)) { pulse = true }
+        }
     }
 }
 
@@ -815,7 +966,7 @@ struct HelpPanel: View {
         let keys: [(String, String)] = [
             ("↑ / ↓", "Simulerad effekt ±10 W (shift ±50)"), ("← / →", "Virtuell växel lättare / tyngre"), ("Mellanslag", "Pausa / fortsätt"),
             ("C, 1–5", "Kameravinklar"), ("E", "ERG på/av"), ("+ / −", "Passintensitet ±5 %"),
-            ("N", "Hoppa till nästa steg"), ("J", "Skicka \"Heja!\" (online)"), ("A", "Autotramp av/på (test)"), ("Esc", "Avsluta åkningen"), ("H", "Visa/dölj hjälp"),
+            ("N", "Hoppa till nästa steg"), ("J", "Skicka \"Heja!\" (online)"), ("A", "Autotramp av/på (test)"), (", .", "Bara detta intervall −/+ 5 W"), ("Esc", "Avsluta åkningen"), ("H", "Visa/dölj hjälp"),
         ]
         LazyVGrid(columns: [GridItem(.fixed(110), alignment: .trailing), GridItem(.flexible(), alignment: .leading)], spacing: 6) {
             ForEach(keys.indices, id: \.self) { i in

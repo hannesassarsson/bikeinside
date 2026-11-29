@@ -8,6 +8,7 @@ struct WorkoutsView: View {
     @State private var importError: String?
     @State private var editing: Workout?
     @State private var creating = false
+    @State private var previewing: Workout?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 22) {
@@ -44,16 +45,15 @@ struct WorkoutsView: View {
                             WorkoutCard(workout: w, ftp: model.profile.ftp, selected: model.selectedWorkoutId == w.id,
                                         onRemove: cat == .custom ? { model.removeImportedWorkout(w) } : nil,
                                         onEdit: cat == .custom ? { editing = w } : nil)
-                                .onTapGesture {
-                                    model.selectedWorkoutId = w.id
-                                    model.section = .ride
-                                }
+                                .onTapGesture { previewing = w }
+                                .hoverLift(1.015)
                         }
                     }
                 }
             }
         }
         .sheet(isPresented: $creating) { WorkoutEditor(original: nil) }
+        .sheet(item: $previewing) { w in WorkoutPreview(workout: w) }
         .sheet(item: $editing) { w in WorkoutEditor(original: w) }
         .fileImporter(isPresented: $importing, allowedContentTypes: [UTType(filenameExtension: "erg") ?? .plainText, UTType(filenameExtension: "mrc") ?? .plainText, .plainText]) { result in
             switch result {
@@ -110,7 +110,7 @@ struct WorkoutCard: View {
                 .lineLimit(3, reservesSpace: true)
         }
         .padding(14)
-        .background(selected ? Theme.panelHighlight : Theme.panel, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .background(selected ? AnyShapeStyle(Theme.panelHighlight) : AnyShapeStyle(Theme.cardFill), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(selected ? Theme.accent : .white.opacity(0.06), lineWidth: selected ? 2 : 1))
         .contentShape(Rectangle())
     }

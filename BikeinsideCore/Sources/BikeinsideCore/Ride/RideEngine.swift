@@ -123,6 +123,10 @@ public final class RideEngine {
         public var remainingInStep: Double
         public var targetWatts: Double?
         public var nextStep: WorkoutStep?
+        /// Target of the next step when it starts (for the countdown).
+        public var nextTargetWatts: Double?
+        /// Watts added to (or taken from) just the current step by the rider.
+        public var stepAdjustment: Double
         public var isFinished: Bool
     }
 
@@ -232,11 +236,48 @@ public final class RideEngine {
     public var workoutStatus: WorkoutStatus? {
         guard case .workout(let w) = config.mode else { return nil }
         let pos = w.position(at: workoutElapsed)
-        let target = w.targetWatts(at: workoutElapsed, ftp: config.rider.ftp).map { $0 * workoutIntensity }
+        let adjustment = pos?.index == adjustedStep ? stepAdjustment : 0
+        let target = w.targetWatts(at: workoutElapsed, ftp: config.rider.ftp).map { max(0, $0 * workoutIntensity + adjustment) }
         let next = pos.flatMap { $0.index + 1 < w.steps.count ? w.steps[$0.index + 1] : nil }
+        let nextTarget = pos.flatMap { p -> Double? in
+            guard p.index + 1 < w.steps.count else { return nil }
+            return w.targetWatts(at: w.startTime(ofStep: p.index + 1) + 0.01, ftp: config.rider.ftp).map { $0 * workoutIntensity }
+        }
         return WorkoutStatus(
             workout: w, elapsed: workoutElapsed, stepIndex: pos?.index, elapsedInStep: pos?.elapsedInStep ?? 0,
-            remainingInStep: pos?.remainingInStep ?? 0, targetWatts: target, nextStep: next, isFinished: pos == nil)
+            remainingInStep: pos?.remainingInStep ?? 0, targetWatts: target, nextStep: next, nextTargetWatts: nextTarget,
+            stepAdjustment: adjustment, isFinished: pos == nil)
+    }
+
+    /// Per-step adjustment: only the step that is running now changes; the
+    /// offset is dropped when the next step starts.
+    private var adjustedStep: Int?
+    private var stepAdjustment: Double = 0
+
+    /// Makes just the current interval easier or harder by `watts`.
+    public func adjustCurrentStep(byWatts watts: Double) {
+        guard let i = workoutStatus?.stepIndex else { return }
+        if adjustedStep != i {
+            adjustedStep = i
+            stepAdjustment = 0
+        }
+        stepAdjustment = Interp.clamp(stepAdjustment + watts, -200, 200)
+    }
+
+    private struct IntervalAccumulator {
+        var seconds = 0.0, target = 0.0, power = 0.0, hr = 0.0, hrSeconds = 0.0
+    }
+    private var intervalAcc: [Int: IntervalAccumulator] = [:]
+
+    /// Results per workout step so far (steps ridden for at least 5 s).
+    public var intervalResults: [IntervalResult] {
+        guard case .workout(let w) = config.mode else { return [] }
+        return intervalAcc.keys.sorted().compactMap { i in
+            guard let a = intervalAcc[i], a.seconds >= 5, i < w.steps.count else { return nil }
+            let s = w.steps[i]
+            return IntervalResult(index: i, label: s.label, kind: s.kind, seconds: a.seconds, targetWatts: a.target / a.seconds,
+                                  averagePower: a.power / a.seconds, averageHeartRate: a.hrSeconds > 0 ? a.hr / a.hrSeconds : nil)
+        }
     }
 
     /// What the trainer should do this instant.
@@ -305,7 +346,17 @@ public final class RideEngine {
 
         if !isAutoPaused {
             timerTime += dt
-            if case .workout = config.mode { workoutElapsed += dt }
+            if case .workout = config.mode {
+                if let ws = workoutStatus, let i = ws.stepIndex, let t = ws.targetWatts {
+                    var a = intervalAcc[i] ?? IntervalAccumulator()
+                    a.seconds += dt
+                    a.target += t * dt
+                    a.power += p * dt
+                    if let hr = heartRate { a.hr += Double(hr) * dt; a.hrSeconds += dt }
+                    intervalAcc[i] = a
+                }
+                workoutElapsed += dt
+            }
         }
 
         powerHistory.append((elapsed, p))
@@ -568,7 +619,8 @@ public final class RideEngine {
         return RideRecord(
             startDate: startDate, routeId: route.id, routeName: route.name, workoutName: workoutName,
             riderWeightKg: config.rider.weightKg, ftp: config.rider.ftp, elapsedSeconds: Int(elapsed),
-            stats: stats, segments: segmentResults, ftpEstimate: ftpEstimate, samples: samples)
+            stats: stats, segments: segmentResults, ftpEstimate: ftpEstimate, samples: samples,
+            intervals: workoutName == nil ? nil : intervalResults)
     }
 
     /// Personal bests including any set during this ride.

@@ -146,6 +146,34 @@ import Testing
         #expect(events.contains { if case .workoutStep(1, _) = $0 { return true }; return false })
     }
 
+    @Test func currentStepAdjustmentOnlyAffectsThatStep() {
+        let w = WorkoutLibrary.vo2max5x3
+        let e = RideEngine(config: .init(route: route, rider: RiderProfile(ftp: 200), mode: .workout(w), ergProtection: false))
+        e.tick(dt: 0.1, inputs: RideInputs(power: 150))
+        e.adjustCurrentStep(byWatts: 10)
+        e.adjustCurrentStep(byWatts: 5)
+        #expect(e.trainerTarget == .erg(watts: 105))
+        #expect(e.workoutStatus?.stepAdjustment == 15)
+        #expect(e.workoutStatus?.nextTargetWatts != nil)
+        e.skipWorkoutStep()
+        e.tick(dt: 0.1, inputs: RideInputs(power: 150))
+        #expect(e.workoutStatus?.stepAdjustment == 0)
+    }
+
+    @Test func intervalResultsAreRecorded() {
+        let w = WorkoutLibrary.vo2max5x3
+        let e = RideEngine(config: .init(route: route, rider: RiderProfile(ftp: 200), mode: .workout(w), autoPause: false, ergProtection: false))
+        for _ in 0..<4000 { e.tick(dt: 0.5, inputs: RideInputs(power: 150, heartRate: 140)) }
+        let r = e.finish(startDate: Date())
+        let iv = try! #require(r.intervals)
+        #expect(iv.count >= 2)
+        #expect(abs(iv[0].averagePower - 150) < 1)
+        #expect(iv[0].targetWatts > 0 && iv[0].averageHeartRate == 140)
+        let data = try! JSONEncoder().encode(r)
+        let back = try! JSONDecoder().decode(RideRecord.self, from: data)
+        #expect(back.intervals == r.intervals)
+    }
+
     @Test func trainerDifficultyScalesGradeOnly() {
         let hilly = RouteBuilder.build(RouteLibrary.fjallvagen)
         let climb = hilly.segments.first { $0.kind == .climb }!

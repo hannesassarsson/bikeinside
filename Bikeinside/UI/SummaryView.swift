@@ -127,6 +127,15 @@ struct SummaryView: View {
                 }
                 .appear(delay: 0.18)
 
+                if let iv = record.intervals, !iv.isEmpty {
+                    IntervalsCard(intervals: iv, previous: model.previousComparable(to: record)?.intervals, ftp: record.ftp)
+                        .appear(delay: 0.22)
+                }
+                if let prev = model.previousComparable(to: record) {
+                    ComparisonCard(record: record, previous: prev)
+                        .appear(delay: 0.26)
+                }
+
                 if !record.samples.isEmpty {
                     SectionTitle("Effekt och höjd")
                     Card {
