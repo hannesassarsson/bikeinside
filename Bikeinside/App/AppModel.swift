@@ -244,12 +244,31 @@ final class AppModel {
         storage.clearCheckpoint()
     }
 
+    /// What automatic graphics adjustment did last (shown in the profile).
+    private(set) var qualityNote: String?
+
+    /// After a ride: drop one quality step if it stuttered, go up one if it was
+    /// very smooth on a lower setting than the machine default.
+    private func adjustQuality(after c: RideController) {
+        guard settings.autoQuality, let fps = c.averageFPS else { return }
+        let order: [WorldQuality] = [.low, .medium, .high]
+        guard let i = order.firstIndex(of: settings.graphicsQuality) else { return }
+        if fps < 34, i > 0 {
+            settings.graphicsQuality = order[i - 1]
+            qualityNote = "Sänkt till \(order[i - 1].rawValue) efter \(Int(fps)) FPS i snitt."
+        } else if fps > 57, i < order.count - 1, let d = order.firstIndex(of: AppSettings.defaultQuality), i < d {
+            settings.graphicsQuality = order[i + 1]
+            qualityNote = "Höjd till \(order[i + 1].rawValue) – senaste åkningen höll \(Int(fps)) FPS."
+        }
+    }
+
     /// The summary on screen is from a test ride (autotramp) and was not saved.
     private(set) var summaryIsTestRide = false
 
     private func finishRide(_ record: RideRecord?) {
         storage.clearCheckpoint()
         var workoutCompleted = false
+        if case .ride(let c) = screen { adjustQuality(after: c) }
         if case .ride(let c) = screen, c.autoPedalUsed {
             // Test ride: show the summary but keep history, ghosts, bests and uploads clean.
             bluetooth.setTrainerTarget(.none)

@@ -78,6 +78,31 @@ import Testing
         #expect(warm)
     }
 
+    @Test(arguments: RouteLibrary.all.map(\.id))
+    func worldsHaveZonesAndLandmarks(id: String) throws {
+        let route = RouteBuilder.build(try #require(RouteLibrary.blueprint(id: id)))
+        let world = WorldBuilder.build(route: route, quality: .low)
+        let climbs = route.segments.filter { $0.kind == .climb }.count
+        #expect(world.landmarks.filter { $0.kind == .summit }.count == climbs)
+        #expect(!world.terrain.clearings.isEmpty, "no open zones")
+        switch route.theme {
+        case .coast: #expect(world.landmarks.contains { $0.kind == .lighthouse })
+        case .mountain: #expect(world.landmarks.contains { $0.kind == .mast })
+        case .forest, .lake:
+            #expect(world.rotors.count >= 1)
+            #expect(world.landmarks.contains { $0.kind == .church } || route.length < 3200)
+        }
+        // landmarks sit on the ground, in order along the route
+        for l in world.landmarks {
+            let h = Float(world.terrain.height(x: Double(l.position.x), z: Double(l.position.z)))
+            #expect(abs(l.position.y - h) < 1.5)
+        }
+        #expect(world.landmarks.map(\.routeDistance) == world.landmarks.map(\.routeDistance).sorted())
+        // forest really opens up in a clearing
+        let c = world.terrain.clearings[0]
+        #expect(world.terrain.forestDensity(x: c.center.x, z: c.center.y) < 0.05)
+    }
+
     @Test func standingRaisesTheHipsAndLegsStillReachThePedals() {
         let g = AvatarGeometry(heightCm: 180)
         let up = g.standingHip(pitch: 0.25)

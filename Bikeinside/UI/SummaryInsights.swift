@@ -2,7 +2,7 @@ import BikeinsideCore
 import SwiftUI
 
 /// Interval-by-interval result of a workout, with last time's numbers alongside.
-struct IntervalsCard: View {
+struct IntervalResultsCard: View {
     let intervals: [IntervalResult]
     let previous: [IntervalResult]?
     let ftp: Double

@@ -28,6 +28,16 @@ struct HUDState {
     var trainerMode: String = ""
     var ghostGap: Double?
     var ghostLapSeconds: Double?
+    /// The next thing to ride towards (within 3 km).
+    var nextLandmark: (name: String, kind: Landmark.Kind, meters: Double)?
+}
+
+/// Short celebration at the top of a climb.
+struct SummitMoment: Equatable, Identifiable {
+    let id = UUID()
+    let name: String
+    let time: String
+    let detail: String
 }
 
 struct Banner: Identifiable, Equatable {
@@ -89,6 +99,13 @@ final class RideController {
         let color: Color
     }
     private(set) var stepFlash: StepFlash?
+    private(set) var summit: SummitMoment?
+    @ObservationIgnored private var landmarks: [Landmark] = []
+    /// Frame-rate bookkeeping for automatic graphics adjustment.
+    @ObservationIgnored private var fpsSamples: [Double] = []
+    @ObservationIgnored private var fpsWarned = false
+    /// Average FPS over the ride (after the first 10 s), nil if too short.
+    var averageFPS: Double? { fpsSamples.count >= 10 ? fpsSamples.reduce(0, +) / Double(fpsSamples.count) : nil }
     @ObservationIgnored private var lastCountdownTick: Int?
     @ObservationIgnored private var autoPedalPower = 0.0
     var ergEnabled: Bool {
@@ -178,6 +195,7 @@ final class RideController {
         let bots = engine.config.bots
         do {
             world = try WorldScene(route: route, geometry: geometry, rider: rider, bots: bots, showNames: showNames, weather: weather, quality: quality)
+            landmarks = geometry.landmarks
         } catch {
             loadError = "Kunde inte bygga 3D-världen: \(error.localizedDescription)"
             return
@@ -201,6 +219,12 @@ final class RideController {
         fpsFrames += 1
         if fpsAccum >= 1 {
             fps = Double(fpsFrames) / fpsAccum
+            if engine.elapsed > 10 { fpsSamples.append(fps) }
+            if !fpsWarned, fpsSamples.count == 20, let avg = averageFPS, avg < 34, quality != .low {
+                fpsWarned = true
+                push(Banner(symbol: "speedometer", title: "Låg bildfrekvens (\(Int(avg)) FPS)",
+                            subtitle: "Grafiken sänks automatiskt till nästa åkning", color: Theme.warn))
+            }
             fpsAccum = 0
             fpsFrames = 0
         }
@@ -303,6 +327,7 @@ final class RideController {
         h.botRouteFractions = engine.bots.map { engine.route.normalize($0.distance) / engine.route.length }
         h.ghostGap = engine.ghostGapSeconds
         h.ghostLapSeconds = engine.config.ghost?.lapSeconds
+        h.nextLandmark = nextLandmark()
         switch engine.trainerTarget {
         case .erg(let w): h.trainerMode = "ERG \(w) W"
         case .simulation(let g, _, _): h.trainerMode = "SIM \(Format.number(g, decimals: 1)) %"
@@ -326,6 +351,7 @@ final class RideController {
                 subtitle: s.kind == .climb ? "\(Format.km(s.length, decimals: 1)) km · \(Format.percent(grade)) snitt" : "\(Int(s.length)) m – ge allt!",
                 color: s.kind == .climb ? Theme.accent : Theme.good))
         case .segmentFinished(let r):
+            if r.kind == .climb { celebrateSummit(r) }
             if publishTimes, !autoPedalUsed, let seg = engine.route.segments.first(where: { $0.id == r.segmentId }) {
                 let name = engine.config.rider.name, weight = engine.config.rider.weightKg, c = club
                 Task { [weak self] in
@@ -370,6 +396,35 @@ final class RideController {
             }
         case .routeFinished:
             push(Banner(symbol: "flag.checkered", title: "Du är framme!", subtitle: "\(Format.km(engine.distance)) km på \(Format.duration(engine.timerTime))", color: Theme.good))
+        }
+    }
+
+    /// The nearest landmark ahead (summits only while on that climb), within 3 km.
+    private func nextLandmark() -> (name: String, kind: Landmark.Kind, meters: Double)? {
+        let route = engine.route
+        let here = route.isLoop ? route.normalize(engine.distance) : engine.distance
+        var best: (String, Landmark.Kind, Double)?
+        for l in landmarks {
+            var ahead = l.routeDistance - here
+            if route.isLoop, ahead < 0 { ahead += route.length }
+            guard ahead > 30, ahead < 3000 else { continue }
+            if l.kind == .summit, engine.activeSegment == nil { continue }
+            if best == nil || ahead < best!.2 { best = (l.name, l.kind, ahead) }
+        }
+        return best
+    }
+
+    private func celebrateSummit(_ r: SegmentResult) {
+        let seg = engine.route.segments.first { $0.id == r.segmentId }
+        let gain = seg.map { engine.route.sample(at: $0.endDistance).position.y - engine.route.sample(at: $0.startDistance).position.y } ?? 0
+        let moment = SummitMoment(name: r.name, time: Format.duration(r.seconds),
+                                  detail: "\(Int(gain.rounded())) höjdmeter · \(Int(r.averagePower)) W snitt\(r.isPersonalBest ? " · personbästa!" : "")")
+        summit = moment
+        world?.celebrate()
+        coach.play("Hero")
+        Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(3800))
+            if self?.summit?.id == moment.id { self?.summit = nil }
         }
     }
 

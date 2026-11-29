@@ -68,6 +68,11 @@ struct ProfileView: View {
                         }
                         .pickerStyle(.segmented)
                         .frame(width: 320)
+                        Toggle("Anpassa grafiken automatiskt efter bildfrekvensen", isOn: $model.settings.autoQuality)
+                            .help("Sänker grafiken efter en åkning med låg bildfrekvens och höjer den igen när datorn klarar mer.")
+                        if let note = model.qualityNote {
+                            Label(note, systemImage: "wand.and.stars").font(.system(size: 12)).foregroundStyle(Theme.textSecondary)
+                        }
                         Toggle("Visa bildfrekvens (FPS) under åkning", isOn: $model.settings.showFPS)
                         Toggle("Röstcoach (svenska)", isOn: $model.settings.voiceCoach)
                         Toggle("Ljudeffekter och vindljud", isOn: $model.settings.soundEffects)

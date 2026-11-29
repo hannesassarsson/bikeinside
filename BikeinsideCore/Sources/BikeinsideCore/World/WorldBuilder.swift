@@ -16,6 +16,10 @@ public struct WorldGeometry: Sendable {
     public var furniture: Mesh
     public var stats: Stats
     public var season: Season = .summer
+    /// Things to ride towards, in route order (also drawn in the scenery).
+    public var landmarks: [Landmark] = []
+    /// Wind-turbine rotors the renderer spins.
+    public var rotors: [Rotor] = []
 
     public struct Stats: Sendable {
         public var trees = 0
@@ -77,12 +81,14 @@ public enum WorldBuilder {
         let margin = long ? 600.0 : 750.0
         let area = ((xs.max()! - xs.min()!) + 2 * margin) * ((zs.max()! - zs.min()!) + 2 * margin)
         let cell = max(long ? 11.0 : 8.0, (area / 1_500_000).squareRoot())
-        let terrain = Terrain.generate(for: route, cellSize: cell, margin: margin)
+        var terrain = Terrain.generate(for: route, cellSize: cell, margin: margin)
+        let plan = LandmarkPlanner.plan(route: route, terrain: terrain)
+        terrain.clearings = plan.clearings
         progress?(0.4)
         var chunks = terrain.meshChunks()
         progress?(0.55)
         var stats = WorldGeometry.Stats()
-        var scenery = buildScenery(route: route, terrain: terrain, quality: quality, season: season, stats: &stats)
+        var scenery = buildScenery(route: route, terrain: terrain, quality: quality, season: season, landmarks: plan.landmarks, stats: &stats)
         progress?(0.85)
         var road = buildRoad(route: route)
         var arches = buildArches(route: route)
@@ -108,8 +114,12 @@ public enum WorldBuilder {
         var furniture = buildFurniture(route: route, terrain: terrain)
         SeasonPainter.apply(season, to: &backdrop)
         SeasonPainter.apply(season, to: &furniture)
+        let rotors = plan.landmarks.filter { $0.kind == .windTurbines }.enumerated().map { i, l in
+            Rotor(hub: l.position + Float3(Float(sin(l.yaw)) * 4.6, 72.5, Float(cos(l.yaw)) * 4.6), yaw: l.yaw, phase: Float(i) * 0.7)
+        }
         return WorldGeometry(terrain: terrain, terrainChunks: chunks, sceneryChunks: scenery, road: road, arches: arches,
-                             water: water, backdrop: backdrop, furniture: furniture, stats: stats, season: season)
+                             water: water, backdrop: backdrop, furniture: furniture, stats: stats, season: season,
+                             landmarks: plan.landmarks, rotors: rotors)
     }
 
     // MARK: Road
@@ -269,7 +279,7 @@ public enum WorldBuilder {
     // MARK: Scenery
 
     static func buildScenery(route: Route, terrain: Terrain, quality: WorldQuality = .high, season: Season = .summer,
-                             stats: inout WorldGeometry.Stats) -> [Terrain.Chunk] {
+                             landmarks: [Landmark] = [], stats: inout WorldGeometry.Stats) -> [Terrain.Chunk] {
         let chunkSize = 64.0 * terrain.cellSize
         let chunkCols = Int((terrain.width / chunkSize).rounded(.up))
         let chunkRows = Int((terrain.depth / chunkSize).rounded(.up))
@@ -416,6 +426,68 @@ public enum WorldBuilder {
                 }
             }
             stats.groundCover = placedCover
+        }
+
+        // Landmarks
+        do {
+            let church = LandmarkMeshes.church(), tower = LandmarkMeshes.turbineTower(), lighthouse = LandmarkMeshes.lighthouse()
+            let mast = LandmarkMeshes.mast(), summit = LandmarkMeshes.summit()
+            for l in landmarks {
+                let proto: Mesh
+                switch l.kind {
+                case .church: proto = church
+                case .windTurbines: proto = tower
+                case .lighthouse: proto = lighthouse
+                case .mast: proto = mast
+                case .summit: proto = summit
+                case .village, .farmland: continue
+                }
+                meshes[chunkIndex(Double(l.position.x), Double(l.position.z))].append(
+                    proto, transform: MeshTransform(translation: l.position, yaw: l.yaw))
+            }
+        }
+
+        // Villages: houses lining the road and street lamps; fields get round bales.
+        do {
+            let house = Primitives.cottage(), lamp = LandmarkMeshes.streetLamp(), bale = LandmarkMeshes.hayBale()
+            for c in terrain.clearings {
+                let d0 = c.routeDistance - c.radius * 0.8, d1 = c.routeDistance + c.radius * 0.8
+                if c.kind == .village {
+                    var d = d0
+                    var side = 1.0
+                    while d < d1 {
+                        let s = route.sample(at: d)
+                        let right = Vec2(-s.heading.y, s.heading.x)
+                        // lamp on alternating sides every 32 m
+                        let lp = s.position.xz + right * (side * (Terrain.roadHalfWidth + 2.2))
+                        if let spot = usable(lp.x, lp.y, clearance: Terrain.roadHalfWidth + 1.5) {
+                            meshes[chunkIndex(lp.x, lp.y)].append(lamp, transform: MeshTransform(
+                                translation: Float3(Float(lp.x), Float(spot.h), Float(lp.y)),
+                                yaw: Float(atan2(right.y * side, -right.x * side))))
+                        }
+                        // a house now and then, set back from the road and facing it
+                        if rng.unit() < 0.55 {
+                            let hp = s.position.xz + right * (side * rng.range(17, 34))
+                            if let spot = usable(hp.x, hp.y, clearance: 14), spot.n.y > 0.93 {
+                                let toRoad = (s.position.xz - hp).normalized
+                                meshes[chunkIndex(hp.x, hp.y)].append(house, transform: MeshTransform(
+                                    translation: Float3(Float(hp.x), Float(spot.h), Float(hp.y)), yaw: Float(atan2(toRoad.x, toRoad.y))))
+                                stats.houses += 1
+                            }
+                        }
+                        side = -side
+                        d += 32
+                    }
+                } else {
+                    for _ in 0..<14 {
+                        let a = rng.range(0, 2 * .pi), r = rng.range(0, c.radius * 0.7)
+                        let p = c.center + Vec2(cos(a), sin(a)) * r
+                        guard terrain.roadDistance(x: p.x, z: p.y) > 14, let spot = usable(p.x, p.y, clearance: 12), spot.n.y > 0.95 else { continue }
+                        meshes[chunkIndex(p.x, p.y)].append(bale, transform: MeshTransform(
+                            translation: Float3(Float(p.x), Float(spot.h) - 0.05, Float(p.y)), yaw: Float(rng.range(0, .pi))))
+                    }
+                }
+            }
         }
 
         // Rocks: more on mountains, a few boulders elsewhere.

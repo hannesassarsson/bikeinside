@@ -29,6 +29,14 @@ struct RideView: View {
                     .transition(.opacity)
             }
 
+            if let s = controller.summit {
+                SummitView(moment: s)
+                    .id(s.id)
+                    .transition(.scale(scale: 0.6).combined(with: .opacity))
+                    .allowsHitTesting(false)
+                    .zIndex(1)
+            }
+
             if let flash = controller.stepFlash {
                 StepFlashView(flash: flash)
                     .id(flash.id)
@@ -50,6 +58,7 @@ struct RideView: View {
         .animation(Motion.gentle, value: controller.isLoaded)
         .animation(Motion.smooth, value: controller.isPaused)
         .animation(Motion.smooth, value: controller.stepFlash)
+        .animation(.spring(response: 0.5, dampingFraction: 0.62), value: controller.summit)
         .animation(Motion.smooth, value: controller.showEndConfirm)
         .focusable()
         .focusEffectDisabled()
@@ -184,12 +193,17 @@ struct HUDOverlay: View {
                 VStack(spacing: 22) {
                     MainMetrics(hud: hud, ftp: ftp)
                         .appear(delay: 0.3, from: .top, distance: 30)
+                    if let lm = hud.nextLandmark, hud.workout == nil || (hud.workout?.remainingInStep ?? 99) > 10 {
+                        LandmarkChip(name: lm.name, kind: lm.kind, meters: lm.meters)
+                            .transition(.move(edge: .top).combined(with: .opacity))
+                    }
                     if let ws = hud.workout, !ws.isFinished, ws.nextStep != nil, ws.remainingInStep <= 10 {
                         IntervalCountdown(status: ws, ftp: ftp)
                             .transition(.scale(scale: 0.7).combined(with: .opacity))
                     }
                 }
                 .animation(Motion.snappy, value: (hud.workout?.remainingInStep ?? 99) <= 10)
+                .animation(Motion.smooth, value: hud.nextLandmark?.name)
                 Spacer(minLength: 0)
 
                 VStack(alignment: .trailing, spacing: 12) {
@@ -545,6 +559,72 @@ struct IntervalCountdown: View {
         .padding(.vertical, 12)
         .glass(18)
         .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(color.opacity(n <= 3 ? 0.9 : 0.35), lineWidth: 2))
+    }
+}
+
+/// "Kyrkan · 1,2 km" – something to ride towards.
+struct LandmarkChip: View {
+    let name: String
+    let kind: Landmark.Kind
+    let meters: Double
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Image(systemName: symbol)
+                .font(.system(size: 13, weight: .bold))
+                .foregroundStyle(kind == .summit ? Theme.accent : Theme.accentSecondary)
+            Text(name).font(.system(size: 13, weight: .bold))
+            Text(meters >= 1000 ? "\(Format.km(meters)) km" : "\(Int((meters / 10).rounded()) * 10) m")
+                .font(.system(size: 13, weight: .semibold, design: .rounded))
+                .monospacedDigit()
+                .foregroundStyle(Theme.textSecondary)
+                .contentTransition(.numericText())
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 7)
+        .glass(16)
+    }
+
+    private var symbol: String {
+        switch kind {
+        case .church: return "building.columns.fill"
+        case .windTurbines: return "wind"
+        case .lighthouse: return "light.beacon.max.fill"
+        case .mast: return "antenna.radiowaves.left.and.right"
+        case .summit: return "flag.fill"
+        case .village: return "house.fill"
+        case .farmland: return "leaf.fill"
+        }
+    }
+}
+
+/// "TOPPEN!" when you crest a climb.
+struct SummitView: View {
+    let moment: SummitMoment
+    @State private var shine = false
+
+    var body: some View {
+        VStack(spacing: 6) {
+            Image(systemName: "mountain.2.fill")
+                .font(.system(size: 34, weight: .bold))
+                .foregroundStyle(Theme.accent)
+                .symbolEffect(.bounce, value: shine)
+            Text("TOPPEN!")
+                .font(.system(size: 52, weight: .heavy, design: .rounded))
+                .foregroundStyle(LinearGradient(colors: [.white, Theme.accent], startPoint: .top, endPoint: .bottom))
+                .shadow(color: Theme.accent.opacity(0.6), radius: 20)
+            Text("\(moment.name) · \(moment.time)")
+                .font(.system(size: 18, weight: .bold, design: .rounded))
+            Text(moment.detail)
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(Theme.textSecondary)
+        }
+        .padding(.horizontal, 40)
+        .padding(.vertical, 22)
+        .glass(26)
+        .overlay(RoundedRectangle(cornerRadius: 26, style: .continuous).strokeBorder(Theme.accent.opacity(0.7), lineWidth: 2))
+        .offset(y: -60)
+        .onAppear { shine = true }
     }
 }
 

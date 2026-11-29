@@ -56,8 +56,35 @@ public struct Terrain: Sendable {
     public let waterLevel: Double?
     public let style: TerrainStyle
     public let seed: UInt64
+    /// Open areas along the route (fields, villages) where the forest gives way.
+    public var clearings: [Clearing] = []
 
     public static let roadHalfWidth = 3.5
+
+    /// An open area: farmland with crop fields, or a village.
+    public struct Clearing: Sendable, Equatable {
+        public enum Kind: Sendable, Equatable { case farmland, village }
+        public var kind: Kind
+        public var center: Vec2
+        public var radius: Double
+        /// Orientation of the field grid (radians).
+        public var angle: Double
+        public var routeDistance: Double
+    }
+
+    /// 0 outside any clearing … 1 well inside one.
+    public func openness(x: Double, z: Double) -> Double {
+        var best = 0.0
+        for c in clearings {
+            let d = (Vec2(x, z) - c.center).length
+            if d < c.radius { best = max(best, 1 - Interp.smoothstep(c.radius * 0.65, c.radius, d)) }
+        }
+        return best
+    }
+
+    func clearing(at x: Double, _ z: Double) -> Clearing? {
+        clearings.first { (Vec2(x, z) - $0.center).length < $0.radius }
+    }
 
     public var width: Double { Double(cols - 1) * cellSize }
     public var depth: Double { Double(rows - 1) * cellSize }
@@ -129,7 +156,8 @@ public struct Terrain: Sendable {
     public func forestDensity(x: Double, z: Double) -> Double {
         let n = ValueNoise2D(seed: seed &+ 77).fbm(x / 420, z / 420, octaves: 3)
         let threshold = 0.5 - style.forestCoverage // coverage 0.7 → threshold -0.2
-        return Interp.smoothstep(threshold - 0.12, threshold + 0.22, n)
+        let forest = Interp.smoothstep(threshold - 0.12, threshold + 0.22, n)
+        return clearings.isEmpty ? forest : forest * (1 - openness(x: x, z: z))
     }
 
     // MARK: - Generation
@@ -389,6 +417,26 @@ public struct Terrain: Sendable {
         if let w = waterLevel {
             col = mix(col, sand, 1 - Interp.smoothstep(w + 0.6, w + 2.2, p.y))
             col = mix(col, mud, 1 - Interp.smoothstep(w - 2.5, w - 0.5, p.y))
+        }
+        // crop fields in farmland clearings: a patchwork of rapeseed, grain, ley and ploughed soil
+        if let c = clearing(at: p.x, p.z), c.kind == .farmland, slope < 0.12, d > Terrain.roadHalfWidth + 6 {
+            let open = openness(x: p.x, z: p.z)
+            let ca = cos(c.angle), sa = sin(c.angle)
+            let lx = (p.x - c.center.x) * ca + (p.z - c.center.y) * sa
+            let lz = -(p.x - c.center.x) * sa + (p.z - c.center.y) * ca
+            let fu = Int((lx / 55).rounded(.down)), fv = Int((lz / 80).rounded(.down))
+            var h = UInt64(bitPattern: Int64(fu &* 92_821 ^ fv &* 68_917)) &+ seed
+            h ^= h >> 29; h = h &* 0xBF58_476D_1CE4_E5B9; h ^= h >> 31
+            let crops: [Float3] = [
+                Float3(0.88, 0.80, 0.22), Float3(0.80, 0.70, 0.38), Float3(0.46, 0.64, 0.24),
+                Float3(0.42, 0.33, 0.22), Float3(0.56, 0.68, 0.30), Float3(0.74, 0.66, 0.34),
+            ]
+            var crop = crops[Int(h % UInt64(crops.count))]
+            // rows within the field and a darker edge between fields
+            let row = Float(0.94 + 0.06 * sin(lx * 2 * .pi / 3.2))
+            let eu = abs(lx / 55 - (lx / 55).rounded()), ev = abs(lz / 80 - (lz / 80).rounded())
+            if min(eu * 55, ev * 80) < 1.6 { crop = Float3(0.30, 0.42, 0.18) }
+            col = mix(col, crop * row, open * 0.92)
         }
         // gravel shoulders right next to the road
         col = mix(col, gravel, 1 - Interp.smoothstep(Terrain.roadHalfWidth + 0.5, Terrain.roadHalfWidth + 4, d))

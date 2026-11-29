@@ -24,6 +24,9 @@ final class WorldScene {
     /// Sun or moon disc (with glow), kept far away in the sun's direction.
     private var sunDisc: Entity?
     private var skyAngle: Float = 0
+    /// Spinning wind-turbine rotors (entity, facing yaw, current angle).
+    private var rotorEntities: [(entity: Entity, yaw: Float, angle: Float)] = []
+    private var confetti: Entity?
     private let route: Route
     private let terrain: Terrain
     private let atmosphere: Atmosphere
@@ -98,6 +101,19 @@ final class WorldScene {
         try add(geometry.backdrop, material: materials.distant, shadows: false)
         try add(geometry.furniture, material: materials.ground, shadows: true)
 
+        // Wind-turbine rotors are separate so they can turn.
+        if !geometry.rotors.isEmpty {
+            let rotorMesh = try LandmarkMeshes.rotor().meshResource()
+            for r in geometry.rotors {
+                let e = ModelEntity(mesh: rotorMesh, materials: [materials.ground])
+                e.position = r.hub
+                e.orientation = simd_quatf(angle: r.yaw, axis: SIMD3(0, 1, 0)) * simd_quatf(angle: r.phase, axis: SIMD3(0, 0, 1))
+                world.addChild(e)
+                receivers.append(e)
+                rotorEntities.append((e, r.yaw, r.phase))
+            }
+        }
+
         // Sun with shadows that follow the camera.
         sun.light = DirectionalLightComponent(color: atmosphere.sunColor, intensity: atmosphere.sunIntensity)
         if quality.shadows {
@@ -115,6 +131,16 @@ final class WorldScene {
                                  name: nil, shared: shared, material: materials.ground)
         root.addChild(player.root)
         receivers.append(player.root)
+        if atmosphere.isNight || atmosphere.rain || atmosphere.snow {
+            // Bike light: a spot on the road ahead (local +X is forward).
+            let lamp = Entity()
+            lamp.components.set(SpotLightComponent(color: NSColor(calibratedRed: 1, green: 0.95, blue: 0.85, alpha: 1),
+                                                   intensity: atmosphere.isNight ? 60_000 : 15_000,
+                                                   innerAngleInDegrees: 22, outerAngleInDegrees: 48, attenuationRadius: 45))
+            lamp.position = SIMD3(0.62, 1.0, 0)
+            lamp.orientation = simd_quatf(from: SIMD3(0, 0, -1), to: simd_normalize(SIMD3(1, -0.18, 0)))
+            player.root.addChild(lamp)
+        }
         for b in botProfiles {
             let r = try RiderEntity(jersey: RiderProfile.jerseyPalette[b.jerseyColorIndex % RiderProfile.jerseyPalette.count],
                                     heightCm: b.heightCm, name: showNames ? b.name : nil, shared: shared, material: materials.ground)
@@ -199,6 +225,33 @@ final class WorldScene {
             root.addChild(e)
             rainEntity = e
         }
+    }
+
+    /// Confetti burst over the rider (summit, finish).
+    func celebrate(colors: [NSColor] = [NSColor(calibratedRed: 1, green: 0.56, blue: 0.18, alpha: 1),
+                                        NSColor(calibratedRed: 0.25, green: 0.7, blue: 1, alpha: 1), .white]) {
+        confetti?.removeFromParent()
+        var p = ParticleEmitterComponent()
+        p.emitterShape = .sphere
+        p.emitterShapeSize = SIMD3(repeating: 0.6)
+        p.emissionDirection = SIMD3(0, 1, 0)
+        p.speed = 5
+        p.speedVariation = 2.5
+        p.mainEmitter.spreadingAngle = 1.1
+        p.mainEmitter.birthRate = 900
+        p.mainEmitter.lifeSpan = 2.4
+        p.mainEmitter.size = 0.07
+        p.mainEmitter.sizeVariation = 0.03
+        p.mainEmitter.acceleration = SIMD3(0, -6, 0)
+        p.mainEmitter.angularSpeed = 6
+        p.mainEmitter.color = .evolving(start: .random(a: colors[0], b: colors[1 % colors.count]),
+                                        end: .single(colors[2 % colors.count].withAlphaComponent(0)))
+        p.timing = .once(warmUp: 0, emit: .init(duration: 0.35))
+        let e = Entity()
+        e.components.set(p)
+        e.position = player.root.position + SIMD3(0, 2.2, 0)
+        root.addChild(e)
+        confetti = e
     }
 
     /// Bright core plus two soft halos (constant-opacity spheres; robust on all GPUs).
@@ -304,6 +357,13 @@ final class WorldScene {
                      cadence: engine.cadence ?? 0, power: engine.power, mode: cameraMode, dt: dt)
         player.isHidden = cameraMode == .firstPerson
         sky.position = camPos
+        // turbines turn at ~14 rpm, a bit faster in wet (windy) weather
+        let spin = Float(dt) * (atmosphere.rain || atmosphere.snow ? 2.1 : 1.45)
+        for i in rotorEntities.indices {
+            rotorEntities[i].angle -= spin
+            rotorEntities[i].entity.orientation = simd_quatf(angle: rotorEntities[i].yaw, axis: SIMD3(0, 1, 0))
+                * simd_quatf(angle: rotorEntities[i].angle, axis: SIMD3(0, 0, 1))
+        }
         // clouds drift slowly across the sky
         skyAngle += Float(dt) * 0.0025
         sky.orientation = simd_quatf(angle: skyAngle, axis: SIMD3(0, 1, 0))

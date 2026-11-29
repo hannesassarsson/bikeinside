@@ -26,6 +26,8 @@ struct AppSettings: Codable, Equatable {
     var intervalsAutoUpload: Bool = false
     var graphicsQuality: WorldQuality = AppSettings.defaultQuality
     var showFPS: Bool = false
+    /// Step graphics quality down after slow rides (and back up after smooth ones).
+    var autoQuality: Bool = true
     /// Club code; your segment times also appear on the club's leaderboard.
     var club: String = ""
     /// Publish segment times (name + time + watts) to the leaderboards.
@@ -63,6 +65,7 @@ struct AppSettings: Codable, Equatable {
         intervalsAutoUpload = try c.decodeIfPresent(Bool.self, forKey: .intervalsAutoUpload) ?? d.intervalsAutoUpload
         graphicsQuality = try c.decodeIfPresent(WorldQuality.self, forKey: .graphicsQuality) ?? d.graphicsQuality
         showFPS = try c.decodeIfPresent(Bool.self, forKey: .showFPS) ?? d.showFPS
+        autoQuality = try c.decodeIfPresent(Bool.self, forKey: .autoQuality) ?? d.autoQuality
         club = try c.decodeIfPresent(String.self, forKey: .club) ?? d.club
         publishTimes = try c.decodeIfPresent(Bool.self, forKey: .publishTimes) ?? d.publishTimes
     }
