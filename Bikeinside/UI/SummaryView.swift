@@ -189,7 +189,7 @@ struct SummaryView: View {
             .frame(maxWidth: 1100)
             .frame(maxWidth: .infinity)
         }
-        .background(Theme.background)
+        .background(Theme.pageBackground)
         .fileExporter(isPresented: Binding(get: { shareImage != nil }, set: { if !$0 { shareImage = nil } }),
                       document: shareImage, contentType: .png, defaultFilename: "Pedly-\(record.routeName).png") { _ in }
         .fileExporter(isPresented: $exporting, document: FITDocument(data: FITEncoder.encode(record)), contentType: .fitFile, defaultFilename: fileName) { _ in }

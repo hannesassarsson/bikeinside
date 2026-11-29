@@ -22,7 +22,7 @@ struct RideView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background(Theme.background)
             } else if !controller.isLoaded {
-                LoadingView(routeName: controller.engine.route.name, progress: controller.loadProgress)
+                LoadingView(route: controller.engine.route, weather: controller.weather, season: controller.season, progress: controller.loadProgress)
                     .transition(.opacity.combined(with: .scale(scale: 1.04)))
             } else {
                 HUDOverlay(controller: controller)
@@ -85,26 +85,51 @@ struct RideView: View {
 // MARK: - Loading
 
 struct LoadingView: View {
-    let routeName: String
+    let route: Route
+    let weather: WeatherChoice
+    let season: Season
     let progress: Double
+    @State private var drift = false
 
     var body: some View {
-        VStack(spacing: 18) {
-            Image(systemName: "mountain.2.fill")
-                .font(.system(size: 54))
-                .foregroundStyle(Theme.accent)
-                .symbolEffect(.pulse)
-            Text("Bygger \(routeName)")
-                .font(.system(size: 28, weight: .bold, design: .rounded))
-            Text("Terräng, skog och väg genereras…")
-                .foregroundStyle(Theme.textSecondary)
-            ProgressView(value: progress)
-                .progressViewStyle(.linear)
-                .tint(Theme.accent)
-                .frame(width: 320)
+        ZStack {
+            // The painted world slowly drifts behind while the 3D version is built.
+            LandscapeArt(theme: route.theme, surface: route.surface, weather: weather, season: season, seed: route.seed)
+                .scaleEffect(drift ? 1.08 : 1.0)
+                .blur(radius: 2)
+                .ignoresSafeArea()
+            LinearGradient(colors: [.black.opacity(0.25), .black.opacity(0.75)], startPoint: .top, endPoint: .bottom)
+                .ignoresSafeArea()
+            VStack(spacing: 16) {
+                Text(route.name)
+                    .font(.system(size: 46, weight: .heavy, design: .rounded))
+                    .shadow(color: .black.opacity(0.4), radius: 10, y: 3)
+                Text(stage)
+                    .font(.system(size: 15, weight: .medium))
+                    .foregroundStyle(.white.opacity(0.8))
+                    .contentTransition(.opacity)
+                    .animation(Motion.smooth, value: stage)
+                ZStack(alignment: .leading) {
+                    Capsule().fill(.white.opacity(0.15))
+                    Capsule().fill(LinearGradient(colors: [Theme.accent, Color(red: 1.0, green: 0.38, blue: 0.16)], startPoint: .leading, endPoint: .trailing))
+                        .frame(width: 340 * max(0.03, progress))
+                        .animation(Motion.smooth, value: progress)
+                }
+                .frame(width: 340, height: 6)
+            }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Theme.background)
+        .onAppear { withAnimation(.easeInOut(duration: 12)) { drift = true } }
+    }
+
+    private var stage: String {
+        switch progress {
+        case ..<0.4: return "Formar terrängen…"
+        case ..<0.55: return "Målar landskapet…"
+        case ..<0.85: return "Planterar skogen…"
+        default: return "Lägger vägen…"
+        }
     }
 }
 

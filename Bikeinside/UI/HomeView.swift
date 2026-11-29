@@ -20,8 +20,13 @@ struct HomeView: View {
             .safeAreaInset(edge: .top) {
                 HStack(spacing: 10) {
                     Image(systemName: "bicycle")
-                        .font(.system(size: 22, weight: .bold))
-                        .foregroundStyle(Theme.accent)
+                        .font(.system(size: 16, weight: .bold))
+                        .foregroundStyle(.black.opacity(0.85))
+                        .frame(width: 34, height: 34)
+                        .background(LinearGradient(colors: [Theme.accent, Color(red: 1.0, green: 0.38, blue: 0.16)],
+                                                   startPoint: .topLeading, endPoint: .bottomTrailing),
+                                    in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+                        .shadow(color: Theme.accent.opacity(0.35), radius: 8, y: 3)
                     Text("Pedly")
                         .font(.system(size: 22, weight: .heavy, design: .rounded))
                     Spacer()
@@ -66,7 +71,7 @@ struct HomeView: View {
                 .frame(maxWidth: 1100, alignment: .leading)
                 .frame(maxWidth: .infinity)
             }
-            .background(Theme.background)
+            .background(Theme.pageBackground)
             .animation(Motion.smooth, value: model.section)
         }
     }
@@ -116,35 +121,20 @@ struct StartRideView: View {
         @Bindable var model = model
         VStack(alignment: .leading, spacing: 26) {
             header
+                .appear(delay: 0, from: .top, distance: 10)
 
-            HStack {
-                SectionTitle("Välj värld")
-                Spacer()
-                Toggle("Kör baklänges", isOn: $model.reverseDirection)
-                    .disabled(model.isImported)
-                    .toggleStyle(.switch)
-                    .font(.system(size: 13, weight: .semibold))
-                Picker("Väder", selection: $model.settings.weather) {
-                    ForEach(WeatherChoice.allCases) { w in
-                        Label(w.title, systemImage: w.symbol).tag(w)
-                    }
-                }
-                .frame(width: 220)
-                Picker("Årstid", selection: $model.settings.season) {
-                    ForEach(SeasonChoice.allCases) { s in
-                        Label(s.title, systemImage: s.symbol).tag(s)
-                    }
-                }
-                .frame(width: 190)
-            }
+            StartHero()
+                .appear(delay: 0.05)
+
+            SectionTitle("Välj värld")
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 250), spacing: 16)], spacing: 16) {
                 ForEach(Array(RouteLibrary.all.enumerated()), id: \.element.id) { i, bp in
-                    RouteCard(route: model.route(id: bp.id), selected: model.selectedRouteId == bp.id)
+                    RouteCard(route: model.route(id: bp.id), selected: model.selectedRouteId == bp.id, season: model.settings.season.resolved())
                         .onTapGesture { model.selectedRouteId = bp.id }
                         .appear(delay: 0.04 * Double(i))
                 }
                 ForEach(model.importedRoutes) { imp in
-                    RouteCard(route: model.route(id: imp.id), selected: model.selectedRouteId == imp.id)
+                    RouteCard(route: model.route(id: imp.id), selected: model.selectedRouteId == imp.id, season: model.settings.season.resolved())
                         .onTapGesture { model.selectedRouteId = imp.id }
                         .contextMenu {
                             Button("Ta bort rundan", role: .destructive) { model.deleteImportedRoute(imp.id) }
@@ -239,40 +229,185 @@ struct StartRideView: View {
                 .frame(maxWidth: .infinity)
             }
 
-            HStack {
-                ReadinessHint()
-                Spacer()
-                Button {
-                    model.startRide()
-                } label: {
-                    Label("Starta åkningen", systemImage: "play.fill")
-                        .padding(.horizontal, 12)
-                }
-                .buttonStyle(PrimaryButtonStyle())
-                .keyboardShortcut(.return, modifiers: .command)
-            }
         }
     }
 
     private var header: some View {
-        HStack(alignment: .bottom) {
-            VStack(alignment: .leading, spacing: 6) {
-                Text("Hej \(model.profile.name)!")
-                    .font(.system(size: 34, weight: .heavy, design: .rounded))
-                Text("FTP \(Int(model.profile.ftp)) W · \(Format.number(model.profile.wattsPerKgAtFTP, decimals: 2)) W/kg")
-                    .foregroundStyle(Theme.textSecondary)
-                LevelBar(progression: model.progression)
-                    .frame(width: 320)
-                    .padding(.top, 6)
-            }
+        HStack(alignment: .center, spacing: 24) {
+            LevelBar(progression: model.progression)
+                .frame(width: 300)
             Spacer()
-            HStack(spacing: 24) {
-                StatTile(title: "Åkningar", value: "\(model.history.count)")
-                StatTile(title: "Totalt", value: Format.number(model.totalDistanceKm, decimals: 0), unit: "km")
-                StatTile(title: "Tid", value: Format.number(model.totalHours, decimals: 1), unit: "h")
+            HStack(spacing: 10) {
+                HeaderStat(symbol: "bicycle", value: "\(model.history.count)", unit: "åkningar")
+                HeaderStat(symbol: "point.topleft.down.to.point.bottomright.curvepath", value: Format.number(model.totalDistanceKm, decimals: 0), unit: "km")
+                HeaderStat(symbol: "clock", value: Format.number(model.totalHours, decimals: 1), unit: "timmar")
             }
-            .frame(width: 360)
         }
+    }
+}
+
+/// Compact pill with an icon, a number and a unit.
+struct HeaderStat: View {
+    let symbol: String
+    let value: String
+    let unit: String
+
+    var body: some View {
+        HStack(spacing: 7) {
+            Image(systemName: symbol)
+                .font(.system(size: 12, weight: .bold))
+                .foregroundStyle(Theme.accent)
+            Text(value)
+                .font(.system(size: 15, weight: .bold, design: .rounded))
+                .monospacedDigit()
+            Text(unit)
+                .font(.system(size: 12, weight: .medium))
+                .foregroundStyle(Theme.textSecondary)
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 7)
+        .background(Theme.panel, in: Capsule())
+        .overlay(Capsule().strokeBorder(.white.opacity(0.06)))
+    }
+}
+
+/// Big card at the top of the start page: a painted preview of the chosen world
+/// in the chosen weather and season, with the route facts and the start button.
+struct StartHero: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        @Bindable var model = model
+        let route = model.route(id: model.selectedRouteId)
+        let weather = model.settings.weather.resolved()
+        let season = model.settings.season.resolved()
+        ZStack(alignment: .bottomLeading) {
+            LandscapeArt(theme: route.theme, surface: route.surface, weather: weather, season: season, seed: route.seed)
+                .id("\(route.id)-\(weather.rawValue)-\(season.rawValue)")
+                .transition(.opacity)
+            LinearGradient(colors: [.black.opacity(0), .black.opacity(0.15), .black.opacity(0.72)],
+                           startPoint: .top, endPoint: .bottom)
+
+            HStack(alignment: .bottom, spacing: 20) {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("Hej \(model.profile.name)!")
+                        .font(.system(size: 15, weight: .semibold, design: .rounded))
+                        .foregroundStyle(.white.opacity(0.8))
+                    Text(route.name)
+                        .font(.system(size: 42, weight: .heavy, design: .rounded))
+                        .contentTransition(.opacity)
+                        .shadow(color: .black.opacity(0.3), radius: 8, y: 2)
+                    HStack(spacing: 8) {
+                        HeroChip(symbol: "point.topleft.down.to.point.bottomright.curvepath", text: "\(Format.km(route.length)) km")
+                        HeroChip(symbol: "arrow.up.right", text: "\(Int(route.totalAscent)) hm")
+                        HeroChip(symbol: "chart.line.uptrend.xyaxis", text: "max \(Format.number(route.maxGrade * 100, decimals: 0)) %")
+                        if route.surface == .gravel { HeroChip(symbol: "circle.dotted", text: "Grus") }
+                        if model.reverseDirection && !model.isImported { HeroChip(symbol: "arrow.uturn.backward", text: "Baklänges") }
+                    }
+                    Label(model.selectedWorkout.map { "\($0.name) · \(Format.duration($0.duration))" } ?? "Fri cykling",
+                          systemImage: model.selectedWorkout == nil ? "figure.outdoor.cycle" : "chart.bar.fill")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(.white.opacity(0.85))
+                }
+                Spacer(minLength: 0)
+                VStack(alignment: .trailing, spacing: 10) {
+                    ReadinessHint()
+                        .padding(.horizontal, 10).padding(.vertical, 5)
+                        .background(.black.opacity(0.35), in: Capsule())
+                    Button {
+                        model.startRide()
+                    } label: {
+                        Label("Starta åkningen", systemImage: "play.fill")
+                            .font(.system(size: 18, weight: .bold, design: .rounded))
+                            .padding(.horizontal, 14)
+                            .padding(.vertical, 4)
+                    }
+                    .buttonStyle(PrimaryButtonStyle())
+                    .keyboardShortcut(.return, modifiers: .command)
+                }
+            }
+            .padding(26)
+        }
+        .frame(height: 320)
+        .overlay(alignment: .topTrailing) {
+            HStack(spacing: 8) {
+                ChipMenu(title: "Väder", selection: $model.settings.weather, options: WeatherChoice.allCases,
+                         label: { $0.title }, symbol: { $0.symbol })
+                ChipMenu(title: "Årstid", selection: $model.settings.season, options: SeasonChoice.allCases,
+                         label: { $0.title }, symbol: { $0.symbol })
+                Button {
+                    model.reverseDirection.toggle()
+                } label: {
+                    Label("Baklänges", systemImage: "arrow.uturn.backward")
+                        .font(.system(size: 12, weight: .semibold))
+                        .padding(.horizontal, 11).padding(.vertical, 7)
+                        .background(model.reverseDirection ? AnyShapeStyle(Theme.accent) : AnyShapeStyle(.ultraThinMaterial), in: Capsule())
+                        .foregroundStyle(model.reverseDirection ? Color.black : Color.white)
+                }
+                .buttonStyle(.plain)
+                .disabled(model.isImported)
+                .opacity(model.isImported ? 0.5 : 1)
+                .help("Kör rundan åt andra hållet")
+            }
+            .padding(16)
+        }
+        .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).strokeBorder(.white.opacity(0.10)))
+        .shadow(color: .black.opacity(0.35), radius: 24, y: 12)
+        .animation(Motion.smooth, value: model.selectedRouteId)
+        .animation(Motion.smooth, value: model.settings.weather)
+        .animation(Motion.smooth, value: model.settings.season)
+        .animation(Motion.snappy, value: model.reverseDirection)
+    }
+}
+
+/// Small frosted fact chip on the hero image.
+struct HeroChip: View {
+    let symbol: String
+    let text: String
+
+    var body: some View {
+        Label(text, systemImage: symbol)
+            .font(.system(size: 12, weight: .semibold))
+            .padding(.horizontal, 10).padding(.vertical, 5)
+            .background(.ultraThinMaterial, in: Capsule())
+    }
+}
+
+/// Frosted pill that opens a menu of options (weather, season…).
+struct ChipMenu<Option: Hashable & Identifiable>: View {
+    let title: String
+    @Binding var selection: Option
+    let options: [Option]
+    let label: (Option) -> String
+    let symbol: (Option) -> String
+
+    var body: some View {
+        Menu {
+            ForEach(options) { o in
+                Button {
+                    selection = o
+                } label: {
+                    Label(label(o), systemImage: symbol(o))
+                }
+            }
+        } label: {
+            HStack(spacing: 6) {
+                Image(systemName: symbol(selection))
+                    .contentTransition(.symbolEffect(.replace))
+                Text(label(selection))
+                Image(systemName: "chevron.down").font(.system(size: 9, weight: .bold)).opacity(0.7)
+            }
+            .font(.system(size: 12, weight: .semibold))
+            .padding(.horizontal, 11).padding(.vertical, 7)
+            .background(.ultraThinMaterial, in: Capsule())
+            .contentShape(Capsule())
+        }
+        .menuStyle(.button)
+        .buttonStyle(.plain)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .help(title)
     }
 }
 
@@ -312,21 +447,35 @@ struct SectionTitle: View {
 struct RouteCard: View {
     let route: Route
     let selected: Bool
+    var season: Season = .summer
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             ZStack(alignment: .topLeading) {
-                LinearGradient(colors: themeColors, startPoint: .top, endPoint: .bottom)
+                LandscapeArt(theme: route.theme, surface: route.surface, weather: .day, season: season, seed: route.seed)
+                LinearGradient(colors: [.clear, .black.opacity(0.45)], startPoint: .center, endPoint: .bottom)
                 ElevationProfileView(route: route, color: .white)
-                    .padding(.top, 34)
+                    .frame(height: 38)
+                    .frame(maxHeight: .infinity, alignment: .bottom)
+                    .opacity(0.9)
                 Text(themeName + (route.surface == .gravel ? " · GRUS" : ""))
                     .font(.system(size: 10, weight: .heavy))
                     .padding(.horizontal, 8).padding(.vertical, 3)
                     .background(.black.opacity(0.35), in: Capsule())
                     .padding(10)
             }
-            .frame(height: 110)
+            .frame(height: 120)
             .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .overlay(alignment: .topTrailing) {
+                if selected {
+                    Image(systemName: "checkmark.circle.fill")
+                        .font(.system(size: 20, weight: .bold))
+                        .symbolRenderingMode(.palette)
+                        .foregroundStyle(.black, Theme.accent)
+                        .padding(8)
+                        .transition(.scale.combined(with: .opacity))
+                }
+            }
             Text(route.name).font(.system(size: 18, weight: .bold, design: .rounded))
             Text(route.summary)
                 .font(.system(size: 12))
@@ -342,7 +491,7 @@ struct RouteCard: View {
         }
         .padding(14)
         .frame(maxWidth: .infinity)
-        .background(selected ? Theme.panelHighlight : Theme.panel, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .background(selected ? AnyShapeStyle(Theme.panelHighlight) : AnyShapeStyle(Theme.cardFill), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(selected ? Theme.accent : .white.opacity(0.06), lineWidth: selected ? 2 : 1))
         .contentShape(Rectangle())
         .scaleEffect(selected ? 1.0 : 0.985)
@@ -359,14 +508,6 @@ struct RouteCard: View {
         }
     }
 
-    private var themeColors: [Color] {
-        switch route.theme {
-        case .forest: return [Color(red: 0.25, green: 0.45, blue: 0.75), Color(red: 0.13, green: 0.35, blue: 0.20)]
-        case .lake: return [Color(red: 0.95, green: 0.62, blue: 0.40), Color(red: 0.12, green: 0.32, blue: 0.48)]
-        case .mountain: return [Color(red: 0.35, green: 0.55, blue: 0.85), Color(red: 0.40, green: 0.42, blue: 0.48)]
-        case .coast: return [Color(red: 0.45, green: 0.70, blue: 0.95), Color(red: 0.10, green: 0.38, blue: 0.55)]
-        }
-    }
 }
 
 /// Level badge with XP progress towards the next level.

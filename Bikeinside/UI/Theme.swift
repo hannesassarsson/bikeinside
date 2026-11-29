@@ -13,6 +13,22 @@ enum Theme {
     static let bad = Color(red: 1.0, green: 0.35, blue: 0.35)
     static let heart = Color(red: 1.0, green: 0.30, blue: 0.40)
 
+    /// Cards: slightly lighter at the top, like light falling from above.
+    static let cardFill = LinearGradient(colors: [Color(red: 0.13, green: 0.14, blue: 0.19), Color(red: 0.10, green: 0.11, blue: 0.15)],
+                                         startPoint: .top, endPoint: .bottom)
+    /// Hairline that catches the light on the top edge.
+    static let cardStroke = LinearGradient(colors: [.white.opacity(0.12), .white.opacity(0.03)], startPoint: .top, endPoint: .bottom)
+
+    /// Page background with a faint warm glow in the top corner.
+    static var pageBackground: some View {
+        ZStack {
+            background
+            RadialGradient(colors: [accent.opacity(0.10), .clear], center: .topLeading, startRadius: 0, endRadius: 700)
+            RadialGradient(colors: [accentSecondary.opacity(0.06), .clear], center: .bottomTrailing, startRadius: 0, endRadius: 800)
+        }
+        .ignoresSafeArea()
+    }
+
     static func zoneColor(_ zone: PowerZone) -> Color {
         switch zone {
         case .z1: return Color(white: 0.62)
@@ -83,8 +99,9 @@ struct Card<Content: View>: View {
     var body: some View {
         content
             .padding(padding)
-            .background(Theme.panel, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(.white.opacity(0.06)))
+            .background(Theme.cardFill, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(Theme.cardStroke, lineWidth: 1))
+            .shadow(color: .black.opacity(0.22), radius: 12, y: 6)
     }
 }
 

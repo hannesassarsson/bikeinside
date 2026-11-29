@@ -91,8 +91,8 @@ final class RideController {
     @ObservationIgnored private var hudAccumulator = 0.0
     @ObservationIgnored private var trainerAccumulator = 0.0
     @ObservationIgnored private let showNames: Bool
-    @ObservationIgnored private let weather: WeatherChoice
-    @ObservationIgnored private let season: Season
+    @ObservationIgnored let weather: WeatherChoice
+    @ObservationIgnored let season: Season
     @ObservationIgnored let quality: WorldQuality
     @ObservationIgnored private let club: String
     @ObservationIgnored private let publishTimes: Bool
