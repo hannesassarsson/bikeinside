@@ -160,7 +160,13 @@ struct Storage {
     init() {
         let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
             ?? URL(fileURLWithPath: NSTemporaryDirectory())
-        root = base.appendingPathComponent("Bikeinside", isDirectory: true)
+        root = base.appendingPathComponent("Pedly", isDirectory: true)
+        // The app used to be called Bikeinside: move its data over once.
+        let old = base.appendingPathComponent("Bikeinside", isDirectory: true)
+        let fm = FileManager.default
+        if !fm.fileExists(atPath: root.path), fm.fileExists(atPath: old.path) {
+            try? fm.moveItem(at: old, to: root)
+        }
         try? FileManager.default.createDirectory(at: ridesDir, withIntermediateDirectories: true)
     }
 

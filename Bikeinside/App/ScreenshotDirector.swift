@@ -158,7 +158,7 @@ final class ScreenshotDirector {
 
     /// A ~9 km loop with two climbs (synthetic GPX, like an exported Strava route).
     static func demoGPX() -> String {
-        var s = "<?xml version=\"1.0\"?><gpx version=\"1.1\" creator=\"Bikeinside\"><trk><name>Min hemmarunda</name><trkseg>"
+        var s = "<?xml version=\"1.0\"?><gpx version=\"1.1\" creator=\"Pedly\"><trk><name>Min hemmarunda</name><trkseg>"
         let n = 900
         for i in 0..<n {
             let t = Double(i) / Double(n)

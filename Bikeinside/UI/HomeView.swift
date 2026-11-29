@@ -22,7 +22,7 @@ struct HomeView: View {
                     Image(systemName: "bicycle")
                         .font(.system(size: 22, weight: .bold))
                         .foregroundStyle(Theme.accent)
-                    Text("Bikeinside")
+                    Text("Pedly")
                         .font(.system(size: 22, weight: .heavy, design: .rounded))
                     Spacer()
                 }

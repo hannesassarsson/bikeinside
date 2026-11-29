@@ -15,7 +15,7 @@
             <BuildableReference
                BuildableIdentifier = "primary"
                BlueprintIdentifier = "B1D0000000000000000000A7"
-               BuildableName = "Bikeinside.app"
+               BuildableName = "Pedly.app"
                BlueprintName = "Bikeinside"
                ReferencedContainer = "container:Bikeinside.xcodeproj">
             </BuildableReference>
@@ -43,7 +43,7 @@
          <BuildableReference
             BuildableIdentifier = "primary"
             BlueprintIdentifier = "B1D0000000000000000000A7"
-            BuildableName = "Bikeinside.app"
+            BuildableName = "Pedly.app"
             BlueprintName = "Bikeinside"
             ReferencedContainer = "container:Bikeinside.xcodeproj">
          </BuildableReference>
@@ -60,7 +60,7 @@
          <BuildableReference
             BuildableIdentifier = "primary"
             BlueprintIdentifier = "B1D0000000000000000000A7"
-            BuildableName = "Bikeinside.app"
+            BuildableName = "Pedly.app"
             BlueprintName = "Bikeinside"
             ReferencedContainer = "container:Bikeinside.xcodeproj">
          </BuildableReference>

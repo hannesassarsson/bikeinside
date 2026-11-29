@@ -53,7 +53,7 @@ enum IntervalsUploader {
 
     /// Athlete "0" means the athlete that owns the API key.
     static func upload(_ ride: RideRecord, key: String) async throws {
-        let name = (ride.workoutName.map { "\($0) – " } ?? "") + ride.routeName + " (Bikeinside)"
+        let name = (ride.workoutName.map { "\($0) – " } ?? "") + ride.routeName + " (Pedly)"
         var comps = URLComponents(string: "https://intervals.icu/api/v1/athlete/0/activities")!
         comps.queryItems = [URLQueryItem(name: "name", value: name)]
         var req = URLRequest(url: comps.url!)

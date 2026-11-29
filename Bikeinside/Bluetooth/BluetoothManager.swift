@@ -40,7 +40,7 @@ final class BluetoothManager: NSObject {
             switch self {
             case .unknown: return "Startar Bluetooth…"
             case .poweredOff: return "Bluetooth är avstängt. Slå på det i Kontrollcenter."
-            case .unauthorized: return "Bikeinside har inte tillgång till Bluetooth. Tillåt det i Systeminställningar → Integritet och säkerhet → Bluetooth."
+            case .unauthorized: return "Pedly har inte tillgång till Bluetooth. Tillåt det i Systeminställningar → Integritet och säkerhet → Bluetooth."
             case .unsupported: return "Den här datorn saknar stöd för Bluetooth LE."
             case .ready: return nil
             }

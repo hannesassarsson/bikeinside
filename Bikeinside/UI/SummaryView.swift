@@ -180,14 +180,14 @@ struct SummaryView: View {
         }
         .background(Theme.background)
         .fileExporter(isPresented: Binding(get: { shareImage != nil }, set: { if !$0 { shareImage = nil } }),
-                      document: shareImage, contentType: .png, defaultFilename: "Bikeinside-\(record.routeName).png") { _ in }
+                      document: shareImage, contentType: .png, defaultFilename: "Pedly-\(record.routeName).png") { _ in }
         .fileExporter(isPresented: $exporting, document: FITDocument(data: FITEncoder.encode(record)), contentType: .fitFile, defaultFilename: fileName) { _ in }
     }
 
     private var fileName: String {
         let f = DateFormatter()
         f.dateFormat = "yyyy-MM-dd-HHmm"
-        return "Bikeinside-\(record.routeName)-\(f.string(from: record.startDate)).fit"
+        return "Pedly-\(record.routeName)-\(f.string(from: record.startDate)).fit"
     }
 
     private func effortLabel(_ s: Int) -> String {

@@ -52,7 +52,7 @@ struct OnboardingView: View {
             Image(systemName: "bicycle")
                 .font(.system(size: 64, weight: .bold))
                 .foregroundStyle(Theme.accent)
-            Text("Välkommen till Bikeinside")
+            Text("Välkommen till Pedly")
                 .font(.system(size: 30, weight: .heavy, design: .rounded))
             Text("Cykla inomhus genom svensk skog, runt sjöar och upp på fjället. Koppla in din smarta trainer, kör strukturerade pass eller häng på en grupp – och exportera allt till Strava eller Garmin.")
                 .multilineTextAlignment(.center)
@@ -82,7 +82,7 @@ struct OnboardingView: View {
         let bt = model.bluetooth
         return VStack(alignment: .leading, spacing: 16) {
             Text("Anslut din utrustning").font(.system(size: 26, weight: .heavy, design: .rounded))
-            Text("Bikeinside stödjer smarta trainers med FTMS (t.ex. de flesta moderna trainers från de stora märkena), wattmätare, pulsband och kadenssensorer via Bluetooth.")
+            Text("Pedly stödjer smarta trainers med FTMS (t.ex. de flesta moderna trainers från de stora märkena), wattmätare, pulsband och kadenssensorer via Bluetooth.")
                 .foregroundStyle(Theme.textSecondary)
             if let msg = bt.radio.message {
                 Label(msg, systemImage: "exclamationmark.triangle.fill").foregroundStyle(Theme.warn)

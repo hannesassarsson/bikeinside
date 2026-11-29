@@ -11,7 +11,7 @@
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
-		B1D0000000000000000000A2 /* Bikeinside.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Bikeinside.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		B1D0000000000000000000A2 /* Pedly.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Pedly.app; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -45,7 +45,7 @@
 		B1D0000000000000000000A6 /* Products */ = {
 			isa = PBXGroup;
 			children = (
-				B1D0000000000000000000A2 /* Bikeinside.app */,
+				B1D0000000000000000000A2 /* Pedly.app */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -73,7 +73,7 @@
 				B1D0000000000000000000C1 /* BikeinsideCore */,
 			);
 			productName = Bikeinside;
-			productReference = B1D0000000000000000000A2 /* Bikeinside.app */;
+			productReference = B1D0000000000000000000A2 /* Pedly.app */;
 			productType = "com.apple.product-type.application";
 		};
 /* End PBXNativeTarget section */
@@ -191,17 +191,17 @@
 				ENABLE_HARDENED_RUNTIME = YES;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
-				INFOPLIST_KEY_CFBundleDisplayName = Bikeinside;
+				INFOPLIST_KEY_CFBundleDisplayName = Pedly;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.healthcare-fitness";
-				INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription = "Bikeinside ansluter till din smarta trainer, wattmätare och ditt pulsband via Bluetooth.";
+				INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription = "Pedly ansluter till din smarta trainer, wattmätare och ditt pulsband via Bluetooth.";
 				INFOPLIST_KEY_NSHumanReadableCopyright = "";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
 				MARKETING_VERSION = 0.6.0;
-				PRODUCT_BUNDLE_IDENTIFIER = se.bikeinside.app;
-				PRODUCT_NAME = "$(TARGET_NAME)";
+				PRODUCT_BUNDLE_IDENTIFIER = se.pedly.app;
+				PRODUCT_NAME = Pedly;
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				SWIFT_VERSION = 5.0;
 			};
@@ -219,17 +219,17 @@
 				ENABLE_HARDENED_RUNTIME = YES;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
-				INFOPLIST_KEY_CFBundleDisplayName = Bikeinside;
+				INFOPLIST_KEY_CFBundleDisplayName = Pedly;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.healthcare-fitness";
-				INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription = "Bikeinside ansluter till din smarta trainer, wattmätare och ditt pulsband via Bluetooth.";
+				INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription = "Pedly ansluter till din smarta trainer, wattmätare och ditt pulsband via Bluetooth.";
 				INFOPLIST_KEY_NSHumanReadableCopyright = "";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
 				MARKETING_VERSION = 0.6.0;
-				PRODUCT_BUNDLE_IDENTIFIER = se.bikeinside.app;
-				PRODUCT_NAME = "$(TARGET_NAME)";
+				PRODUCT_BUNDLE_IDENTIFIER = se.pedly.app;
+				PRODUCT_NAME = Pedly;
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				SWIFT_VERSION = 5.0;
 			};

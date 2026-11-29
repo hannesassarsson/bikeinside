@@ -1,6 +1,6 @@
-## Bikeinside – cykla inomhus på din Mac
+## Pedly – cykla inomhus på din Mac
 
-**Ladda ner `.dmg`-filen nedan**, öppna den och dra Bikeinside till Program.
+**Ladda ner `.dmg`-filen nedan**, öppna den och dra Pedly till Program.
 Första gången: Systeminställningar → Integritet och säkerhet → *Öppna ändå*.
 
 Kräver macOS 15 (Sequoia) eller senare och en smart trainer med Bluetooth (FTMS) – eller cykla med tangentbordet för att prova.

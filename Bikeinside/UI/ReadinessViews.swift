@@ -124,7 +124,7 @@ struct GarminCard: View {
         Card {
             VStack(alignment: .leading, spacing: 10) {
                 SectionTitle("Garmin (dagsform)")
-                Text("Klistra in din coach-token från garmin-bridge. Bikeinside läser bara sömn, HRV, vilopuls, Body Battery och Training Readiness för att anpassa dagens pass. Token sparas i macOS-nyckelringen.")
+                Text("Klistra in din coach-token från garmin-bridge. Pedly läser bara sömn, HRV, vilopuls, Body Battery och Training Readiness för att anpassa dagens pass. Token sparas i macOS-nyckelringen.")
                     .font(.system(size: 12)).foregroundStyle(Theme.textSecondary)
                 if model.garminToken == nil {
                     HStack {

@@ -39,11 +39,11 @@ jobs:
             MARKETING_VERSION=${{ steps.v.outputs.version }} CURRENT_PROJECT_VERSION=${{ github.run_number }} \
             build | tail -5
       - name: Make DMG
-        run: scripts/make_dmg.sh build/Build/Products/Release/Bikeinside.app "Bikeinside-${{ steps.v.outputs.version }}.dmg"
+        run: scripts/make_dmg.sh build/Build/Products/Release/Pedly.app "Pedly-${{ steps.v.outputs.version }}.dmg"
       - name: Publish release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ steps.v.outputs.version }}
-          name: Bikeinside ${{ steps.v.outputs.version }}
-          files: Bikeinside-${{ steps.v.outputs.version }}.dmg
+          name: Pedly ${{ steps.v.outputs.version }}
+          files: Pedly-${{ steps.v.outputs.version }}.dmg
           body_path: docs/RELEASE_NOTES.md

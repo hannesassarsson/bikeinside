@@ -2,10 +2,27 @@ import SwiftUI
 
 @main
 struct BikeinsideApp: App {
-    @State private var model = AppModel()
+    @State private var model: AppModel
+
+    init() {
+        Self.migrateDefaultsFromBikeinside()
+        _model = State(initialValue: AppModel())
+    }
+
+    /// Copies settings from the old bundle id (se.bikeinside.app) the first time Pedly starts.
+    private static func migrateDefaultsFromBikeinside() {
+        let d = UserDefaults.standard
+        guard !d.bool(forKey: "migratedFromBikeinside") else { return }
+        if let old = UserDefaults(suiteName: "se.bikeinside.app")?.dictionaryRepresentation() {
+            for key in ["onboarded", "savedDevices", "multiplayerId", "planId", "planStart", "checkIn"] {
+                if d.object(forKey: key) == nil, let v = old[key] { d.set(v, forKey: key) }
+            }
+        }
+        d.set(true, forKey: "migratedFromBikeinside")
+    }
 
     var body: some Scene {
-        WindowGroup("Bikeinside") {
+        WindowGroup("Pedly") {
             RootView()
                 .environment(model)
                 .frame(minWidth: 1100, minHeight: 700)

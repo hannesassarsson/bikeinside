@@ -50,15 +50,15 @@ jobs:
             CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM= \
             build 2>&1 | tee build-release.log | grep -E "error:|BUILD" || true
           grep -q "BUILD SUCCEEDED" build-release.log
-          ditto -c -k --keepParent build/Build/Products/Release/Bikeinside.app Bikeinside.zip
-          scripts/make_dmg.sh build/Build/Products/Release/Bikeinside.app Bikeinside.dmg
+          ditto -c -k --keepParent build/Build/Products/Release/Pedly.app Pedly.zip
+          scripts/make_dmg.sh build/Build/Products/Release/Pedly.app Pedly.dmg
       - name: Upload app
         uses: actions/upload-artifact@v4
         with:
-          name: Bikeinside-app
+          name: Pedly-app
           path: |
-            Bikeinside.zip
-            Bikeinside.dmg
+            Pedly.zip
+            Pedly.dmg
           retention-days: 14
       - name: Screenshots
         continue-on-error: true
@@ -67,7 +67,7 @@ jobs:
           mkdir -p shots
           python3 -m venv /tmp/rt && /tmp/rt/bin/pip install -q websockets || true
           (/tmp/rt/bin/python scripts/fake_rider.py 420 > fake_rider.log 2>&1 &) || true
-          BIKEINSIDE_SCREENSHOTS="$PWD/shots" build/Build/Products/Release/Bikeinside.app/Contents/MacOS/Bikeinside &
+          BIKEINSIDE_SCREENSHOTS="$PWD/shots" build/Build/Products/Release/Pedly.app/Contents/MacOS/Pedly &
           PID=$!
           for i in $(seq 1 480); do kill -0 $PID 2>/dev/null || break; sleep 1; done
           kill $PID 2>/dev/null || true

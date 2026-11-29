@@ -15,7 +15,7 @@ struct ShareCard: View {
             VStack(alignment: .leading, spacing: 28) {
                 HStack {
                     Image(systemName: "bicycle").font(.system(size: 44, weight: .bold))
-                    Text("Bikeinside").font(.system(size: 44, weight: .heavy, design: .rounded))
+                    Text("Pedly").font(.system(size: 44, weight: .heavy, design: .rounded))
                     Spacer()
                     Text(record.startDate.formatted(.dateTime.locale(Locale(identifier: "sv_SE")).day().month(.wide).year()))
                         .font(.system(size: 30, weight: .semibold))

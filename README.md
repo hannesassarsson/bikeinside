@@ -1,4 +1,4 @@
-# Bikeinside
+# Pedly
 
 Ett virtuellt cykelspel för Mac. Du cyklar på din smarta trainer genom svenska landskap med skog, sjöar och fjäll. Trainern känner av backarna, och du kan köra strukturerade pass i ERG-läge eller cykla i klunga med datorstyrda medcyklister. Allt kan exporteras till Strava och Garmin.
 
@@ -63,4 +63,6 @@ CI (GitHub Actions) kör testerna på Linux och macOS och bygger appen i både D
 
 ## Integritet
 
-All data sparas lokalt i `~/Library/Application Support/Bikeinside`. Ingenting skickas någonstans.
+All data sparas lokalt i `~/Library/Application Support/Pedly`. Det enda som skickas är din position när du cyklar online (inget sparas) och, om du själv kopplar det, uppladdning till intervals.icu.
+
+> Projektet hette tidigare Bikeinside – kodmappar och Xcode-projekt behåller det interna namnet.
