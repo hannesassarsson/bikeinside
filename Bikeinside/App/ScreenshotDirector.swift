@@ -41,6 +41,7 @@ final class ScreenshotDirector {
         model.profile.weightKg = 75
         model.settings.multiplayerEnabled = true
         model.settings.multiplayerRoom = "ci-test"
+        model.settings.publishTimes = false // never pollute the real leaderboards from CI
         await wait(1.5)
         if let w = window {
             w.setContentSize(NSSize(width: 1440, height: 900))
