@@ -29,7 +29,7 @@ struct AccountCard: View {
                     Text("Dina lopp och dagens plan syns på startsidan. Anmäl dig, planera och lägg till vänner på webben.")
                         .font(.system(size: 12)).foregroundStyle(Theme.textSecondary)
                     Link(destination: PedlyAccount.webURL) {
-                        Label("Öppna pedly-app.netlify.app", systemImage: "safari")
+                        Label("Öppna Pedly på webben", systemImage: "safari")
                     }
                     .font(.system(size: 13, weight: .semibold))
                 } else {

@@ -25,7 +25,7 @@ export default function AuthView() {
       const { data: taken } = await supabase.rpc("pedly_username_available", { p_username: u });
       if (taken === false) { setMsg({ text: `@${u} är redan taget.` }); setBusy(false); return; }
       const { data, error } = await supabase.auth.signUp({
-        email, password, options: { data: { username: u, display_name: u }, emailRedirectTo: window.location.origin },
+        email, password, options: { data: { username: u, display_name: u }, emailRedirectTo: window.location.origin + import.meta.env.BASE_URL },
       });
       if (error) setMsg({ text: error.message.includes("Password") ? "Lösenordet måste vara minst 6 tecken." : error.message });
       else if (!data.session) setMsg({ text: "Klart! Kolla din mejl och klicka på länken för att bekräfta kontot.", ok: true });

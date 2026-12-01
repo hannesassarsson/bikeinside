@@ -2,14 +2,14 @@ import BikeinsideCore
 import Foundation
 import Observation
 
-/// The Pedly account shared with the web app (pedly-app.netlify.app): email/password
+/// The Pedly account shared with the web app (hannesassarsson.github.io/bikeinside): email/password
 /// sign-in via Supabase Auth, then races, sign-ups, today's plan and race chat via the
 /// REST API. Row-level security on the server decides what you may see and do; the
 /// refresh token is kept in the Keychain only.
 @MainActor
 @Observable
 final class PedlyAccount {
-    static let webURL = URL(string: "https://pedly-app.netlify.app")!
+    static let webURL = URL(string: "https://hannesassarsson.github.io/bikeinside/")!
 
     struct Profile: Decodable, Equatable { let id: String; var display_name: String; let username: String }
 
