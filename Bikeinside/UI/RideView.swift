@@ -219,6 +219,9 @@ struct HUDOverlay: View {
                     if let mp = controller.multiplayer, mp.status == .online {
                         OnlineBar(controller: controller)
                     }
+                    if controller.event != nil {
+                        EventChatPanel(controller: controller)
+                    }
                     if hud.leaderboard.count > 1 {
                         RidersPanel(rows: hud.leaderboard)
                             .transition(.move(edge: .trailing).combined(with: .opacity))

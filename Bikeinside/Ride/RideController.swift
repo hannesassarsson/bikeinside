@@ -219,6 +219,11 @@ final class RideController {
             return
         }
         loadProgress = 1
+        if let e = event, e.isRace {
+            // everyone signed up starts at the same scheduled moment
+            acceptRace(RaceAnnouncement(raceId: e.id, routeId: engine.route.id, startAt: e.starts_at.timeIntervalSince1970,
+                                        distance: Double(e.distance_m ?? Int(engine.route.length)), starterName: e.title))
+        }
         publishHUD()
         if case .workout(let w) = engine.config.mode {
             push(Banner(symbol: "figure.indoor.cycle", title: w.name, subtitle: "Börja trampa så startar passet", color: Theme.accent))
@@ -495,6 +500,43 @@ final class RideController {
         }
     }
 
+    // MARK: Event (race from the web) and its chat
+
+    private(set) var event: PedlyAccount.Event?
+    @ObservationIgnored private var account: PedlyAccount?
+    private(set) var chat: [PedlyAccount.Message] = []
+    @ObservationIgnored private var chatTask: Task<Void, Never>?
+
+    func attach(event e: PedlyAccount.Event, account a: PedlyAccount) {
+        event = e
+        account = a
+        chatTask = Task { [weak self] in
+            var last: Int?
+            while !Task.isCancelled {
+                guard let self, let acc = self.account, let ev = self.event else { return }
+                let new = await acc.messages(event: ev.id, after: last)
+                if !new.isEmpty {
+                    let isFirstLoad = last == nil
+                    self.chat = Array((self.chat + new).suffix(50))
+                    last = new.last?.id
+                    if !isFirstLoad, let m = new.last, m.user_id != acc.myId {
+                        self.coach.play("Pop")
+                    }
+                }
+                try? await Task.sleep(for: .seconds(3))
+            }
+        }
+    }
+
+    func name(of userId: String) -> String {
+        userId == account?.myId ? "Du" : (account?.names[userId] ?? "Cyklist")
+    }
+
+    func sendChat(_ text: String) {
+        guard let acc = account, let e = event else { return }
+        Task { _ = await acc.post(text, event: e.id) }
+    }
+
     func push(_ b: Banner) {
         banners.append(b)
         if banners.count > 3 { banners.removeFirst() }
@@ -571,6 +613,7 @@ final class RideController {
     }
 
     func finish(save: Bool) {
+        chatTask?.cancel()
         bluetooth.onControllerButton = nil
         multiplayer?.stop()
         coach.stop()

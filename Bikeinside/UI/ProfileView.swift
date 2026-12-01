@@ -8,6 +8,7 @@ struct ProfileView: View {
         @Bindable var model = model
         VStack(alignment: .leading, spacing: 22) {
             Text("Profil & inställningar").font(.system(size: 30, weight: .heavy, design: .rounded))
+            AccountCard()
 
             HStack(alignment: .top, spacing: 16) {
                 Card {

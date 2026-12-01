@@ -43,6 +43,8 @@ final class AppModel {
 
     private let storage = Storage()
     let bluetooth = BluetoothManager()
+    /// Pedly account shared with the web app (races, plans, friends, chat).
+    let account = PedlyAccount()
 
     var screen: Screen = .home
     var section: Section = .ride
@@ -201,8 +203,38 @@ final class AppModel {
 
     // MARK: Ride lifecycle
 
-    func startRide() {
+    /// Joins a scheduled race/group ride from the web: same world, a private room for
+    /// the event, and (for races) a shared start at the scheduled time.
+    func startEvent(_ e: PedlyAccount.Event) {
+        let base = e.route_id.replacingOccurrences(of: RouteLibrary.reversedSuffix, with: "")
+        guard RouteLibrary.blueprint(id: base) != nil || importedRoutes.contains(where: { $0.id == base }) else { return }
+        selectedRouteId = base
+        reverseDirection = e.reverse
+        selectedWorkoutId = nil
+        var s = settings
+        s.multiplayerEnabled = true
+        s.multiplayerRoom = "ev-" + e.room_code
+        startRide(settingsOverride: s, event: e)
+    }
+
+    /// Starts today's planned ride from the web planner (world, direction, workout, weather, season).
+    func startPlanned(_ p: PedlyAccount.Planned) {
+        let base = p.route_id.replacingOccurrences(of: RouteLibrary.reversedSuffix, with: "")
+        guard RouteLibrary.blueprint(id: base) != nil || importedRoutes.contains(where: { $0.id == base }) else { return }
+        selectedRouteId = base
+        reverseDirection = p.reverse
+        selectedWorkoutId = p.workout_id.flatMap { id in allWorkouts.contains { $0.id == id } ? id : nil }
+        var s = settings
+        if let w = p.weather.flatMap(WeatherChoice.init(rawValue:)) { s.weather = w }
+        if let se = p.season.flatMap(SeasonChoice.init(rawValue:)) { s.season = se }
+        startRide(settingsOverride: s, event: nil)
+    }
+
+    func startRide() { startRide(settingsOverride: nil, event: nil) }
+
+    private func startRide(settingsOverride: AppSettings?, event: PedlyAccount.Event?) {
         guard !isRiding else { return }
+        let settings = settingsOverride ?? self.settings
         let route = route(id: selectedRouteId + (reverseDirection && !isImported ? RouteLibrary.reversedSuffix : ""))
         profile = profile.sanitized()
         let mode: RideMode = selectedWorkout.map { .workout($0) } ?? .freeRide
@@ -216,6 +248,7 @@ final class AppModel {
             ghost: settings.ghostEnabled ? ghosts[route.id] : nil,
             gearBaseRatio: settings.gearBaseRatio, releaseErgOnSprints: settings.releaseErgOnSprints)
         let controller = RideController(config: config, bluetooth: bluetooth, settings: settings)
+        if let event { controller.attach(event: event, account: account) }
         controller.onFinish = { [weak self] record in self?.finishRide(record) }
         controller.onCheckpoint = { [weak self] record in self?.storage.saveCheckpoint(record) }
         if selectedWorkout != nil, suggestedIntensity < 1 {

@@ -165,6 +165,9 @@ struct StartRideView: View {
             header
                 .appear(delay: 0, from: .top, distance: 10)
 
+            EventsStrip()
+                .appear(delay: 0.03)
+
             StartHero()
                 .appear(delay: 0.05)
 
