@@ -195,8 +195,8 @@ import Testing
         }
         #expect(world.stats.trees > 2000)
         #expect(world.stats.houses > 5)
-        // ~28 bytes per vertex: 3.4M ≈ 95 MB of vertex data on the high preset (incl. roadside grass)
-        #expect(sceneryVerts < 3_400_000, "scenery too heavy")
+        // ~28 bytes per vertex: 3.6M ≈ 100 MB on the high preset (model trees, grass, flowers, props)
+        #expect(sceneryVerts < 3_600_000, "scenery too heavy")
         #expect(!world.road.isEmpty && !world.arches.isEmpty)
         // all indices in range
         for chunk in world.terrainChunks + world.sceneryChunks {
@@ -316,5 +316,29 @@ import Testing
         print("[quality] trees low \(lo.stats.trees) high \(hi.stats.trees) tris low \(lo.stats.triangles) high \(hi.stats.triangles)")
         #expect(Double(lo.stats.trees) < Double(hi.stats.trees) * 0.5)
         #expect(lo.stats.triangles < hi.stats.triangles)
+    }
+}
+
+@Suite struct ModelLibraryTests {
+    @Test func kenneyModelsLoadScaledAndTagged() throws {
+        #expect(ModelLibrary.isAvailable)
+        #expect(ModelLibrary.names.count >= 90)
+        let pine = try #require(ModelLibrary.mesh("tree_pineTallA", height: 16, style: .conifer))
+        let b = pine.bounds
+        #expect(abs(b.min.y) < 1e-3 && abs(b.max.y - 16) < 1e-2)
+        #expect(pine.tags.contains { SurfaceKind.kind(of: $0) == .needles })
+        #expect(pine.indices.count % 3 == 0 && pine.indices.allSatisfy { Int($0) < pine.vertexCount })
+        let birch = try #require(ModelLibrary.mesh("tree_thin", height: 12, style: .birch))
+        #expect(birch.tags.contains { SurfaceKind.kind(of: $0) == .leaves })
+        // faces point outwards on average (winding/normals consistent)
+        var agree = 0, total = 0
+        for t in 0..<pine.triangleCount {
+            let i0 = Int(pine.indices[3 * t]), i1 = Int(pine.indices[3 * t + 1]), i2 = Int(pine.indices[3 * t + 2])
+            let n = Mesh.faceNormal(pine.positions[i0], pine.positions[i1], pine.positions[i2])
+            if (n * pine.normals[i0]).sum() > 0 { agree += 1 }
+            total += 1
+        }
+        #expect(Double(agree) / Double(total) > 0.9)
+        #expect(ModelLibrary.mesh("nope", height: 1, style: .rock) == nil)
     }
 }

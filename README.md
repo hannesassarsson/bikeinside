@@ -66,3 +66,10 @@ CI (GitHub Actions) kör testerna på Linux och macOS och bygger appen i både D
 All data sparas lokalt i `~/Library/Application Support/Pedly`. Det enda som skickas är din position när du cyklar online (inget sparas) och, om du själv kopplar det, uppladdning till intervals.icu.
 
 > Projektet hette tidigare Bikeinside – kodmappar och Xcode-projekt behåller det interna namnet.
+
+## Grafik och licenser
+
+3D-modellerna för träd, buskar, stenar, blommor, stubbar, stockar och staket kommer från
+[Kenney Nature Kit](https://kenney.nl/assets/nature-kit) (CC0, se `docs/KENNEY_LICENSE.txt`).
+De konverteras med `scripts/convert_models.py` till `BikeinsideCore/Sources/BikeinsideCore/Resources/models.bin`
+och färgas om till Pedlys palett i `ModelLibrary.swift`.

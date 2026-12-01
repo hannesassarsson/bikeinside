@@ -299,6 +299,8 @@ public enum WorldBuilder {
             ? protos.map { p in (0..<SeasonPainter.autumnPalette.count).map { SeasonPainter.autumnLeaves(p.birch, variant: $0) } }
             : []
         let rocks = (0..<4).map { Primitives.rock(seed: UInt64($0) &+ 11) }
+        // Kenney nature models for everything near the road (procedural meshes far away)
+        let nature = NatureSet.make(season: season)
         var rng = SeededRandom(seed: route.seed &+ 99)
         let style = terrain.style
         let water = terrain.waterLevel
@@ -341,15 +343,24 @@ public enum WorldBuilder {
                     let birchShare = 0.12 + (1 - density) * 0.45
                     let proto: Mesh
                     let tint: Float3
+                    let variant = (yawRoll * 7919).truncatingRemainder(dividingBy: 1)
+                    // model trees where the eye is (first ~75 m), cheap procedural ones beyond
+                    let nature = band.lod == 0 && dApprox < (long ? 55 : 75) ? nature : nil
                     if kindRoll < birchShare {
-                        proto = autumnBirches.isEmpty ? p.birch
-                            : autumnBirches[band.lod][Int(yawRoll * 997) % autumnBirches[band.lod].count]
+                        if let n = nature {
+                            // open ground gets a mix of birch and other broadleaf trees
+                            let broad = density < 0.35 && kindRoll < birchShare * 0.5
+                            proto = NatureSet.pick(broad ? n.broadleaves : n.birches, variant)
+                        } else {
+                            proto = autumnBirches.isEmpty ? p.birch
+                                : autumnBirches[band.lod][Int(yawRoll * 997) % autumnBirches[band.lod].count]
+                        }
                         tint = Float3(repeating: Float(0.9 + 0.2 * scaleRoll))
                     } else if kindRoll < birchShare + 0.3 {
-                        proto = p.pine
+                        proto = nature.map { NatureSet.pick($0.pines, variant) } ?? p.pine
                         tint = Float3(repeating: Float(0.92 + 0.16 * scaleRoll))
                     } else {
-                        proto = p.spruce
+                        proto = nature.map { NatureSet.pick($0.spruces, variant) } ?? p.spruce
                         tint = Float3(Float(0.9 + 0.15 * yawRoll), Float(0.92 + 0.16 * scaleRoll), 1)
                     }
                     let scale = Float(0.7 + 0.6 * scaleRoll)
@@ -386,7 +397,12 @@ public enum WorldBuilder {
                 guard dApprox > 5, dApprox < 40, roll < 0.32 else { continue }
                 guard let spot = usable(jx, jz, clearance: 6.5) else { continue }
                 if let tl = style.treeLine, spot.h > tl + 120 { continue }
-                let proto = pick < 0.75 ? bushes[Int(yaw * 101) % bushes.count] : juniper
+                let proto: Mesh
+                if let n = nature, !n.bushes.isEmpty, !n.junipers.isEmpty {
+                    proto = pick < 0.75 ? NatureSet.pick(n.bushes, pick / 0.75) : NatureSet.pick(n.junipers, (pick - 0.75) / 0.25)
+                } else {
+                    proto = pick < 0.75 ? bushes[Int(yaw * 101) % bushes.count] : juniper
+                }
                 meshes[chunkIndex(jx, jz)].append(proto, transform: MeshTransform(
                     translation: Float3(Float(jx), Float(spot.h) - 0.1, Float(jz)), yaw: Float(yaw), uniformScale: Float(sc)),
                     tint: Float3(repeating: Float(0.85 + 0.3 * roll)))
@@ -399,7 +415,8 @@ public enum WorldBuilder {
         let flowerRate = quality.groundCoverDensity * season.flowerDensity
         if grassRate > 0 || flowerRate > 0 {
             let tufts = (0..<4).map { Primitives.grassTuft(seed: UInt64($0) &+ 31) }
-            let flowers = (0..<6).map { Primitives.flowers(kind: $0, seed: UInt64($0) &+ 41) }
+            let flowers = nature.map(\.flowers).flatMap { $0.isEmpty ? nil : $0 }
+                ?? (0..<6).map { Primitives.flowers(kind: $0, seed: UInt64($0) &+ 41) }
             let step = route.length > 15_000 ? 2.2 : 1.4
             var d = 0.0
             var placedCover = 0
@@ -426,6 +443,42 @@ public enum WorldBuilder {
                 }
             }
             stats.groundCover = placedCover
+        }
+
+        // Forest floor beside the road: stumps, fallen logs and mushrooms under the trees.
+        if let n = nature, !n.forestFloor.isEmpty, quality != .low, season != .winter {
+            var d = 0.0
+            while d < route.length {
+                let s = route.sample(at: d)
+                d += 9
+                let roll = rng.unit(), side = rng.unit() < 0.5 ? -1.0 : 1.0, off = rng.range(9, 26)
+                let pick = rng.unit(), yaw = rng.range(0, 2 * .pi), sc = rng.range(0.8, 1.6)
+                let right = Vec2(-s.heading.y, s.heading.x)
+                let pos = s.position.xz + right * (side * off)
+                guard terrain.forestDensity(x: pos.x, z: pos.y) > 0.55, roll < 0.45 else { continue }
+                guard let spot = usable(pos.x, pos.y, clearance: 8), spot.n.y > 0.85 else { continue }
+                meshes[chunkIndex(pos.x, pos.y)].append(NatureSet.pick(n.forestFloor, pick), transform: MeshTransform(
+                    translation: Float3(Float(pos.x), Float(spot.h) - 0.05, Float(pos.y)), yaw: Float(yaw), uniformScale: Float(sc)))
+            }
+        }
+
+        // Wooden fences along the fields, on the field side of the road.
+        if let fence = nature?.fence {
+            let length: Float = 2.4
+            for c in terrain.clearings where c.kind == .farmland {
+                var d = c.routeDistance - c.radius
+                while d < c.routeDistance + c.radius {
+                    let s = route.sample(at: d)
+                    d += Double(length)
+                    let right = Vec2(-s.heading.y, s.heading.x)
+                    let side: Double = ((c.center - s.position.xz).x * right.x + (c.center - s.position.xz).y * right.y) >= 0 ? 1 : -1
+                    let pos = s.position.xz + right * (side * (Terrain.roadHalfWidth + 5))
+                    guard (pos - c.center).length < c.radius * 0.95, let spot = usable(pos.x, pos.y, clearance: Terrain.roadHalfWidth + 3) else { continue }
+                    meshes[chunkIndex(pos.x, pos.y)].append(fence, transform: MeshTransform(
+                        translation: Float3(Float(pos.x), Float(spot.h) - 0.05, Float(pos.y)),
+                        yaw: Float(atan2(-s.heading.y, s.heading.x)), uniformScale: length))
+                }
+            }
         }
 
         // Landmarks
@@ -499,7 +552,8 @@ public enum WorldBuilder {
             let z = terrain.originZ + rng.unit() * terrain.depth
             let s = rng.range(0.6, 2.6), yaw = rng.range(0, 2 * .pi), pick = Int(rng.unit() * 4) % 4
             guard terrain.roadDistance(x: x, z: z) < 700, let spot = usable(x, z, clearance: 7) else { continue }
-            meshes[chunkIndex(x, z)].append(rocks[pick], transform: MeshTransform(
+            let rockProto = nature.map { NatureSet.pick($0.rocks, Double(pick) / 4 + rng.unit() * 0.25) } ?? rocks[pick]
+            meshes[chunkIndex(x, z)].append(rockProto, transform: MeshTransform(
                 translation: Float3(Float(x), Float(spot.h) - Float(s) * 0.25, Float(z)),
                 yaw: Float(yaw), scale: Float3(Float(s), Float(s * 0.8), Float(s))))
             placed += 1

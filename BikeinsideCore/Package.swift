@@ -12,7 +12,7 @@ let package = Package(
         .library(name: "BikeinsideCore", targets: ["BikeinsideCore"]),
     ],
     targets: [
-        .target(name: "BikeinsideCore"),
+        .target(name: "BikeinsideCore", resources: [.copy("Resources/models.bin")]),
         .testTarget(name: "BikeinsideCoreTests", dependencies: ["BikeinsideCore"]),
     ]
 )
