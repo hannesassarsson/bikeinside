@@ -115,11 +115,12 @@ public enum ModelLibrary {
             if leafy { return (material == "leafsDark" ? Float3(0.12, 0.27, 0.16) : Float3(0.16, 0.33, 0.18), .needles) }
             return (Float3(0.36, 0.25, 0.17), .generic)
         case .birch:
-            if leafy { return (Float3(0.44, 0.63, 0.24), .leaves) }
-            return (Float3(0.88, 0.87, 0.83), .generic)
+            if leafy { return (Float3(0.36, 0.50, 0.21), .leaves) }
+            return (Float3(0.84, 0.83, 0.79), .generic)
         case .broadleaf:
-            if leafy { return (material == "leafsDark" ? Float3(0.22, 0.42, 0.17) : Float3(0.32, 0.52, 0.20), .leaves) }
-            if material == "grass" { return (Float3(0.30, 0.50, 0.19), .leaves) }
+            // muted greens: under a bright sun saturated greens turn neon
+            if leafy { return (material == "leafsDark" ? Float3(0.19, 0.33, 0.15) : Float3(0.26, 0.41, 0.17), .leaves) }
+            if material == "grass" { return (Float3(0.25, 0.40, 0.16), .leaves) }
             return (Float3(0.38, 0.28, 0.19), .generic)
         case .ground:
             if material == "grass" || leafy { return (Float3(0.33, 0.52, 0.19), .grass) }

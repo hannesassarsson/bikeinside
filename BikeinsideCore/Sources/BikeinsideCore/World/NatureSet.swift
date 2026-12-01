@@ -27,8 +27,8 @@ struct NatureSet {
         // (kept to the lighter models: they are used by the thousand)
         n.spruces = ["tree_pineTallA", "tree_pineTallB"].compactMap { p($0, 17, .conifer, sway: 0.8, shade: 0.6) }
         n.pines = ["tree_pineTallC", "tree_pineTallD"].compactMap { p($0, 15, .conifer, sway: 0.8, shade: 0.65) }
-        n.birches = ["tree_tall", "tree_fat"].compactMap { p($0, 12, .birch, sway: 1, shade: 0.75) }
-        n.broadleaves = ["tree_default", "tree_fat", "tree_simple"]
+        n.birches = ["tree_tall"].compactMap { p($0, 12, .birch, sway: 1, shade: 0.75) }
+        n.broadleaves = ["tree_default", "tree_simple"]
             .compactMap { p($0, 11, .broadleaf, sway: 0.9, shade: 0.7) }
         n.bushes = ["plant_bush", "plant_bushLarge", "plant_bushSmall", "plant_bushTriangle"]
             .compactMap { p($0, 1.3, .broadleaf, sway: 0.35, shade: 0.65) }

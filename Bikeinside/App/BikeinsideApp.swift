@@ -26,7 +26,7 @@ struct BikeinsideApp: App {
             RootView()
                 .environment(model)
                 .tint(Theme.accent)
-                .toggleStyle(.switch)
+                .toggleStyle(RowToggleStyle())
                 .frame(minWidth: 1100, minHeight: 700)
                 .preferredColorScheme(.dark)
         }

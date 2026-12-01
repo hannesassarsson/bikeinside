@@ -195,7 +195,9 @@ struct HUDOverlay: View {
                 VStack(spacing: 22) {
                     MainMetrics(hud: hud, ftp: ftp)
                         .appear(delay: 0.3, from: .top, distance: 30)
-                    if let up = hud.upcomingSegment {
+                    if controller.summit != nil {
+                        EmptyView() // the TOPPEN!/SPURT! card has the stage
+                    } else if let up = hud.upcomingSegment {
                         UpcomingSegmentChip(segment: up.segment, meters: up.meters, record: up.record, best: up.best)
                             .transition(.move(edge: .top).combined(with: .opacity))
                     } else if let lm = hud.nextLandmark, hud.workout == nil || (hud.workout?.remainingInStep ?? 99) > 10 {

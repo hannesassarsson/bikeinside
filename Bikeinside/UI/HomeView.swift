@@ -8,7 +8,7 @@ struct HomeView: View {
         @Bindable var model = model
         HStack(spacing: 0) {
             Sidebar()
-                .frame(width: 228)
+                .frame(width: 244)
             Rectangle().fill(.white.opacity(0.06)).frame(width: 1).ignoresSafeArea()
             ScrollView {
                 Group {
@@ -72,6 +72,7 @@ struct Sidebar: View {
                             .frame(width: 20)
                         Text(s.title)
                             .font(.system(size: 14, weight: selected ? .bold : .medium))
+                            .lineLimit(1)
                             .foregroundStyle(selected ? .white : .white.opacity(0.78))
                         Spacer()
                     }

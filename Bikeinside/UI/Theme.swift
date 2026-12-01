@@ -107,6 +107,21 @@ struct Card<Content: View>: View {
     }
 }
 
+/// Settings rows: label on the left, switch aligned on the right.
+struct RowToggleStyle: ToggleStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        HStack(spacing: 12) {
+            configuration.label
+            Spacer(minLength: 8)
+            Toggle("", isOn: configuration.$isOn)
+                .labelsHidden()
+                .toggleStyle(.switch)
+                .controlSize(.small)
+        }
+        .contentShape(Rectangle())
+    }
+}
+
 /// Big primary call-to-action button: lifts on hover, springs when pressed.
 struct PrimaryButtonStyle: ButtonStyle {
     var color: Color = Theme.accent
