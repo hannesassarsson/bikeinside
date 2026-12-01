@@ -78,7 +78,9 @@ label { display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-w
 .menu-head { display: flex; flex-direction: column; padding: 8px 10px 10px; border-bottom: 1px solid var(--line); margin-bottom: 4px; font-size: 14px; }
 .menu button { display: flex; align-items: center; gap: 10px; width: 100%; padding: 9px 10px; border-radius: 8px; font-size: 14px; color: var(--muted); }
 .menu button:hover { background: var(--surface-2); color: var(--text); }
-.content { padding-top: 28px; animation: fadeIn .25s both; }
+.content { padding-top: 28px; animation: fadeOnly .25s; }
+/* opacity only and no fill: a lasting transform would trap modals under the tab bar */
+@keyframes fadeOnly { from { opacity: 0; } }
 @keyframes fadeIn { from { opacity: 0; transform: translateY(4px); } }
 .page-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 20px; }
 .lead { margin: -8px 0 18px; font-size: 14px; }
@@ -207,12 +209,13 @@ label { display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-w
   .desktop-only { display: none; }
   .mobile-only { display: flex; }
   /* backdrop-filter would trap the fixed bottom nav inside the header */
-  .topbar { justify-content: center; backdrop-filter: none; background: var(--bg); }
+  /* the tab bar lives in the header on phones: the bottom edge stays free (host badge, home bar) */
+  .topbar { justify-content: space-between; gap: 8px; }
+  .topbar .logo-text { display: none; }
   .title-line { flex-wrap: wrap; }
   .title-line b { white-space: normal; }
-  .nav { position: fixed; bottom: 0; left: 0; right: 0; justify-content: space-around; background: rgba(22, 25, 34, .96);
-    backdrop-filter: blur(12px); border-top: 1px solid var(--line); padding: 6px 8px calc(6px + env(safe-area-inset-bottom)); z-index: 20; }
-  .nav-item { flex-direction: column; gap: 2px; font-size: 11px; padding: 6px 10px; }
+  .nav { justify-content: flex-end; gap: 2px; }
+  .nav-item { flex-direction: column; gap: 1px; font-size: 10.5px; padding: 5px 9px; }
   .nav-item.active { background: none; color: var(--accent); }
   .detail { grid-template-columns: 1fr; }
   .detail-chat { border-left: 0; border-top: 1px solid var(--line); }
@@ -253,4 +256,41 @@ label { display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-w
   .choice { grid-template-columns: 1fr; }
   .block { flex-wrap: wrap; }
   .block-name { width: auto; }
+}
+
+/* ---- Phones: no zooming, nothing wider than the screen ---- */
+html, body { overflow-x: hidden; }
+.content, .modal, .list, .row-item .grow { min-width: 0; }
+@media (max-width: 720px) {
+  /* iOS zooms into any input with text under 16px */
+  input, select, textarea, .num { font-size: 16px; }
+  .shell { padding: 0 14px 60px; }
+  .topbar { margin: 0 -14px; padding: 0 14px; height: 56px; }
+  .content { padding-top: 18px; }
+  h1 { font-size: 24px; }
+  .page-head { margin-bottom: 14px; }
+  .page-head .btn { padding: 8px 12px; }
+  /* modals become full-height sheets */
+  .modal-backdrop { padding: 0; place-items: end stretch; }
+  .modal, .modal.wide, .modal.create { width: 100%; max-height: 92vh; border-radius: 18px 18px 0 0; padding: 20px 16px calc(20px + env(safe-area-inset-bottom)); }
+  .modal.wide { padding: 0; }
+  .detail-info { padding: 20px 16px; }
+  .detail-chat { padding: 18px 16px calc(18px + env(safe-area-inset-bottom)); }
+  .chat-log { max-height: 50vh; }
+  .fields { grid-template-columns: 1fr 1fr; }
+  .fields .wide { grid-column: 1 / -1; }
+  .toggles { flex-direction: column; gap: 10px; }
+  .row-item { gap: 10px; padding: 12px; }
+  .time { width: 44px; }
+  .next { padding: 14px; }
+  .next-when { min-width: 0; }
+  .invite { flex-wrap: wrap; }
+  .invite .grow { flex-basis: calc(100% - 50px); }
+  .block { gap: 6px; }
+  .block-fields { flex-basis: 100%; order: 3; }
+  .add-blocks .btn { flex: 1 1 45%; }
+  .agenda-day { gap: 10px; padding: 10px; }
+  .plan-chip { max-width: 100%; flex-wrap: wrap; }
+  .tabs-inline { gap: 14px; }
+  .search input { font-size: 16px; }
 }
