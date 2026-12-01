@@ -41,7 +41,7 @@ public enum Roadside {
         let stride = max(1, Int((2.0 / route.spacing).rounded()))
         let half = Terrain.roadHalfWidth
         let crag = ValueNoise2D(seed: route.seed &+ 11)
-        let rockBase: Float3 = route.theme == .mountain ? Float3(0.50, 0.49, 0.47) : Float3(0.53, 0.49, 0.46)
+        let rockBase: Float3 = route.theme == .mountain ? Float3(0.43, 0.42, 0.40) : Float3(0.47, 0.43, 0.40)
         let columns = Array(Swift.stride(from: 0, to: n - (route.isLoop ? 0 : 1), by: stride))
 
         for (sideIndex, side) in [-1.0, 1.0].enumerated() {
@@ -114,9 +114,9 @@ public enum Roadside {
                 col.append(Float3(Float(q.x), Float(y), Float(q.y)))
                 // strata: horizontal bands, lichen-darkened low down and in cracks
                 let band = sin(ground * 1.7 + crag.fbm(along / 30, 2.1) * 3) * 0.5 + 0.5
-                let shade = Float(0.82 + 0.16 * band + 0.08 * blocks)
+                let shade = Float(0.72 + 0.26 * band + 0.16 * blocks)
                 var c3 = base * shade
-                if blocks < 0.35 { c3 = c3 * 0.8 }
+                if blocks < 0.35 { c3 = c3 * 0.72 } // cracks and shadowed ledges
                 if route.theme != .mountain && ground - p.y < 2 { c3 = c3 * Float3(0.92, 1.0, 0.88) } // mossy foot
                 tint.append(c3)
             }

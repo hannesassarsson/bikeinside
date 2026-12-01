@@ -30,7 +30,8 @@ struct RideView: View {
                     .transition(.opacity)
             }
 
-            if let s = controller.summit {
+            // one big moment at a time: an interval change wins over a summit/sprint result
+            if let s = controller.summit, controller.stepFlash == nil {
                 SummitView(moment: s)
                     .id(s.id)
                     .transition(.scale(scale: 0.6).combined(with: .opacity))
@@ -162,6 +163,10 @@ struct HUDOverlay: View {
     var hud: HUDState { controller.hud }
     var ftp: Double { controller.ftp }
     /// Landmark chip only when no workout countdown needs the space.
+    var bannerLimit: Int {
+        let panels = (hud.workout != nil ? 2 : 0) + (hud.segment != nil ? 1 : 0) + (controller.racePhase != .idle ? 1 : 0) + (hud.ghostGap != nil ? 1 : 0)
+        return max(1, 3 - panels)
+    }
     var showLandmark: Bool { (hud.workout?.remainingInStep ?? 99) > 10 || hud.workout?.isFinished == true }
 
     var body: some View {
@@ -185,7 +190,8 @@ struct HUDOverlay: View {
                     if let gap = hud.ghostGap {
                         GhostPanel(gap: gap, lapSeconds: hud.ghostLapSeconds)
                     }
-                    BannerStack(banners: controller.banners)
+                    // fewer banners when panels already fill the column, so nothing is pushed off screen
+                    BannerStack(banners: Array(controller.banners.suffix(bannerLimit)))
                 }
                 .frame(width: 330, alignment: .leading)
                 .animation(Motion.smooth, value: hud.segment?.segment.id)
