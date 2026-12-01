@@ -1,3 +1,4 @@
+import BikeinsideCore
 import Foundation
 import Observation
 
@@ -24,6 +25,9 @@ final class PedlyAccount {
         let starts_at: Date
         let visibility: String
         let room_code: String
+        /// Workout from the app library, or custom steps built on the web.
+        let workout_id: String?
+        let workout: EventWorkout?
         var isRace: Bool { kind == "race" }
         /// Startable from 15 min before the start until 2 h after.
         var isOpen: Bool { starts_at.timeIntervalSinceNow < 15 * 60 && starts_at.timeIntervalSinceNow > -2 * 3600 }

@@ -12,3 +12,5 @@ vänlopp bara för vänner, chatten bara för anmälda/arrangör, planerade rund
 - `pedly_usernames`, `pedly_username_default(_fix)` – unika användarnamn (`^[a-z0-9_]{3,20}$`) i stället för vänkoder;
   en trigger skapar ett ledigt namn från visningsnamnet om klienten inte skickar något.
 - `pedly_username_available` – ja/nej-kontroll för registreringsformuläret (kan anropas utan inloggning).
+- `pedly_event_workouts_invites` – event kan bära ett pass (`workout_id` från appens bibliotek eller egna steg i
+  `workout` jsonb) och man kan bjuda in vänner (`pedly_event_invites`); inbjudna ser även bara-vänner-event.

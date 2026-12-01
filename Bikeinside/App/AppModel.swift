@@ -210,11 +210,13 @@ final class AppModel {
         guard RouteLibrary.blueprint(id: base) != nil || importedRoutes.contains(where: { $0.id == base }) else { return }
         selectedRouteId = base
         reverseDirection = e.reverse
-        selectedWorkoutId = nil
+        // a group session rides the event's workout: library id or custom steps from the web
+        let custom = e.workout.map { $0.workout(id: "event-\(e.id)") }
+        selectedWorkoutId = e.workout_id.flatMap { id in allWorkouts.contains { $0.id == id } ? id : nil }
         var s = settings
         s.multiplayerEnabled = true
         s.multiplayerRoom = "ev-" + e.room_code
-        startRide(settingsOverride: s, event: e)
+        startRide(settingsOverride: s, event: e, workout: custom)
     }
 
     /// Starts today's planned ride from the web planner (world, direction, workout, weather, season).
@@ -232,9 +234,10 @@ final class AppModel {
 
     func startRide() { startRide(settingsOverride: nil, event: nil) }
 
-    private func startRide(settingsOverride: AppSettings?, event: PedlyAccount.Event?) {
+    private func startRide(settingsOverride: AppSettings?, event: PedlyAccount.Event?, workout: Workout? = nil) {
         guard !isRiding else { return }
         let settings = settingsOverride ?? self.settings
+        let selectedWorkout = workout ?? self.selectedWorkout
         let route = route(id: selectedRouteId + (reverseDirection && !isImported ? RouteLibrary.reversedSuffix : ""))
         profile = profile.sanitized()
         let mode: RideMode = selectedWorkout.map { .workout($0) } ?? .freeRide

@@ -1,0 +1,1443 @@
+[
+  {
+    "category" : "Återhämtning",
+    "id" : "recovery-30",
+    "name" : "Lätt återhämtning",
+    "summary" : "30 minuter lugn rullning med hög kadens. Perfekt dagen efter ett hårt pass.",
+    "workout" : {
+      "name" : "Lätt återhämtning",
+      "steps" : [
+        {
+          "end" : 0.5,
+          "kind" : "warmup",
+          "label" : "Uppvärmning",
+          "seconds" : 300,
+          "start" : 0.4
+        },
+        {
+          "end" : 0.52,
+          "kind" : "steady",
+          "label" : "Lätt trampande",
+          "seconds" : 1200,
+          "start" : 0.52
+        },
+        {
+          "end" : 0.4,
+          "kind" : "cooldown",
+          "label" : "Nedvarvning",
+          "seconds" : 300,
+          "start" : 0.5
+        }
+      ]
+    }
+  },
+  {
+    "category" : "Uthållighet",
+    "id" : "endurance-60",
+    "name" : "Distanstimmen",
+    "summary" : "En timme i zon 2 med korta lyft. Bygger grunden.",
+    "workout" : {
+      "name" : "Distanstimmen",
+      "steps" : [
+        {
+          "end" : 0.7,
+          "kind" : "warmup",
+          "label" : "Uppvärmning",
+          "seconds" : 600,
+          "start" : 0.45
+        },
+        {
+          "end" : 0.68,
+          "kind" : "steady",
+          "label" : "Distans",
+          "seconds" : 540,
+          "start" : 0.68
+        },
+        {
+          "end" : 0.78,
+          "kind" : "work",
+          "label" : "Kadenslyft",
+          "seconds" : 60,
+          "start" : 0.78
+        },
+        {
+          "end" : 0.68,
+          "kind" : "steady",
+          "label" : "Distans",
+          "seconds" : 540,
+          "start" : 0.68
+        },
+        {
+          "end" : 0.78,
+          "kind" : "work",
+          "label" : "Lite tryck",
+          "seconds" : 60,
+          "start" : 0.78
+        },
+        {
+          "end" : 0.68,
+          "kind" : "steady",
+          "label" : "Distans",
+          "seconds" : 540,
+          "start" : 0.68
+        },
+        {
+          "end" : 0.78,
+          "kind" : "work",
+          "label" : "Kadenslyft",
+          "seconds" : 60,
+          "start" : 0.78
+        },
+        {
+          "end" : 0.68,
+          "kind" : "steady",
+          "label" : "Distans",
+          "seconds" : 540,
+          "start" : 0.68
+        },
+        {
+          "end" : 0.78,
+          "kind" : "work",
+          "label" : "Lite tryck",
+          "seconds" : 60,
+          "start" : 0.78
+        },
+        {
+          "end" : 0.4,
+          "kind" : "cooldown",
+          "label" : "Nedvarvning",
+          "seconds" : 600,
+          "start" : 0.65
+        }
+      ]
+    }
+  },
+  {
+    "category" : "Tempo & Sweet spot",
+    "id" : "tempo-3x12",
+    "name" : "Tempo 3×12",
+    "summary" : "Tre block i tempofart. Stadigt och kontrollerat.",
+    "workout" : {
+      "name" : "Tempo 3×12",
+      "steps" : [
+        {
+          "end" : 0.7,
+          "kind" : "warmup",
+          "label" : "Uppvärmning",
+          "seconds" : 600,
+          "start" : 0.45
+        },
+        {
+          "end" : 0.82,
+          "kind" : "work",
+          "label" : "Tempo 1\/3",
+          "seconds" : 720,
+          "start" : 0.82
+        },
+        {
+          "end" : 0.55,
+          "kind" : "recovery",
+          "label" : "Vila",
+          "seconds" : 240,
+          "start" : 0.55
+        },
+        {
+          "end" : 0.82,
+          "kind" : "work",
+          "label" : "Tempo 2\/3",
+          "seconds" : 720,
+          "start" : 0.82
+        },
+        {
+          "end" : 0.55,
+          "kind" : "recovery",
+          "label" : "Vila",
+          "seconds" : 240,
+          "start" : 0.55
+        },
+        {
+          "end" : 0.82,
+          "kind" : "work",
+          "label" : "Tempo 3\/3",
+          "seconds" : 720,
+          "start" : 0.82
+        },
+        {
+          "end" : 0.55,
+          "kind" : "recovery",
+          "label" : "Vila",
+          "seconds" : 240,
+          "start" : 0.55
+        },
+        {
+          "end" : 0.4,
+          "kind" : "cooldown",
+          "label" : "Nedvarvning",
+          "seconds" : 360,
+          "start" : 0.65
+        }
+      ]
+    }
+  },
+  {
+    "category" : "Tempo & Sweet spot",
+    "id" : "sweetspot-3x10",
+    "name" : "Sweet spot 3×10",
+    "summary" : "Klassisk sweet spot på 88–94 % av FTP. Mycket träning för pengarna.",
+    "workout" : {
+      "name" : "Sweet spot 3×10",
+      "steps" : [
+        {
+          "end" : 0.7,
+          "kind" : "warmup",
+          "label" : "Uppvärmning",
+          "seconds" : 600,
+          "start" : 0.45
+        },
+        {
+          "end" : 0.75,
+          "kind" : "steady",
+          "label" : "Förberedelse",
+          "seconds" : 120,
+          "start" : 0.75
+        },
+        {
+          "end" : 0.5,
+          "kind" : "recovery",
+          "label" : "Vila",
+          "seconds" : 120,
+          "start" : 0.5
+        },
+        {
+          "end" : 0.9,
+          "kind" : "work",
+          "label" : "Sweet spot 1\/3",
+          "seconds" : 600,
+          "start" : 0.9
+        },
+        {
+          "end" : 0.55,
+          "kind" : "recovery",
+          "label" : "Vila",
+          "seconds" : 300,
+          "start" : 0.55
+        },
+        {
+          "end" : 0.9,
+          "kind" : "work",
+          "label" : "Sweet spot 2\/3",
+          "seconds" : 600,
+          "start" : 0.9
+        },
+        {
+          "end" : 0.55,
+          "kind" : "recovery",
+          "label" : "Vila",
+          "seconds" : 300,
+          "start" : 0.55
+        },
+        {
+          "end" : 0.9,
+          "kind" : "work",
+          "label" : "Sweet spot 3\/3",
+          "seconds" : 600,
+          "start" : 0.9
+        },
+        {
+          "end" : 0.55,
+          "kind" : "recovery",
+          "label" : "Vila",
+          "seconds" : 300,
+          "start" : 0.55
+        },
+        {
+          "end" : 0.4,
+          "kind" : "cooldown",
+          "label" : "Nedvarvning",
+          "seconds" : 480,
+          "start" : 0.65
+        }
+      ]
+    }
+  },
+  {
+    "category" : "Tröskel",
+    "id" : "over-under",
+    "name" : "Över–under",
+    "summary" : "Växla strax under och strax över tröskeln. Lär kroppen att hantera mjölksyra.",
+    "workout" : {
+      "name" : "Över–under",
+      "steps" : [
+        {
+          "end" : 0.7,
+          "kind" : "warmup",
+          "label" : "Uppvärmning",
+          "seconds" : 600,
+          "start" : 0.45
+        },
+        {
+          "end" : 0.95,
+          "kind" : "work",
+          "label" : "Under 1\/3",
+          "seconds" : 120,
+          "start" : 0.95
+        },
+        {
+          "end" : 1.07,
+          "kind" : "work",
+          "label" : "Över 1\/3",
+          "seconds" : 60,
+          "start" : 1.07
+        },
+        {
+          "end" : 0.95,
+          "kind" : "work",
+          "label" : "Under 1\/3",
+          "seconds" : 120,
+          "start" : 0.95
+        },
+        {
+          "end" : 1.07,
+          "kind" : "work",
+          "label" : "Över 1\/3",
+          "seconds" : 60,
+          "start" : 1.07
+        },
+        {
+          "end" : 0.95,
+          "kind" : "work",
+          "label" : "Under 1\/3",
+          "seconds" : 120,
+          "start" : 0.95
+        },
+        {
+          "end" : 1.07,
+          "kind" : "work",
+          "label" : "Över 1\/3",
+          "seconds" : 60,
+          "start" : 1.07
+        },
+        {
+          "end" : 0.5,
+          "kind" : "recovery",
+          "label" : "Vila",
+          "seconds" : 300,
+          "start" : 0.5
+        },
+        {
+          "end" : 0.95,
+          "kind" : "work",
+          "label" : "Under 2\/3",
+          "seconds" : 120,
+          "start" : 0.95
+        },
+        {
+          "end" : 1.07,
+          "kind" : "work",
+          "label" : "Över 2\/3",
+          "seconds" : 60,
+          "start" : 1.07
+        },
+        {
+          "end" : 0.95,
+          "kind" : "work",
+          "label" : "Under 2\/3",
+          "seconds" : 120,
+          "start" : 0.95
+        },
+        {
+          "end" : 1.07,
+          "kind" : "work",
+          "label" : "Över 2\/3",
+          "seconds" : 60,
+          "start" : 1.07
+        },
+        {
+          "end" : 0.95,
+          "kind" : "work",
+          "label" : "Under 2\/3",
+          "seconds" : 120,
+          "start" : 0.95
+        },
+        {
+          "end" : 1.07,
+          "kind" : "work",
+          "label" : "Över 2\/3",
+          "seconds" : 60,
+          "start" : 1.07
+        },
+        {
+          "end" : 0.5,
+          "kind" : "recovery",
+          "label" : "Vila",
+          "seconds" : 300,
+          "start" : 0.5
+        },
+        {
+          "end" : 0.95,
+          "kind" : "work",
+          "label" : "Under 3\/3",
+          "seconds" : 120,
+          "start" : 0.95
+        },
+        {
+          "end" : 1.07,
+          "kind" : "work",
+          "label" : "Över 3\/3",
+          "seconds" : 60,
+          "start" : 1.07
+        },
+        {
+          "end" : 0.95,
+          "kind" : "work",
+          "label" : "Under 3\/3",
+          "seconds" : 120,
+          "start" : 0.95
+        },
+        {
+          "end" : 1.07,
+          "kind" : "work",
+          "label" : "Över 3\/3",
+          "seconds" : 60,
+          "start" : 1.07
+        },
+        {
+          "end" : 0.95,
+          "kind" : "work",
+          "label" : "Under 3\/3",
+          "seconds" : 120,
+          "start" : 0.95
+        },
+        {
+          "end" : 1.07,
+          "kind" : "work",
+          "label" : "Över 3\/3",
+          "seconds" : 60,
+          "start" : 1.07
+        },
+        {
+          "end" : 0.5,
+          "kind" : "recovery",
+          "label" : "Vila",
+          "seconds" : 300,
+          "start" : 0.5
+        },
+        {
+          "end" : 0.4,
+          "kind" : "cooldown",
+          "label" : "Nedvarvning",
+          "seconds" : 360,
+          "start" : 0.65
+        }
+      ]
+    }
+  },
+  {
+    "category" : "Tröskel",
+    "id" : "threshold-2x20",
+    "name" : "Tröskel 2×20",
+    "summary" : "Två långa block på tröskeln. Tufft men det höjer din FTP.",
+    "workout" : {
+      "name" : "Tröskel 2×20",
+      "steps" : [
+        {
+          "end" : 0.7,
+          "kind" : "warmup",
+          "label" : "Uppvärmning",
+          "seconds" : 720,
+          "start" : 0.45
+        },
+        {
+          "end" : 0.96,
+          "kind" : "work",
+          "label" : "Tröskel 1\/2",
+          "seconds" : 1200,
+          "start" : 0.96
+        },
+        {
+          "end" : 0.5,
+          "kind" : "recovery",
+          "label" : "Vila",
+          "seconds" : 360,
+          "start" : 0.5
+        },
+        {
+          "end" : 0.96,
+          "kind" : "work",
+          "label" : "Tröskel 2\/2",
+          "seconds" : 1200,
+          "start" : 0.96
+        },
+        {
+          "end" : 0.5,
+          "kind" : "recovery",
+          "label" : "Vila",
+          "seconds" : 360,
+          "start" : 0.5
+        },
+        {
+          "end" : 0.4,
+          "kind" : "cooldown",
+          "label" : "Nedvarvning",
+          "seconds" : 480,
+          "start" : 0.65
+        }
+      ]
+    }
+  },
+  {
+    "category" : "VO2max",
+    "id" : "vo2-5x3",
+    "name" : "VO2max 5×3",
+    "summary" : "Fem hårda tremunutersintervaller. Höjer taket för din syreupptagning.",
+    "workout" : {
+      "name" : "VO2max 5×3",
+      "steps" : [
+        {
+          "end" : 0.7,
+          "kind" : "warmup",
+          "label" : "Uppvärmning",
+          "seconds" : 720,
+          "start" : 0.45
+        },
+        {
+          "end" : 1.1,
+          "kind" : "work",
+          "label" : "Väck benen",
+          "seconds" : 30,
+          "start" : 1.1
+        },
+        {
+          "end" : 0.5,
+          "kind" : "recovery",
+          "label" : "Vila",
+          "seconds" : 150,
+          "start" : 0.5
+        },
+        {
+          "end" : 1.18,
+          "kind" : "work",
+          "label" : "VO2max 1\/5",
+          "seconds" : 180,
+          "start" : 1.18
+        },
+        {
+          "end" : 0.5,
+          "kind" : "recovery",
+          "label" : "Vila",
+          "seconds" : 180,
+          "start" : 0.5
+        },
+        {
+          "end" : 1.18,
+          "kind" : "work",
+          "label" : "VO2max 2\/5",
+          "seconds" : 180,
+          "start" : 1.18
+        },
+        {
+          "end" : 0.5,
+          "kind" : "recovery",
+          "label" : "Vila",
+          "seconds" : 180,
+          "start" : 0.5
+        },
+        {
+          "end" : 1.18,
+          "kind" : "work",
+          "label" : "VO2max 3\/5",
+          "seconds" : 180,
+          "start" : 1.18
+        },
+        {
+          "end" : 0.5,
+          "kind" : "recovery",
+          "label" : "Vila",
+          "seconds" : 180,
+          "start" : 0.5
+        },
+        {
+          "end" : 1.18,
+          "kind" : "work",
+          "label" : "VO2max 4\/5",
+          "seconds" : 180,
+          "start" : 1.18
+        },
+        {
+          "end" : 0.5,
+          "kind" : "recovery",
+          "label" : "Vila",
+          "seconds" : 180,
+          "start" : 0.5
+        },
+        {
+          "end" : 1.18,
+          "kind" : "work",
+          "label" : "VO2max 5\/5",
+          "seconds" : 180,
+          "start" : 1.18
+        },
+        {
+          "end" : 0.5,
+          "kind" : "recovery",
+          "label" : "Vila",
+          "seconds" : 180,
+          "start" : 0.5
+        },
+        {
+          "end" : 0.4,
+          "kind" : "cooldown",
+          "label" : "Nedvarvning",
+          "seconds" : 480,
+          "start" : 0.65
+        }
+      ]
+    }
+  },
+  {
+    "category" : "VO2max",
+    "id" : "bursts-30-30",
+    "name" : "30\/30 bursts",
+    "summary" : "Två set med 10 × 30 sekunder hårt \/ 30 sekunder lätt.",
+    "workout" : {
+      "name" : "30\/30 bursts",
+      "steps" : [
+        {
+          "end" : 0.7,
+          "kind" : "warmup",
+          "label" : "Uppvärmning",
+          "seconds" : 600,
+          "start" : 0.45
+        },
+        {
+          "end" : 1.3,
+          "kind" : "work",
+          "label" : "Burst set 1 1\/10",
+          "seconds" : 30,
+          "start" : 1.3
+        },
+        {
+          "end" : 0.55,
+          "kind" : "recovery",
+          "label" : "Vila",
+          "seconds" : 30,
+          "start" : 0.55
+        },
+        {
+          "end" : 1.3,
+          "kind" : "work",
+          "label" : "Burst set 1 2\/10",
+          "seconds" : 30,
+          "start" : 1.3
+        },
+        {
+          "end" : 0.55,
+          "kind" : "recovery",
+          "label" : "Vila",
+          "seconds" : 30,
+          "start" : 0.55
+        },
+        {
+          "end" : 1.3,
+          "kind" : "work",
+          "label" : "Burst set 1 3\/10",
+          "seconds" : 30,
+          "start" : 1.3
+        },
+        {
+          "end" : 0.55,
+          "kind" : "recovery",
+          "label" : "Vila",
+          "seconds" : 30,
+          "start" : 0.55
+        },
+        {
+          "end" : 1.3,
+          "kind" : "work",
+          "label" : "Burst set 1 4\/10",
+          "seconds" : 30,
+          "start" : 1.3
+        },
+        {
+          "end" : 0.55,
+          "kind" : "recovery",
+          "label" : "Vila",
+          "seconds" : 30,
+          "start" : 0.55
+        },
+        {
+          "end" : 1.3,
+          "kind" : "work",
+          "label" : "Burst set 1 5\/10",
+          "seconds" : 30,
+          "start" : 1.3
+        },
+        {
+          "end" : 0.55,
+          "kind" : "recovery",
+          "label" : "Vila",
+          "seconds" : 30,
+          "start" : 0.55
+        },
+        {
+          "end" : 1.3,
+          "kind" : "work",
+          "label" : "Burst set 1 6\/10",
+          "seconds" : 30,
+          "start" : 1.3
+        },
+        {
+          "end" : 0.55,
+          "kind" : "recovery",
+          "label" : "Vila",
+          "seconds" : 30,
+          "start" : 0.55
+        },
+        {
+          "end" : 1.3,
+          "kind" : "work",
+          "label" : "Burst set 1 7\/10",
+          "seconds" : 30,
+          "start" : 1.3
+        },
+        {
+          "end" : 0.55,
+          "kind" : "recovery",
+          "label" : "Vila",
+          "seconds" : 30,
+          "start" : 0.55
+        },
+        {
+          "end" : 1.3,
+          "kind" : "work",
+          "label" : "Burst set 1 8\/10",
+          "seconds" : 30,
+          "start" : 1.3
+        },
+        {
+          "end" : 0.55,
+          "kind" : "recovery",
+          "label" : "Vila",
+          "seconds" : 30,
+          "start" : 0.55
+        },
+        {
+          "end" : 1.3,
+          "kind" : "work",
+          "label" : "Burst set 1 9\/10",
+          "seconds" : 30,
+          "start" : 1.3
+        },
+        {
+          "end" : 0.55,
+          "kind" : "recovery",
+          "label" : "Vila",
+          "seconds" : 30,
+          "start" : 0.55
+        },
+        {
+          "end" : 1.3,
+          "kind" : "work",
+          "label" : "Burst set 1 10\/10",
+          "seconds" : 30,
+          "start" : 1.3
+        },
+        {
+          "end" : 0.5,
+          "kind" : "recovery",
+          "label" : "Vila",
+          "seconds" : 300,
+          "start" : 0.5
+        },
+        {
+          "end" : 1.3,
+          "kind" : "work",
+          "label" : "Burst set 2 1\/10",
+          "seconds" : 30,
+          "start" : 1.3
+        },
+        {
+          "end" : 0.55,
+          "kind" : "recovery",
+          "label" : "Vila",
+          "seconds" : 30,
+          "start" : 0.55
+        },
+        {
+          "end" : 1.3,
+          "kind" : "work",
+          "label" : "Burst set 2 2\/10",
+          "seconds" : 30,
+          "start" : 1.3
+        },
+        {
+          "end" : 0.55,
+          "kind" : "recovery",
+          "label" : "Vila",
+          "seconds" : 30,
+          "start" : 0.55
+        },
+        {
+          "end" : 1.3,
+          "kind" : "work",
+          "label" : "Burst set 2 3\/10",
+          "seconds" : 30,
+          "start" : 1.3
+        },
+        {
+          "end" : 0.55,
+          "kind" : "recovery",
+          "label" : "Vila",
+          "seconds" : 30,
+          "start" : 0.55
+        },
+        {
+          "end" : 1.3,
+          "kind" : "work",
+          "label" : "Burst set 2 4\/10",
+          "seconds" : 30,
+          "start" : 1.3
+        },
+        {
+          "end" : 0.55,
+          "kind" : "recovery",
+          "label" : "Vila",
+          "seconds" : 30,
+          "start" : 0.55
+        },
+        {
+          "end" : 1.3,
+          "kind" : "work",
+          "label" : "Burst set 2 5\/10",
+          "seconds" : 30,
+          "start" : 1.3
+        },
+        {
+          "end" : 0.55,
+          "kind" : "recovery",
+          "label" : "Vila",
+          "seconds" : 30,
+          "start" : 0.55
+        },
+        {
+          "end" : 1.3,
+          "kind" : "work",
+          "label" : "Burst set 2 6\/10",
+          "seconds" : 30,
+          "start" : 1.3
+        },
+        {
+          "end" : 0.55,
+          "kind" : "recovery",
+          "label" : "Vila",
+          "seconds" : 30,
+          "start" : 0.55
+        },
+        {
+          "end" : 1.3,
+          "kind" : "work",
+          "label" : "Burst set 2 7\/10",
+          "seconds" : 30,
+          "start" : 1.3
+        },
+        {
+          "end" : 0.55,
+          "kind" : "recovery",
+          "label" : "Vila",
+          "seconds" : 30,
+          "start" : 0.55
+        },
+        {
+          "end" : 1.3,
+          "kind" : "work",
+          "label" : "Burst set 2 8\/10",
+          "seconds" : 30,
+          "start" : 1.3
+        },
+        {
+          "end" : 0.55,
+          "kind" : "recovery",
+          "label" : "Vila",
+          "seconds" : 30,
+          "start" : 0.55
+        },
+        {
+          "end" : 1.3,
+          "kind" : "work",
+          "label" : "Burst set 2 9\/10",
+          "seconds" : 30,
+          "start" : 1.3
+        },
+        {
+          "end" : 0.55,
+          "kind" : "recovery",
+          "label" : "Vila",
+          "seconds" : 30,
+          "start" : 0.55
+        },
+        {
+          "end" : 1.3,
+          "kind" : "work",
+          "label" : "Burst set 2 10\/10",
+          "seconds" : 30,
+          "start" : 1.3
+        },
+        {
+          "end" : 0.5,
+          "kind" : "recovery",
+          "label" : "Vila",
+          "seconds" : 300,
+          "start" : 0.5
+        },
+        {
+          "end" : 0.4,
+          "kind" : "cooldown",
+          "label" : "Nedvarvning",
+          "seconds" : 360,
+          "start" : 0.65
+        }
+      ]
+    }
+  },
+  {
+    "category" : "Sprint",
+    "id" : "sprints-8x15",
+    "name" : "Sprintträning",
+    "summary" : "Åtta maximala 15-sekunderssprinter med full vila. Stå upp och ös!",
+    "workout" : {
+      "name" : "Sprintträning",
+      "steps" : [
+        {
+          "end" : 0.7,
+          "kind" : "warmup",
+          "label" : "Uppvärmning",
+          "seconds" : 720,
+          "start" : 0.45
+        },
+        {
+          "end" : 1.8,
+          "kind" : "work",
+          "label" : "Sprint 1\/8",
+          "seconds" : 15,
+          "start" : 1.8
+        },
+        {
+          "end" : 0.5,
+          "kind" : "recovery",
+          "label" : "Vila",
+          "seconds" : 165,
+          "start" : 0.5
+        },
+        {
+          "end" : 1.8,
+          "kind" : "work",
+          "label" : "Sprint 2\/8",
+          "seconds" : 15,
+          "start" : 1.8
+        },
+        {
+          "end" : 0.5,
+          "kind" : "recovery",
+          "label" : "Vila",
+          "seconds" : 165,
+          "start" : 0.5
+        },
+        {
+          "end" : 1.8,
+          "kind" : "work",
+          "label" : "Sprint 3\/8",
+          "seconds" : 15,
+          "start" : 1.8
+        },
+        {
+          "end" : 0.5,
+          "kind" : "recovery",
+          "label" : "Vila",
+          "seconds" : 165,
+          "start" : 0.5
+        },
+        {
+          "end" : 1.8,
+          "kind" : "work",
+          "label" : "Sprint 4\/8",
+          "seconds" : 15,
+          "start" : 1.8
+        },
+        {
+          "end" : 0.5,
+          "kind" : "recovery",
+          "label" : "Vila",
+          "seconds" : 165,
+          "start" : 0.5
+        },
+        {
+          "end" : 1.8,
+          "kind" : "work",
+          "label" : "Sprint 5\/8",
+          "seconds" : 15,
+          "start" : 1.8
+        },
+        {
+          "end" : 0.5,
+          "kind" : "recovery",
+          "label" : "Vila",
+          "seconds" : 165,
+          "start" : 0.5
+        },
+        {
+          "end" : 1.8,
+          "kind" : "work",
+          "label" : "Sprint 6\/8",
+          "seconds" : 15,
+          "start" : 1.8
+        },
+        {
+          "end" : 0.5,
+          "kind" : "recovery",
+          "label" : "Vila",
+          "seconds" : 165,
+          "start" : 0.5
+        },
+        {
+          "end" : 1.8,
+          "kind" : "work",
+          "label" : "Sprint 7\/8",
+          "seconds" : 15,
+          "start" : 1.8
+        },
+        {
+          "end" : 0.5,
+          "kind" : "recovery",
+          "label" : "Vila",
+          "seconds" : 165,
+          "start" : 0.5
+        },
+        {
+          "end" : 1.8,
+          "kind" : "work",
+          "label" : "Sprint 8\/8",
+          "seconds" : 15,
+          "start" : 1.8
+        },
+        {
+          "end" : 0.5,
+          "kind" : "recovery",
+          "label" : "Vila",
+          "seconds" : 165,
+          "start" : 0.5
+        },
+        {
+          "end" : 0.4,
+          "kind" : "cooldown",
+          "label" : "Nedvarvning",
+          "seconds" : 480,
+          "start" : 0.65
+        }
+      ]
+    }
+  },
+  {
+    "category" : "Tröskel",
+    "id" : "pyramid",
+    "name" : "Pyramiden",
+    "summary" : "Upp och ner för pyramiden: 1–2–3–4–3–2–1 minuter runt tröskeln.",
+    "workout" : {
+      "name" : "Pyramiden",
+      "steps" : [
+        {
+          "end" : 0.7,
+          "kind" : "warmup",
+          "label" : "Uppvärmning",
+          "seconds" : 600,
+          "start" : 0.45
+        },
+        {
+          "end" : 1.05,
+          "kind" : "work",
+          "label" : "Pyramid",
+          "seconds" : 60,
+          "start" : 1.05
+        },
+        {
+          "end" : 0.5,
+          "kind" : "recovery",
+          "label" : "Vila",
+          "seconds" : 30,
+          "start" : 0.5
+        },
+        {
+          "end" : 1,
+          "kind" : "work",
+          "label" : "Pyramid",
+          "seconds" : 120,
+          "start" : 1
+        },
+        {
+          "end" : 0.5,
+          "kind" : "recovery",
+          "label" : "Vila",
+          "seconds" : 60,
+          "start" : 0.5
+        },
+        {
+          "end" : 0.95,
+          "kind" : "work",
+          "label" : "Pyramid",
+          "seconds" : 180,
+          "start" : 0.95
+        },
+        {
+          "end" : 0.5,
+          "kind" : "recovery",
+          "label" : "Vila",
+          "seconds" : 90,
+          "start" : 0.5
+        },
+        {
+          "end" : 0.92,
+          "kind" : "work",
+          "label" : "Pyramid",
+          "seconds" : 240,
+          "start" : 0.92
+        },
+        {
+          "end" : 0.5,
+          "kind" : "recovery",
+          "label" : "Vila",
+          "seconds" : 120,
+          "start" : 0.5
+        },
+        {
+          "end" : 0.95,
+          "kind" : "work",
+          "label" : "Pyramid",
+          "seconds" : 180,
+          "start" : 0.95
+        },
+        {
+          "end" : 0.5,
+          "kind" : "recovery",
+          "label" : "Vila",
+          "seconds" : 90,
+          "start" : 0.5
+        },
+        {
+          "end" : 1,
+          "kind" : "work",
+          "label" : "Pyramid",
+          "seconds" : 120,
+          "start" : 1
+        },
+        {
+          "end" : 0.5,
+          "kind" : "recovery",
+          "label" : "Vila",
+          "seconds" : 60,
+          "start" : 0.5
+        },
+        {
+          "end" : 1.05,
+          "kind" : "work",
+          "label" : "Pyramid",
+          "seconds" : 60,
+          "start" : 1.05
+        },
+        {
+          "end" : 0.5,
+          "kind" : "recovery",
+          "label" : "Vila",
+          "seconds" : 30,
+          "start" : 0.5
+        },
+        {
+          "end" : 0.4,
+          "kind" : "cooldown",
+          "label" : "Nedvarvning",
+          "seconds" : 480,
+          "start" : 0.65
+        }
+      ]
+    }
+  },
+  {
+    "category" : "Tester",
+    "id" : "ftp-ramp",
+    "name" : "FTP-ramptest",
+    "summary" : "Effekten ökar 20 W varje minut tills du inte orkar mer. Tryck \"Avsluta\" när du är slut. Din FTP blir 75 % av din bästa minut.",
+    "workout" : {
+      "name" : "FTP-ramptest",
+      "steps" : [
+        {
+          "end" : 0.48,
+          "kind" : "warmup",
+          "label" : "Uppvärmning",
+          "seconds" : 300,
+          "start" : 0.4
+        },
+        {
+          "end" : 0.48,
+          "kind" : "work",
+          "label" : "Steg 1",
+          "seconds" : 60,
+          "start" : 0.48
+        },
+        {
+          "end" : 0.56,
+          "kind" : "work",
+          "label" : "Steg 2",
+          "seconds" : 60,
+          "start" : 0.56
+        },
+        {
+          "end" : 0.64,
+          "kind" : "work",
+          "label" : "Steg 3",
+          "seconds" : 60,
+          "start" : 0.64
+        },
+        {
+          "end" : 0.72,
+          "kind" : "work",
+          "label" : "Steg 4",
+          "seconds" : 60,
+          "start" : 0.72
+        },
+        {
+          "end" : 0.8,
+          "kind" : "work",
+          "label" : "Steg 5",
+          "seconds" : 60,
+          "start" : 0.8
+        },
+        {
+          "end" : 0.88,
+          "kind" : "work",
+          "label" : "Steg 6",
+          "seconds" : 60,
+          "start" : 0.88
+        },
+        {
+          "end" : 0.96,
+          "kind" : "work",
+          "label" : "Steg 7",
+          "seconds" : 60,
+          "start" : 0.96
+        },
+        {
+          "end" : 1.04,
+          "kind" : "work",
+          "label" : "Steg 8",
+          "seconds" : 60,
+          "start" : 1.04
+        },
+        {
+          "end" : 1.12,
+          "kind" : "work",
+          "label" : "Steg 9",
+          "seconds" : 60,
+          "start" : 1.12
+        },
+        {
+          "end" : 1.2,
+          "kind" : "work",
+          "label" : "Steg 10",
+          "seconds" : 60,
+          "start" : 1.2
+        },
+        {
+          "end" : 1.28,
+          "kind" : "work",
+          "label" : "Steg 11",
+          "seconds" : 60,
+          "start" : 1.28
+        },
+        {
+          "end" : 1.36,
+          "kind" : "work",
+          "label" : "Steg 12",
+          "seconds" : 60,
+          "start" : 1.36
+        },
+        {
+          "end" : 1.44,
+          "kind" : "work",
+          "label" : "Steg 13",
+          "seconds" : 60,
+          "start" : 1.44
+        },
+        {
+          "end" : 1.52,
+          "kind" : "work",
+          "label" : "Steg 14",
+          "seconds" : 60,
+          "start" : 1.52
+        },
+        {
+          "end" : 1.6,
+          "kind" : "work",
+          "label" : "Steg 15",
+          "seconds" : 60,
+          "start" : 1.6
+        },
+        {
+          "end" : 1.68,
+          "kind" : "work",
+          "label" : "Steg 16",
+          "seconds" : 60,
+          "start" : 1.68
+        },
+        {
+          "end" : 1.76,
+          "kind" : "work",
+          "label" : "Steg 17",
+          "seconds" : 60,
+          "start" : 1.76
+        },
+        {
+          "end" : 1.84,
+          "kind" : "work",
+          "label" : "Steg 18",
+          "seconds" : 60,
+          "start" : 1.84
+        },
+        {
+          "end" : 1.92,
+          "kind" : "work",
+          "label" : "Steg 19",
+          "seconds" : 60,
+          "start" : 1.92
+        },
+        {
+          "end" : 2,
+          "kind" : "work",
+          "label" : "Steg 20",
+          "seconds" : 60,
+          "start" : 2
+        },
+        {
+          "end" : 2.08,
+          "kind" : "work",
+          "label" : "Steg 21",
+          "seconds" : 60,
+          "start" : 2.08
+        },
+        {
+          "end" : 2.16,
+          "kind" : "work",
+          "label" : "Steg 22",
+          "seconds" : 60,
+          "start" : 2.16
+        },
+        {
+          "end" : 2.24,
+          "kind" : "work",
+          "label" : "Steg 23",
+          "seconds" : 60,
+          "start" : 2.24
+        },
+        {
+          "end" : 2.32,
+          "kind" : "work",
+          "label" : "Steg 24",
+          "seconds" : 60,
+          "start" : 2.32
+        },
+        {
+          "end" : 2.4,
+          "kind" : "work",
+          "label" : "Steg 25",
+          "seconds" : 60,
+          "start" : 2.4
+        }
+      ]
+    }
+  },
+  {
+    "category" : "Tester",
+    "id" : "ftp-20",
+    "name" : "20-minuterstest",
+    "summary" : "Det klassiska FTP-testet. Ett jämnt maxförsök i 20 minuter utan ERG. FTP blir 95 % av snittet.",
+    "workout" : {
+      "name" : "20-minuterstest",
+      "steps" : [
+        {
+          "end" : 0.7,
+          "kind" : "warmup",
+          "label" : "Uppvärmning",
+          "seconds" : 600,
+          "start" : 0.45
+        },
+        {
+          "end" : 1,
+          "kind" : "work",
+          "label" : "Öppnare 1\/3",
+          "seconds" : 60,
+          "start" : 1
+        },
+        {
+          "end" : 0.55,
+          "kind" : "recovery",
+          "label" : "Vila",
+          "seconds" : 60,
+          "start" : 0.55
+        },
+        {
+          "end" : 1,
+          "kind" : "work",
+          "label" : "Öppnare 2\/3",
+          "seconds" : 60,
+          "start" : 1
+        },
+        {
+          "end" : 0.55,
+          "kind" : "recovery",
+          "label" : "Vila",
+          "seconds" : 60,
+          "start" : 0.55
+        },
+        {
+          "end" : 1,
+          "kind" : "work",
+          "label" : "Öppnare 3\/3",
+          "seconds" : 60,
+          "start" : 1
+        },
+        {
+          "end" : 0.55,
+          "kind" : "recovery",
+          "label" : "Vila",
+          "seconds" : 60,
+          "start" : 0.55
+        },
+        {
+          "end" : 1.05,
+          "kind" : "work",
+          "label" : "Rensa benen",
+          "seconds" : 300,
+          "start" : 1.05
+        },
+        {
+          "end" : 0.5,
+          "kind" : "recovery",
+          "label" : "Vila",
+          "seconds" : 600,
+          "start" : 0.5
+        },
+        {
+          "end" : 1,
+          "kind" : "free",
+          "label" : "20 minuter för fullt – håll jämnt!",
+          "seconds" : 1200,
+          "start" : 1
+        },
+        {
+          "end" : 0.4,
+          "kind" : "cooldown",
+          "label" : "Nedvarvning",
+          "seconds" : 600,
+          "start" : 0.65
+        }
+      ]
+    }
+  }
+]

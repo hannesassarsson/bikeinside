@@ -21,7 +21,10 @@ export type PedlyEvent = {
   starts_at: string;
   visibility: "public" | "friends";
   room_code: string;
+  workout_id: string | null;
+  workout: EventWorkout | null;
 };
+export type EventWorkout = { name: string; steps: { kind: string; seconds: number; start: number; end: number; label: string }[] };
 export type Message = { id: number; event_id: string; user_id: string; body: string; created_at: string };
 export type PlannedRide = {
   id: string;

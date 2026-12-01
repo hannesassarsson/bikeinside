@@ -71,3 +71,30 @@ import Testing
         #expect(m <= d && d.timeIntervalSince(m) < 7 * 86400)
     }
 }
+
+@Suite struct EventWorkoutTests {
+    @Test func roundTripsAndExportsForTheWeb() throws {
+        for w in WorkoutLibrary.all {
+            let e = EventWorkout(w)
+            let back = e.workout(id: "x")
+            #expect(back.steps.count == w.steps.count)
+            #expect(abs(back.duration - w.duration) < 1)
+            #expect(abs(back.estimatedTSS(ftp: 250) - w.estimatedTSS(ftp: 250)) < 1)
+        }
+        let json = try JSONEncoder().encode(EventWorkout(WorkoutLibrary.sweetSpot3x10))
+        #expect(try JSONDecoder().decode(EventWorkout.self, from: json) == EventWorkout(WorkoutLibrary.sweetSpot3x10))
+        // garbage from the network is clamped, not trusted
+        let bad = EventWorkout(name: String(repeating: "x", count: 200), steps: [.init(kind: "??", seconds: -5, start: 99, end: -1, label: "")])
+        let w = bad.workout(id: "b")
+        #expect(w.steps[0].duration == 5 && w.steps[0].kind == .steady && w.name.count == 60)
+
+        // PEDLY_EXPORT_WEB=path writes the library for the web app (web/src/lib/workouts.json)
+        if let path = ProcessInfo.processInfo.environment["PEDLY_EXPORT_WEB"] {
+            struct Item: Encodable { let id: String; let name: String; let summary: String; let category: String; let workout: EventWorkout }
+            let items = WorkoutLibrary.all.map { Item(id: $0.id, name: $0.name, summary: $0.summary, category: $0.category.displayName, workout: EventWorkout($0)) }
+            let enc = JSONEncoder()
+            enc.outputFormatting = [.prettyPrinted, .sortedKeys]
+            try enc.encode(items).write(to: URL(fileURLWithPath: path))
+        }
+    }
+}

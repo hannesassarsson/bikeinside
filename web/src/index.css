@@ -221,3 +221,36 @@ label { display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-w
   .modal { padding: 22px; }
 }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+
+/* Event creation: content choice, workout builder, invites */
+.modal.create { width: min(560px, 100%); }
+.choice { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 14px; }
+.opt { display: flex; flex-direction: column; gap: 2px; text-align: left; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg); }
+.opt b { font-size: 14px; }
+.opt span { font-size: 12px; color: var(--muted); }
+.opt.on { border-color: var(--accent); background: var(--accent-soft); }
+.pass-pick, .builder { display: flex; flex-direction: column; gap: 10px; margin-bottom: 16px; padding: 14px; background: var(--bg); border: 1px solid var(--line); border-radius: 12px; }
+.workout-chart { width: 100%; display: block; border-radius: 6px; background: rgba(255, 255, 255, .02); }
+.total { margin-top: -6px; }
+.block { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-top: 1px solid var(--line); }
+.block-name { width: 96px; font-size: 13px; font-weight: 600; flex: none; }
+.block-fields { flex: 1; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); }
+.block-fields .sep { margin-left: 6px; }
+.num { padding: 6px 6px; text-align: center; font-size: 14px; border-radius: 8px; }
+.add-blocks { display: flex; flex-wrap: wrap; gap: 6px; padding-top: 4px; }
+.field-label { display: block; font-size: 13px; font-weight: 500; color: var(--muted); margin: 4px 0 8px; }
+.chip-picker { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 16px; }
+.pick { display: inline-flex; align-items: center; gap: 7px; padding: 4px 10px 4px 4px; border-radius: 999px; border: 1px solid var(--line); font-size: 13px; }
+.pick.on { border-color: var(--accent); background: var(--accent-soft); }
+.pick:disabled { opacity: .8; cursor: default; }
+.invite-box { margin: 10px 0 0; }
+.invite-box .chip-picker { margin: 0; }
+.invite { display: flex; align-items: center; gap: 12px; padding: 14px 16px; margin-bottom: 12px; border-radius: 14px; background: var(--surface); border: 1px solid rgba(64, 179, 255, .35); }
+.invite .grow { gap: 2px; font-size: 14px; }
+.workout-box { display: flex; flex-direction: column; gap: 8px; padding: 12px; border-radius: 12px; background: var(--bg); border: 1px solid var(--line); margin-bottom: 10px; }
+.row-between { display: flex; justify-content: space-between; align-items: baseline; }
+@media (max-width: 720px) {
+  .choice { grid-template-columns: 1fr; }
+  .block { flex-wrap: wrap; }
+  .block-name { width: auto; }
+}

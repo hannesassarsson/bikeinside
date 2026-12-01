@@ -130,7 +130,7 @@ struct EventsStrip: View {
         .padding(10)
         .frame(width: 270)
         .background(Theme.cardFill, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(e.isOpen ? Theme.accent : Theme.cardStroke, lineWidth: e.isOpen ? 2 : 1))
+        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(e.isOpen ? AnyShapeStyle(Theme.accent) : AnyShapeStyle(Theme.cardStroke), lineWidth: e.isOpen ? 2 : 1))
         .hoverLift(1.015)
     }
 
