@@ -101,15 +101,7 @@ struct Sidebar: View {
             Spacer()
 
             VStack(spacing: 8) {
-                if let u = model.availableUpdate {
-                    Link(destination: u.url) {
-                        Label("Ny version \(u.version) – ladda ner", systemImage: "arrow.down.circle.fill")
-                            .font(.system(size: 12, weight: .bold))
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(10)
-                            .background(Theme.accent.opacity(0.2), in: RoundedRectangle(cornerRadius: 10))
-                    }
-                }
+                UpdateBadge()
                 DeviceSummary()
             }
             .padding(12)

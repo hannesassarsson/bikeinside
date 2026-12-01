@@ -260,11 +260,18 @@ final class AppModel {
         screen = .ride(controller)
     }
 
-    /// Newer release available on GitHub (version, page).
-    var availableUpdate: (version: String, url: URL)?
+    /// In-place updates from GitHub (stable releases or CI test builds).
+    let updater = AppUpdater()
 
+    /// Checks now and then every few hours while the app is open.
     func checkForUpdate() {
-        Task { availableUpdate = await UpdateChecker.check() }
+        guard ProcessInfo.processInfo.environment["BIKEINSIDE_SCREENSHOTS"] == nil else { return }
+        Task {
+            while true {
+                if !isRiding { await updater.check() }
+                try? await Task.sleep(for: .seconds(3 * 3600))
+            }
+        }
     }
 
     /// A ride that was in progress when the app quit unexpectedly.

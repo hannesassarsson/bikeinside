@@ -9,6 +9,7 @@ struct ProfileView: View {
         VStack(alignment: .leading, spacing: 22) {
             Text("Profil & inställningar").font(.system(size: 30, weight: .heavy, design: .rounded))
             AccountCard()
+            UpdatesCard()
 
             HStack(alignment: .top, spacing: 16) {
                 Card {

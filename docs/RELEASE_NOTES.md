@@ -6,6 +6,7 @@ Första gången: Systeminställningar → Integritet och säkerhet → *Öppna �
 Kräver macOS 15 (Sequoia) eller senare och en smart trainer med Bluetooth (FTMS) – eller cykla med tangentbordet för att prova.
 
 ### Nytt
+- Pedly uppdaterar sig själv: ett klick i sidomenyn när en ny version finns (stabila versioner eller testbyggen, välj under Profil)
 - Ny värld: Serpentinen – sju hårnålskurvor uppför en bergssida
 - Vägar som skär in i sluttningen: klippväggar, vägräcken vid stup och sammanhängande terräng mellan kurvorna
 - Passmålet direkt under wattsiffran och hela passet som en tidslinje längst ner

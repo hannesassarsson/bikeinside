@@ -36,8 +36,10 @@ jobs:
           xcodebuild -project Bikeinside.xcodeproj -scheme Bikeinside -configuration Release \
             -destination 'platform=macOS' -derivedDataPath build \
             CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM= \
-            MARKETING_VERSION=${{ steps.v.outputs.version }} CURRENT_PROJECT_VERSION=${{ github.run_number }} \
+            MARKETING_VERSION=${{ steps.v.outputs.version }} CURRENT_PROJECT_VERSION=$(git log -1 --format=%ct) \
             build | tail -5
+          codesign --force --sign - --requirements '=designated => identifier "se.pedly.app"' build/Build/Products/Release/Pedly.app
+          ditto -c -k --keepParent build/Build/Products/Release/Pedly.app "Pedly-${{ steps.v.outputs.version }}-$(git log -1 --format=%ct).zip"
       - name: Make DMG
         run: scripts/make_dmg.sh build/Build/Products/Release/Pedly.app "Pedly-${{ steps.v.outputs.version }}.dmg"
       - name: Publish release
@@ -45,5 +47,7 @@ jobs:
         with:
           tag_name: v${{ steps.v.outputs.version }}
           name: Pedly ${{ steps.v.outputs.version }}
-          files: Pedly-${{ steps.v.outputs.version }}.dmg
+          files: |
+            Pedly-${{ steps.v.outputs.version }}.dmg
+            Pedly-${{ steps.v.outputs.version }}-*.zip
           body_path: docs/RELEASE_NOTES.md

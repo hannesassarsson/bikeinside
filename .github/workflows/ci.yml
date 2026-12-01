@@ -23,6 +23,8 @@ jobs:
   macos:
     name: Core tests + app build (macOS)
     runs-on: macos-15
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
       - name: Select newest Xcode
@@ -48,8 +50,13 @@ jobs:
           xcodebuild -project Bikeinside.xcodeproj -scheme Bikeinside -configuration Release \
             -destination 'platform=macOS' -derivedDataPath build \
             CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM= \
+            CURRENT_PROJECT_VERSION=$(git log -1 --format=%ct) \
             build 2>&1 | tee build-release.log | grep -E "error:|BUILD" || true
           grep -q "BUILD SUCCEEDED" build-release.log
+          # Same designated requirement for every build, so macOS can recognise updates
+          # as the same app (permissions such as Bluetooth survive an update).
+          codesign --force --sign - --requirements '=designated => identifier "se.pedly.app"' build/Build/Products/Release/Pedly.app
+          codesign -d -r- build/Build/Products/Release/Pedly.app
           ditto -c -k --keepParent build/Build/Products/Release/Pedly.app Pedly.zip
           scripts/make_dmg.sh build/Build/Products/Release/Pedly.app Pedly.dmg
       - name: Upload app
@@ -60,6 +67,27 @@ jobs:
             Pedly.zip
             Pedly.dmg
           retention-days: 14
+      # "Senaste testbygge": a pre-release the app's updater follows on the test channel.
+      # Published releases (stable channel) are still only made by the Release workflow.
+      - name: Publish test build
+        if: github.event_name == 'push' && (github.ref == 'refs/heads/claude/sleepy-heisenberg-z5or0o' || github.ref == 'refs/heads/main')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          CT=$(git log -1 --format=%ct)
+          ZIP="Pedly-$CT.zip"
+          cp Pedly.zip "$ZIP"
+          git tag -f testbygge
+          git push -f origin refs/tags/testbygge
+          NOTES="Bygge från $(git log -1 --format='%cd · %h · %s' --date=format:'%Y-%m-%d %H:%M')"
+          if ! gh release view testbygge >/dev/null 2>&1; then
+            gh release create testbygge --prerelease --verify-tag --title "Senaste testbygge" --notes "$NOTES"
+          fi
+          gh release upload testbygge "$ZIP" Pedly.dmg --clobber
+          gh release edit testbygge --prerelease --title "Senaste testbygge" --notes "$NOTES"
+          for a in $(gh release view testbygge --json assets --jq '.assets[].name'); do
+            case "$a" in "$ZIP"|Pedly.dmg) ;; *) gh release delete-asset testbygge "$a" -y ;; esac
+          done
       - name: Screenshots
         continue-on-error: true
         timeout-minutes: 14
