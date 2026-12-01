@@ -161,6 +161,8 @@ struct HUDOverlay: View {
 
     var hud: HUDState { controller.hud }
     var ftp: Double { controller.ftp }
+    /// Landmark chip only when no workout countdown needs the space.
+    var showLandmark: Bool { (hud.workout?.remainingInStep ?? 99) > 10 || hud.workout?.isFinished == true }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -195,12 +197,10 @@ struct HUDOverlay: View {
                 VStack(spacing: 22) {
                     MainMetrics(hud: hud, ftp: ftp)
                         .appear(delay: 0.3, from: .top, distance: 30)
-                    if controller.summit != nil {
-                        EmptyView() // the TOPPEN!/SPURT! card has the stage
-                    } else if let up = hud.upcomingSegment {
+                    if let up = hud.upcomingSegment, controller.summit == nil {
                         UpcomingSegmentChip(segment: up.segment, meters: up.meters, record: up.record, best: up.best)
                             .transition(.move(edge: .top).combined(with: .opacity))
-                    } else if let lm = hud.nextLandmark, hud.workout == nil || (hud.workout?.remainingInStep ?? 99) > 10 {
+                    } else if let lm = hud.nextLandmark, controller.summit == nil, showLandmark {
                         LandmarkChip(name: lm.name, kind: lm.kind, meters: lm.meters)
                             .transition(.move(edge: .top).combined(with: .opacity))
                     }
