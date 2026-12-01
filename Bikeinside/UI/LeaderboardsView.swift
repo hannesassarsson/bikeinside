@@ -9,6 +9,8 @@ struct LeaderboardsView: View {
     @State private var clubOnly = false
     @State private var entries: [LeaderboardService.Entry] = []
     @State private var loading = false
+    /// Top lists for every segment on the chosen route (for the overview).
+    @State private var overview: [String: [LeaderboardService.Entry]] = [:]
 
     var body: some View {
         @Bindable var model = model
@@ -91,6 +93,56 @@ struct LeaderboardsView: View {
                 }
                 .frame(maxWidth: .infinity)
             }
+
+            SectionTitle("Rekord och dina placeringar · \(route.name)")
+            Card {
+                VStack(spacing: 8) {
+                    ForEach(route.segments) { seg in
+                        let list = overview[seg.id] ?? []
+                        let rec = list.first
+                        let mine = list.first(where: \.is_me)
+                        Button { segmentId = seg.id } label: {
+                            HStack(spacing: 12) {
+                                Image(systemName: seg.kind == .climb ? "mountain.2.fill" : "bolt.fill")
+                                    .foregroundStyle(seg.kind == .climb ? Theme.accent : Theme.good)
+                                    .frame(width: 20)
+                                VStack(alignment: .leading, spacing: 1) {
+                                    Text(seg.name).font(.system(size: 14, weight: .bold))
+                                    Text(seg.kind == .climb ? "\(Format.km(seg.length, decimals: 1)) km klättring" : "\(Int(seg.length)) m spurt")
+                                        .font(.system(size: 11)).foregroundStyle(Theme.textSecondary)
+                                }
+                                Spacer()
+                                if let rec {
+                                    Label("\(rec.name) \(Format.duration(rec.seconds))", systemImage: "crown.fill")
+                                        .font(.system(size: 12, weight: .semibold))
+                                        .foregroundStyle(Theme.warn)
+                                } else {
+                                    Text("Ledigt rekord!").font(.system(size: 12, weight: .semibold)).foregroundStyle(Theme.warn)
+                                }
+                                Text(mine.map { "Du: plats \($0.rank) · \(Format.duration($0.seconds))" } ?? "Du: –")
+                                    .font(.system(size: 12, weight: .bold, design: .rounded))
+                                    .monospacedDigit()
+                                    .foregroundStyle(mine?.rank == 1 ? Theme.warn : (mine == nil ? Theme.textSecondary : .white))
+                                    .frame(width: 170, alignment: .trailing)
+                            }
+                            .padding(.vertical, 6)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    Text("Tävla genom att cykla segmenten: tiderna jämförs live medan du cyklar och hamnar här när du är i mål.")
+                        .font(.system(size: 11)).foregroundStyle(Theme.textSecondary)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+            }
+        }
+        .task(id: "\(routeId)|\(clubOnly)|\(model.settings.club)") {
+            let segs = model.route(id: routeId).segments
+            var out: [String: [LeaderboardService.Entry]] = [:]
+            for s in segs {
+                out[s.id] = await LeaderboardService.top(segmentId: s.id, club: clubOnly ? model.settings.club : nil, limit: 100)
+            }
+            overview = out
         }
         .onChange(of: routeId) { _, _ in segmentId = model.route(id: routeId).segments.first?.id }
         .onAppear { if segmentId == nil { segmentId = route.segments.first?.id } }

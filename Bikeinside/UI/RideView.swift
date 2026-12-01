@@ -174,7 +174,8 @@ struct HUDOverlay: View {
                     }
                     if let seg = hud.segment {
                         SegmentPanel(segment: seg.segment, progress: seg.progress, seconds: seg.seconds, route: controller.engine.route,
-                                     leaders: controller.segmentLeaders[seg.segment.id] ?? [])
+                                     leaders: controller.segmentLeaders[seg.segment.id] ?? [],
+                                     best: hud.segmentBest, rivals: hud.segmentRivals)
                     }
                     if controller.racePhase != .idle {
                         RacePanel(controller: controller)
@@ -194,7 +195,10 @@ struct HUDOverlay: View {
                 VStack(spacing: 22) {
                     MainMetrics(hud: hud, ftp: ftp)
                         .appear(delay: 0.3, from: .top, distance: 30)
-                    if let lm = hud.nextLandmark, hud.workout == nil || (hud.workout?.remainingInStep ?? 99) > 10 {
+                    if let up = hud.upcomingSegment {
+                        UpcomingSegmentChip(segment: up.segment, meters: up.meters, record: up.record, best: up.best)
+                            .transition(.move(edge: .top).combined(with: .opacity))
+                    } else if let lm = hud.nextLandmark, hud.workout == nil || (hud.workout?.remainingInStep ?? 99) > 10 {
                         LandmarkChip(name: lm.name, kind: lm.kind, meters: lm.meters)
                             .transition(.move(edge: .top).combined(with: .opacity))
                     }
@@ -205,6 +209,7 @@ struct HUDOverlay: View {
                 }
                 .animation(Motion.snappy, value: (hud.workout?.remainingInStep ?? 99) <= 10)
                 .animation(Motion.smooth, value: hud.nextLandmark?.name)
+                .animation(Motion.smooth, value: hud.upcomingSegment?.segment.id)
                 Spacer(minLength: 0)
 
                 VStack(alignment: .trailing, spacing: 12) {
@@ -606,11 +611,11 @@ struct SummitView: View {
 
     var body: some View {
         VStack(spacing: 6) {
-            Image(systemName: "mountain.2.fill")
+            Image(systemName: moment.isClimb ? "mountain.2.fill" : "bolt.fill")
                 .font(.system(size: 34, weight: .bold))
-                .foregroundStyle(Theme.accent)
+                .foregroundStyle(moment.isClimb ? Theme.accent : Theme.good)
                 .symbolEffect(.bounce, value: shine)
-            Text("TOPPEN!")
+            Text(moment.isClimb ? "TOPPEN!" : "SPURT!")
                 .font(.system(size: 52, weight: .heavy, design: .rounded))
                 .foregroundStyle(LinearGradient(colors: [.white, Theme.accent], startPoint: .top, endPoint: .bottom))
                 .shadow(color: Theme.accent.opacity(0.6), radius: 20)
@@ -619,7 +624,16 @@ struct SummitView: View {
             Text(moment.detail)
                 .font(.system(size: 13, weight: .semibold))
                 .foregroundStyle(Theme.textSecondary)
+            if let place = moment.place {
+                Text(place)
+                    .font(.system(size: 16, weight: .heavy, design: .rounded))
+                    .foregroundStyle(Theme.warn)
+                    .padding(.horizontal, 12).padding(.vertical, 4)
+                    .background(Theme.warn.opacity(0.15), in: Capsule())
+                    .transition(.scale.combined(with: .opacity))
+            }
         }
+        .animation(.spring(response: 0.4, dampingFraction: 0.6), value: moment.place)
         .padding(.horizontal, 40)
         .padding(.vertical, 22)
         .glass(26)
@@ -818,9 +832,14 @@ struct SegmentPanel: View {
     let seconds: Double
     let route: Route
     var leaders: [LeaderboardService.Entry] = []
+    var best: Double? = nil
+    var rivals: [(name: String, progress: Double)] = []
 
     var body: some View {
         let isClimb = segment.kind == .climb
+        let others = leaders.filter { !$0.is_me }
+        let record = others.first
+        let projected = SegmentPace.projected(seconds: seconds, progress: progress)
         VStack(alignment: .leading, spacing: 8) {
             HStack {
                 Image(systemName: isClimb ? "mountain.2.fill" : "bolt.fill")
@@ -840,17 +859,137 @@ struct SegmentPanel: View {
             }
             .font(.system(size: 11, weight: .semibold))
             .foregroundStyle(Theme.textSecondary)
-            ForEach(leaders) { e in
+            // Race track: you vs the record, your best and riders online on this segment.
+            PaceTrack(progress: progress,
+                      record: record.map { SegmentPace.position(seconds: seconds, target: $0.seconds) },
+                      best: best.map { SegmentPace.position(seconds: seconds, target: $0) },
+                      rivals: rivals.map(\.progress),
+                      color: isClimb ? Theme.accent : Theme.good)
+                .frame(height: 22)
+            if let p = projected, !others.isEmpty {
+                let place = SegmentPace.rank(of: p, among: others.map(\.seconds))
                 HStack {
-                    Text("\(e.rank). \(e.name)").font(.system(size: 11, weight: e.is_me ? .heavy : .semibold))
-                        .foregroundStyle(e.is_me ? Theme.accent : .white)
+                    Label(place == 1 ? "På väg mot REKORD!" : "På väg mot plats \(place)", systemImage: place <= 3 ? "medal.fill" : "flag.checkered")
+                        .font(.system(size: 13, weight: .heavy, design: .rounded))
+                        .foregroundStyle(place == 1 ? Theme.warn : (place <= 3 ? Theme.accent : .white))
+                        .contentTransition(.numericText())
+                    Spacer()
+                    if let rec = record {
+                        let gap = SegmentPace.gap(seconds: seconds, progress: progress, target: rec.seconds)
+                        Text("\(Format.gap(gap)) mot \(rec.name)")
+                            .font(.system(size: 11, weight: .bold, design: .rounded))
+                            .monospacedDigit()
+                            .foregroundStyle(gap <= 0 ? Theme.good : Theme.bad)
+                    }
+                }
+                .animation(Motion.snappy, value: place)
+            }
+            if let b = best {
+                let gap = SegmentPace.gap(seconds: seconds, progress: progress, target: b)
+                Text("Ditt bästa \(Format.duration(b)) · \(Format.gap(gap))")
+                    .font(.system(size: 11, weight: .semibold))
+                    .monospacedDigit()
+                    .foregroundStyle(gap <= 0 ? Theme.good : Theme.textSecondary)
+            }
+            ForEach(others.prefix(3)) { e in
+                HStack {
+                    Text(e.rank <= 3 ? ["🥇", "🥈", "🥉"][e.rank - 1] : "\(e.rank).").font(.system(size: 11))
+                    Text(e.name).font(.system(size: 11, weight: .semibold))
                     Spacer()
                     Text(Format.duration(e.seconds)).font(.system(size: 11, weight: .bold, design: .rounded)).monospacedDigit()
                 }
             }
+            if !rivals.isEmpty {
+                Label("Live: " + rivals.map(\.name).joined(separator: ", "), systemImage: "person.2.fill")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(Theme.accentSecondary)
+            }
         }
         .padding(14)
         .glass()
+    }
+}
+
+/// Horizontal track with markers: where the record holder and your best would be
+/// right now (even pace), where online rivals are, and you.
+struct PaceTrack: View {
+    let progress: Double
+    let record: Double?
+    let best: Double?
+    let rivals: [Double]
+    let color: Color
+
+    var body: some View {
+        GeometryReader { geo in
+            let w = geo.size.width
+            ZStack(alignment: .leading) {
+                Capsule().fill(.white.opacity(0.12)).frame(height: 6)
+                Capsule().fill(color.opacity(0.85)).frame(width: max(6, w * progress), height: 6)
+                    .animation(.linear(duration: 0.12), value: progress)
+                ForEach(Array(rivals.enumerated()), id: \.offset) { _, r in
+                    marker(Theme.accentSecondary, size: 9).offset(x: w * r - 4.5)
+                }
+                if let b = best {
+                    marker(.white, size: 9).offset(x: w * b - 4.5).help("Ditt bästa")
+                }
+                if let r = record {
+                    Image(systemName: "crown.fill")
+                        .font(.system(size: 11, weight: .bold))
+                        .foregroundStyle(Theme.warn)
+                        .offset(x: w * r - 6, y: -9)
+                    marker(Theme.warn, size: 9).offset(x: w * r - 4.5)
+                }
+                marker(color, size: 13)
+                    .overlay(Circle().stroke(.white, lineWidth: 2))
+                    .offset(x: w * progress - 6.5)
+            }
+            .frame(height: geo.size.height, alignment: .center)
+        }
+    }
+
+    private func marker(_ c: Color, size: CGFloat) -> some View {
+        Circle().fill(c).frame(width: size, height: size)
+    }
+}
+
+/// "Sprint om 420 m · rekord 0:31 Anna · ditt bästa 0:35"
+struct UpcomingSegmentChip: View {
+    let segment: RouteSegment
+    let meters: Double
+    let record: LeaderboardService.Entry?
+    let best: Double?
+
+    var body: some View {
+        let isClimb = segment.kind == .climb
+        VStack(spacing: 3) {
+            HStack(spacing: 8) {
+                Image(systemName: isClimb ? "mountain.2.fill" : "bolt.fill")
+                    .foregroundStyle(isClimb ? Theme.accent : Theme.good)
+                Text("\(isClimb ? "Klättring" : "Spurt"): \(segment.name)").font(.system(size: 13, weight: .bold))
+                Text("om \(Int((meters / 10).rounded()) * 10) m")
+                    .font(.system(size: 13, weight: .semibold, design: .rounded))
+                    .monospacedDigit()
+                    .foregroundStyle(Theme.textSecondary)
+                    .contentTransition(.numericText())
+            }
+            HStack(spacing: 10) {
+                if let r = record {
+                    Label("\(Format.duration(r.seconds)) \(r.name)", systemImage: "crown.fill")
+                        .foregroundStyle(Theme.warn)
+                } else {
+                    Label("Inget rekord än – ta det!", systemImage: "crown")
+                        .foregroundStyle(Theme.warn)
+                }
+                if let b = best {
+                    Label("ditt \(Format.duration(b))", systemImage: "person.fill")
+                        .foregroundStyle(Theme.textSecondary)
+                }
+            }
+            .font(.system(size: 11, weight: .semibold))
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 7)
+        .glass(16)
     }
 }
 

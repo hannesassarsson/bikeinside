@@ -432,3 +432,16 @@ enum MiniFITReader {
         #expect(erg.trainerTarget == .erg(watts: 200))
     }
 }
+
+@Suite struct SegmentPaceTests {
+    @Test func projectionRankAndGap() {
+        #expect(SegmentPace.projected(seconds: 5, progress: 0.05) == nil)
+        #expect(SegmentPace.projected(seconds: 30, progress: 0.5) == 60)
+        #expect(SegmentPace.rank(of: 61, among: [55, 60, 70]) == 3)
+        #expect(SegmentPace.rank(of: 50, among: [55, 60, 70]) == 1)
+        #expect(SegmentPace.gap(seconds: 32, progress: 0.5, target: 60) == 2) // 2 s behind
+        #expect(SegmentPace.gap(seconds: 28, progress: 0.5, target: 60) == -2)
+        #expect(SegmentPace.position(seconds: 30, target: 60) == 0.5)
+        #expect(SegmentPace.position(seconds: 90, target: 60) == 1)
+    }
+}

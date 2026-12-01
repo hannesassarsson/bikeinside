@@ -30,14 +30,23 @@ struct HUDState {
     var ghostLapSeconds: Double?
     /// The next thing to ride towards (within 3 km).
     var nextLandmark: (name: String, kind: Landmark.Kind, meters: Double)?
+    /// A segment starting soon (within 800 m): what to beat.
+    var upcomingSegment: (segment: RouteSegment, meters: Double, record: LeaderboardService.Entry?, best: Double?)?
+    /// Online riders on the same segment right now (name, progress 0…1).
+    var segmentRivals: [(name: String, progress: Double)] = []
+    /// Your personal best on the active segment before this attempt.
+    var segmentBest: Double?
 }
 
-/// Short celebration at the top of a climb.
+/// Celebration when a segment is done: "TOPPEN!" on climbs, "SPURT!" on sprints,
+/// with the leaderboard place filled in when the server answers.
 struct SummitMoment: Equatable, Identifiable {
     let id = UUID()
+    let isClimb: Bool
     let name: String
     let time: String
     let detail: String
+    var place: String?
 }
 
 struct Banner: Identifiable, Equatable {
@@ -197,6 +206,14 @@ final class RideController {
         do {
             world = try WorldScene(route: route, geometry: geometry, rider: rider, bots: bots, showNames: showNames, weather: weather, quality: quality)
             landmarks = geometry.landmarks
+            // what to beat on every segment, fetched up front
+            for s in route.segments {
+                let id = s.id
+                Task { [weak self] in
+                    let top = await LeaderboardService.top(segmentId: id, club: nil, limit: 20)
+                    if !top.isEmpty { self?.segmentLeaders[id] = top }
+                }
+            }
         } catch {
             loadError = "Kunde inte bygga 3D-världen: \(error.localizedDescription)"
             return
@@ -329,6 +346,7 @@ final class RideController {
         h.ghostGap = engine.ghostGapSeconds
         h.ghostLapSeconds = engine.config.ghost?.lapSeconds
         h.nextLandmark = nextLandmark()
+        segmentHUD(&h)
         switch engine.trainerTarget {
         case .erg(let w): h.trainerMode = "ERG \(w) W"
         case .simulation(let g, _, _): h.trainerMode = "SIM \(Format.number(g, decimals: 1)) %"
@@ -342,8 +360,11 @@ final class RideController {
         case .segmentStarted(let s):
             let segId = s.id
             Task { [weak self] in
-                let top = await LeaderboardService.top(segmentId: segId, club: nil, limit: 3)
-                self?.segmentLeaders[segId] = top
+                let top = await LeaderboardService.top(segmentId: segId, club: nil, limit: 20)
+                if !top.isEmpty { self?.segmentLeaders[segId] = top }
+            }
+            if let rec = segmentLeaders[segId]?.first {
+                coach.say("\(s.name). Rekordet är \(CoachAudio.spokenDuration(rec.seconds)) av \(rec.name).")
             }
             let grade = engine.route.averageGrade(from: s.startDistance, to: s.endDistance)
             push(Banner(
@@ -352,17 +373,28 @@ final class RideController {
                 subtitle: s.kind == .climb ? "\(Format.km(s.length, decimals: 1)) km · \(Format.percent(grade)) snitt" : "\(Int(s.length)) m – ge allt!",
                 color: s.kind == .climb ? Theme.accent : Theme.good))
         case .segmentFinished(let r):
-            if r.kind == .climb { celebrateSummit(r) }
+            let moment = celebrateSegment(r)
             if publishTimes, !autoPedalUsed, let seg = engine.route.segments.first(where: { $0.id == r.segmentId }) {
                 let name = engine.config.rider.name, weight = engine.config.rider.weightKg, c = club
                 Task { [weak self] in
                     await LeaderboardService.submit(r, length: seg.length, name: name, club: c, weightKg: weight)
                     let top = await LeaderboardService.top(segmentId: r.segmentId, club: nil, limit: 20)
-                    if let mine = top.first(where: \.is_me), let self {
-                        self.push(Banner(symbol: "list.number", title: "Plats \(mine.rank) på \(r.name)",
-                                         subtitle: "Topplistan för alla Pedly-cyklister", color: Theme.accentSecondary))
+                    guard let self else { return }
+                    if !top.isEmpty { self.segmentLeaders[r.segmentId] = top }
+                    if let mine = top.first(where: \.is_me) {
+                        let text = mine.rank == 1 ? "🥇 Rekord! Plats 1" : "Plats \(mine.rank) på topplistan"
+                        if self.summit?.id == moment.id {
+                            self.summit?.place = text
+                        } else {
+                            self.push(Banner(symbol: "list.number", title: "Plats \(mine.rank) på \(r.name)",
+                                             subtitle: "Topplistan för alla Pedly-cyklister", color: Theme.accentSecondary))
+                        }
+                        if mine.rank == 1 { self.coach.say("Nytt rekord på \(r.name)!", priority: true) }
                     }
                 }
+            } else if let others = segmentLeaders[r.segmentId]?.filter({ !$0.is_me }).map(\.seconds), !others.isEmpty {
+                // not published (test ride or publishing off): say where it would have placed
+                summit?.place = "Skulle ge plats \(SegmentPace.rank(of: r.seconds, among: others)) (publiceras inte)"
             }
             push(Banner(
                 symbol: r.isPersonalBest ? "trophy.fill" : "stopwatch",
@@ -415,17 +447,51 @@ final class RideController {
         return best
     }
 
-    private func celebrateSummit(_ r: SegmentResult) {
+    @discardableResult
+    private func celebrateSegment(_ r: SegmentResult) -> SummitMoment {
         let seg = engine.route.segments.first { $0.id == r.segmentId }
         let gain = seg.map { engine.route.sample(at: $0.endDistance).position.y - engine.route.sample(at: $0.startDistance).position.y } ?? 0
-        let moment = SummitMoment(name: r.name, time: Format.duration(r.seconds),
-                                  detail: "\(Int(gain.rounded())) höjdmeter · \(Int(r.averagePower)) W snitt\(r.isPersonalBest ? " · personbästa!" : "")")
+        let first = r.kind == .climb ? "\(Int(gain.rounded())) höjdmeter" : "\(Int(seg?.length ?? 0)) m"
+        let record = segmentLeaders[r.segmentId]?.first { !$0.is_me }
+        var vsRecord = ""
+        if let rec = record {
+            let d = r.seconds - rec.seconds
+            vsRecord = d < 0 ? " · \(Format.duration(-d)) under rekordet!" : " · \(Format.gap(d)) mot rekordet"
+        }
+        let moment = SummitMoment(isClimb: r.kind == .climb, name: r.name, time: Format.duration(r.seconds),
+                                  detail: "\(first) · \(Int(r.averagePower)) W\(r.isPersonalBest ? " · personbästa!" : "")\(vsRecord)")
         summit = moment
         world?.celebrate()
         coach.play("Hero")
         Task { [weak self] in
             try? await Task.sleep(for: .milliseconds(3800))
             if self?.summit?.id == moment.id { self?.summit = nil }
+        }
+        return moment
+    }
+
+    /// Next segment start within 800 m (when not on one), plus who's on yours online.
+    private func segmentHUD(_ h: inout HUDState) {
+        let route = engine.route
+        let here = route.isLoop ? route.normalize(engine.distance) : engine.distance
+        if let active = engine.activeSegment {
+            h.segmentBest = engine.personalBests[active.segment.id]
+            let s = active.segment
+            h.segmentRivals = engine.remoteRiders.compactMap { r in
+                let d = route.isLoop ? route.normalize(r.effectiveDistance) : r.effectiveDistance
+                guard d >= s.startDistance, d <= s.endDistance else { return nil }
+                return (r.state.name, (d - s.startDistance) / s.length)
+            }
+            return
+        }
+        var best: (RouteSegment, Double)?
+        for s in route.segments {
+            var ahead = s.startDistance - here
+            if route.isLoop, ahead < 0 { ahead += route.length }
+            if ahead > 0, ahead < 800, best == nil || ahead < best!.1 { best = (s, ahead) }
+        }
+        if let (s, m) = best {
+            h.upcomingSegment = (s, m, segmentLeaders[s.id]?.first, engine.personalBests[s.id])
         }
     }
 
