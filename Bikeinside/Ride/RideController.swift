@@ -611,6 +611,11 @@ final class RideController {
     private(set) var gear = RideEngine.neutralGear
 
     func shiftGear(_ delta: Int) {
+        // In ERG the trainer holds a power target, so the shifters nudge that target.
+        if engine.ergActive {
+            adjustStep(Double(delta) * 5)
+            return
+        }
         let g = engine.shift(delta)
         if g != gear {
             gear = g

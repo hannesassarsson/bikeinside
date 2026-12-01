@@ -144,6 +144,7 @@ public struct FitnessMachineFeatures: Equatable, Sendable {
     public var supportsResistanceTarget: Bool { targetRaw & (1 << 2) != 0 }
     public var supportsPowerTarget: Bool { targetRaw & (1 << 3) != 0 }
     public var supportsSimulation: Bool { targetRaw & (1 << 13) != 0 }
+    public var supportsSpinDown: Bool { targetRaw & (1 << 15) != 0 }
 }
 
 /// Supported Power Range (0x2AD8).
@@ -173,6 +174,8 @@ public enum FTMSCommand: Equatable, Sendable {
     case setTargetPower(watts: Int)
     /// Simulation: grade in %, wind in m/s, crr and wind resistance coefficient (kg/m).
     case setSimulation(gradePercent: Double, windSpeed: Double, crr: Double, windResistance: Double)
+    /// Spin down calibration: start (true) or ignore (false).
+    case spinDown(start: Bool)
 
     public var opcode: UInt8 {
         switch self {
@@ -182,6 +185,7 @@ public enum FTMSCommand: Equatable, Sendable {
         case .startOrResume: return 0x07
         case .stop, .pause: return 0x08
         case .setSimulation: return 0x11
+        case .spinDown: return 0x13
         }
     }
 
@@ -203,6 +207,8 @@ public enum FTMSCommand: Equatable, Sendable {
             return [opcode] + le16(sat16(Double(w)))
         case .setSimulation(let grade, let wind, let crr, let cw):
             return [opcode] + le16(sat16(wind * 1000)) + le16(sat16(grade * 100)) + [satU8(crr * 10000), satU8(cw * 100)]
+        case .spinDown(let start):
+            return [opcode, start ? 0x01 : 0x02]
         }
     }
 }
@@ -214,10 +220,33 @@ public struct FTMSControlResponse: Equatable, Sendable {
     }
     public var requestOpcode: UInt8
     public var result: Result?
+    /// Extra response parameters (spin down: target speed low/high, 0.01 km/h).
+    public var parameters: [UInt8] = []
 
     public static func parse(_ bytes: [UInt8]) -> FTMSControlResponse? {
         guard bytes.count >= 3, bytes[0] == 0x80 else { return nil }
-        return FTMSControlResponse(requestOpcode: bytes[1], result: Result(rawValue: bytes[2]))
+        return FTMSControlResponse(requestOpcode: bytes[1], result: Result(rawValue: bytes[2]), parameters: Array(bytes.dropFirst(3)))
+    }
+
+    /// Speed window (km/h) the trainer wants for a spin down, from a 0x13 response.
+    public var spinDownSpeedWindow: (low: Double, high: Double)? {
+        guard requestOpcode == 0x13, parameters.count >= 4 else { return nil }
+        let lo = Double(UInt16(parameters[0]) | UInt16(parameters[1]) << 8) / 100
+        let hi = Double(UInt16(parameters[2]) | UInt16(parameters[3]) << 8) / 100
+        return (lo, hi)
+    }
+}
+
+/// Fitness Machine Status (0x2ADA) notifications we care about.
+public enum FitnessMachineStatus: Equatable, Sendable {
+    public enum SpinDown: UInt8, Sendable { case requested = 0x01, success = 0x02, error = 0x03, stopPedalling = 0x04 }
+    case spinDown(SpinDown)
+    case other(UInt8)
+
+    public static func parse(_ bytes: [UInt8]) -> FitnessMachineStatus? {
+        guard let op = bytes.first else { return nil }
+        if op == 0x14, bytes.count >= 2, let s = SpinDown(rawValue: bytes[1]) { return .spinDown(s) }
+        return .other(op)
     }
 }
 

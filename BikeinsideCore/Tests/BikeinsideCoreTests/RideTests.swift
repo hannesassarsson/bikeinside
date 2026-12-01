@@ -445,3 +445,59 @@ enum MiniFITReader {
         #expect(SegmentPace.position(seconds: 90, target: 60) == 1)
     }
 }
+
+@Suite struct CalibrationAndSmoothnessTests {
+    @Test func gearCalibration() {
+        // too hard: measured 250 W where 0.6×250 = 150 W wanted → lower ratio
+        let lower = GearCalibration.baseRatio(current: 1, measuredPower: 250, ftp: 250)
+        #expect(lower < 1 && abs(lower - pow(0.6, 1.0 / 3)) < 1e-9)
+        #expect(GearCalibration.baseRatio(current: 1, measuredPower: 5, ftp: 250) == 1)
+        #expect(GearCalibration.baseRatio(current: 1, measuredPower: 30, ftp: 400) == 2)
+        #expect(GearCalibration.difficulty(current: 0.5, feel: .tooHard) == 0.35)
+        #expect(GearCalibration.difficulty(current: 0.95, feel: .tooEasy) == 1)
+    }
+
+    @Test func resistanceFadesBackInAfterAStop() {
+        let route = RouteBuilder.build(RouteLibrary.fjallvagen)
+        let e = RideEngine(config: .init(route: route, rider: .default, trainerDifficulty: 1))
+        func grade() -> Double { if case .simulation(let g, _, _) = e.trainerTarget { return g }; return .nan }
+        for _ in 0..<200 { e.tick(dt: 0.1, inputs: RideInputs(power: 200, cadence: 85)) }
+        let riding = grade()
+        e.isPaused = true
+        e.isPaused = false
+        #expect(e.resumeRamp == 0)
+        #expect(abs(grade()) < abs(riding) || riding == 0)
+        for _ in 0..<40 { e.tick(dt: 0.1, inputs: RideInputs(power: 200, cadence: 85)) }
+        #expect(e.resumeRamp == 1)
+    }
+
+    @Test func singleZeroPowerSampleIsHeld() {
+        let route = RouteBuilder.build(RouteLibrary.sjorundan)
+        let e = RideEngine(config: .init(route: route, rider: .default))
+        for _ in 0..<50 { e.tick(dt: 0.1, inputs: RideInputs(power: 220, cadence: 90)) }
+        e.tick(dt: 0.1, inputs: RideInputs(power: 0, cadence: 90))
+        #expect(e.power == 220)
+        for _ in 0..<20 { e.tick(dt: 0.1, inputs: RideInputs(power: 0, cadence: 0)) }
+        #expect(e.power == 0, "a real stop is not hidden")
+    }
+
+    @Test func ergLetsGoForSprintsAndGearsDoNotChangeErg() {
+        let route = RouteBuilder.build(RouteLibrary.sjorundan)
+        let w = Workout(id: "s", name: "s", summary: "", category: .custom, steps: [
+            WorkoutStep(kind: .work, duration: 20, start: .ftp(1.6), label: "Sprint"),
+            WorkoutStep(kind: .recovery, duration: 300, start: .ftp(0.5), label: "Vila"),
+        ])
+        let e = RideEngine(config: .init(route: route, rider: RiderProfile(ftp: 250), mode: .workout(w), ergProtection: false))
+        e.tick(dt: 0.1, inputs: RideInputs(power: 300, cadence: 100))
+        #expect(e.ergRelease == .sprintInterval)
+        #expect(!e.ergActive)
+        e.skipWorkoutStep()
+        e.tick(dt: 0.1, inputs: RideInputs(power: 150, cadence: 90))
+        #expect(e.ergRelease == nil)
+        #expect(e.trainerTarget == .erg(watts: 125))
+        #expect(FTMSCommand.spinDown(start: true).bytes == [0x13, 0x01])
+        let resp = FTMSControlResponse.parse([0x80, 0x13, 0x01, 0xC4, 0x09, 0x10, 0x0E])
+        #expect(resp?.spinDownSpeedWindow?.low == 25 && resp?.spinDownSpeedWindow?.high == 36)
+        #expect(FitnessMachineStatus.parse([0x14, 0x02]) == .spinDown(.success))
+    }
+}

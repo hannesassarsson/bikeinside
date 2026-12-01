@@ -126,6 +126,10 @@ public struct TrainerControlState: Sendable {
 
     public mutating func setTarget(_ t: TrainerTarget) { target = t }
 
+    /// One-off commands (spin down) sent before the next setpoint.
+    private var oneShots: [FTMSCommand] = []
+    public mutating func send(_ cmd: FTMSCommand) { oneShots.append(cmd) }
+
     public var isAwaitingResponse: Bool { inFlight != nil }
 
     /// Returns the next command to write, if any. Call regularly (e.g. 10 Hz).
@@ -146,7 +150,7 @@ public struct TrainerControlState: Sendable {
         case .starting:
             cmd = .startOrResume
         case .ready:
-            cmd = setpointCommand(now: now)
+            cmd = oneShots.isEmpty ? setpointCommand(now: now) : oneShots.removeFirst()
         }
         if let cmd {
             inFlight = (cmd, now)

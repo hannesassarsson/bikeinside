@@ -213,7 +213,8 @@ final class AppModel {
             route: route, rider: profile, mode: mode, trainerDifficulty: settings.trainerDifficulty,
             ergEnabled: settings.ergEnabled, bots: bots, personalBests: personalBests, autoPause: settings.autoPause,
             powerSmoothing: settings.powerSmoothing, ergProtection: settings.ergProtection,
-            ghost: settings.ghostEnabled ? ghosts[route.id] : nil)
+            ghost: settings.ghostEnabled ? ghosts[route.id] : nil,
+            gearBaseRatio: settings.gearBaseRatio, releaseErgOnSprints: settings.releaseErgOnSprints)
         let controller = RideController(config: config, bluetooth: bluetooth, settings: settings)
         controller.onFinish = { [weak self] record in self?.finishRide(record) }
         controller.onCheckpoint = { [weak self] record in self?.storage.saveCheckpoint(record) }

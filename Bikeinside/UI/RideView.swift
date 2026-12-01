@@ -268,6 +268,11 @@ extension View {
 
 @MainActor
 private func ergNote(_ e: RideEngine) -> String? {
+    switch e.ergRelease {
+    case .sprintInterval: return "Sprint – ERG släppt. Växla och kör allt!"
+    case .sprintSegment: return "Spurtsegment – ERG släppt så du kan tävla"
+    case nil: break
+    }
     switch e.ergAdjustment {
     case .none: return nil
     case .softStart: return "Mjukstart – effekten trappas upp"
@@ -444,7 +449,7 @@ struct WorkoutPanel: View {
                 if let t = status.targetWatts, !ergEnabled {
                     ComplianceBar(target: t, actual: currentPower)
                 }
-                if ergEnabled, let note = ergNote {
+                if let note = ergNote, ergEnabled || note.contains("släppt") {
                     Label(note, systemImage: "shield.lefthalf.filled")
                         .font(.system(size: 11, weight: .semibold))
                         .foregroundStyle(Theme.warn)

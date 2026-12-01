@@ -43,6 +43,8 @@ final class WorldScene {
     private var lastHeading: SIMD2<Float>?
     private var turnRate: Float = 0
     private var bobPhase = 0.0
+    /// Speed smoothed for the camera so stopping or a power glitch never jolts it.
+    private var camSpeed = 0.0
 
     init(route: Route, geometry: WorldGeometry, rider: RiderProfile, bots botProfiles: [BotProfile], showNames: Bool,
          weather: WeatherChoice = .day, quality: WorldQuality = .high) throws {
@@ -352,8 +354,9 @@ final class WorldScene {
         updateRemotes(engine.remoteRiders, dt: dt)
         updateGhost(engine, dt: dt)
 
-        let ahead = roadPose(distance: engine.distance + 16 + engine.speed * 0.8, lateral: engine.riderLateral * 0.5)
-        updateCamera(rider: me.position, heading: me.heading, grade: me.grade, ahead: ahead.position, speed: engine.speed,
+        camSpeed += (engine.speed - camSpeed) * Interp.damp(rate: 1.2, dt: dt)
+        let ahead = roadPose(distance: engine.distance + 16 + camSpeed * 0.8, lateral: engine.riderLateral * 0.5)
+        updateCamera(rider: me.position, heading: me.heading, grade: me.grade, ahead: ahead.position, speed: camSpeed,
                      cadence: engine.cadence ?? 0, power: engine.power, mode: cameraMode, dt: dt)
         player.isHidden = cameraMode == .firstPerson
         sky.position = camPos

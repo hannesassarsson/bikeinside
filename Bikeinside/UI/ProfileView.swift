@@ -68,6 +68,8 @@ struct ProfileView: View {
                         }
                         .pickerStyle(.segmented)
                         .frame(width: 320)
+                        Toggle("Släpp ERG på spurtsegment i pass (så du kan tävla)", isOn: $model.settings.releaseErgOnSprints)
+                            .help("Korta sprintintervall (över 125 % FTP) släpps alltid ur ERG – en trainer hinner inte följa en sprint.")
                         Toggle("Anpassa grafiken automatiskt efter bildfrekvensen", isOn: $model.settings.autoQuality)
                             .help("Sänker grafiken efter en åkning med låg bildfrekvens och höjer den igen när datorn klarar mer.")
                         if let note = model.qualityNote {

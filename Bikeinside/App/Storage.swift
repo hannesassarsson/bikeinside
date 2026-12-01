@@ -28,6 +28,10 @@ struct AppSettings: Codable, Equatable {
     var showFPS: Bool = false
     /// Step graphics quality down after slow rides (and back up after smooth ones).
     var autoQuality: Bool = true
+    /// Virtual-gear base ratio from the trainer calibration (1 = uncalibrated).
+    var gearBaseRatio: Double = 1
+    /// Let go of ERG on the route's sprint segments during workouts.
+    var releaseErgOnSprints: Bool = true
     /// Club code; your segment times also appear on the club's leaderboard.
     var club: String = ""
     /// Publish segment times (name + time + watts) to the leaderboards.
@@ -66,6 +70,8 @@ struct AppSettings: Codable, Equatable {
         graphicsQuality = try c.decodeIfPresent(WorldQuality.self, forKey: .graphicsQuality) ?? d.graphicsQuality
         showFPS = try c.decodeIfPresent(Bool.self, forKey: .showFPS) ?? d.showFPS
         autoQuality = try c.decodeIfPresent(Bool.self, forKey: .autoQuality) ?? d.autoQuality
+        gearBaseRatio = try c.decodeIfPresent(Double.self, forKey: .gearBaseRatio) ?? d.gearBaseRatio
+        releaseErgOnSprints = try c.decodeIfPresent(Bool.self, forKey: .releaseErgOnSprints) ?? d.releaseErgOnSprints
         club = try c.decodeIfPresent(String.self, forKey: .club) ?? d.club
         publishTimes = try c.decodeIfPresent(Bool.self, forKey: .publishTimes) ?? d.publishTimes
     }

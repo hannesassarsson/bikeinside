@@ -3,6 +3,7 @@ import SwiftUI
 
 struct DevicesView: View {
     @Environment(AppModel.self) private var model
+    @State private var calibrating = false
 
     var body: some View {
         let bt = model.bluetooth
@@ -45,6 +46,24 @@ struct DevicesView: View {
                     .font(.system(size: 12))
                     .foregroundStyle(Theme.textSecondary)
             }
+
+            Card {
+                HStack(spacing: 14) {
+                    Image(systemName: "dial.medium.fill").font(.system(size: 26)).foregroundStyle(Theme.accent).frame(width: 36)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text("Kalibrera trainern").font(.system(size: 15, weight: .bold))
+                        Text(model.settings.gearBaseRatio == 1
+                             ? "Spindown, växelkänsla och backkänsla på cirka fyra minuter – rekommenderas med Zwift Cog."
+                             : "Kalibrerad: växlar \(Format.number(model.settings.gearBaseRatio, decimals: 2))× · trainerkänsla \(Int((model.settings.trainerDifficulty * 100).rounded())) %")
+                            .font(.system(size: 12)).foregroundStyle(Theme.textSecondary)
+                    }
+                    Spacer()
+                    Button { calibrating = true } label: { Label("Kalibrera", systemImage: "play.fill") }
+                        .buttonStyle(PrimaryButtonStyle())
+                        .disabled(!bt.trainerControllable)
+                }
+            }
+            .sheet(isPresented: $calibrating) { CalibrationView() }
 
             ControllersSection()
 

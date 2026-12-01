@@ -74,6 +74,13 @@ final class BluetoothManager: NSObject {
     @ObservationIgnored private var controllerTracker = ZwiftController.Tracker()
     @ObservationIgnored private var controllerControl: [UUID: CBCharacteristic] = [:]
     private static let savedControllersKey = "savedControllers"
+    /// Spin-down calibration progress (FTMS 0x13 + status 0x14).
+    enum SpinDownState: Equatable {
+        case idle, requested(low: Double, high: Double), stopPedalling, success, failed(String)
+    }
+    private(set) var spinDown: SpinDownState = .idle
+    /// Latest speed reported by the trainer (km/h), for the calibration guide.
+    private(set) var trainerSpeedKmh: Double?
     private(set) var trainerFeatures: FitnessMachineFeatures?
     private(set) var trainerPowerRange: SupportedPowerRange?
 
@@ -125,6 +132,28 @@ final class BluetoothManager: NSObject {
             p.writeValue(Data(cmd.bytes), for: cp, type: .withResponse)
         }
     }
+
+    /// Asks the trainer to start a spin down (it then tells you the speed to reach).
+    func startSpinDown() {
+        guard trainerControllable else {
+            spinDown = .failed("Trainern är inte ansluten med styrning (FTMS).")
+            return
+        }
+        if let f = trainerFeatures, !f.supportsSpinDown {
+            spinDown = .failed("Trainern erbjuder inte spindown via Bluetooth. Kör den i tillverkarens app – Pedly kalibrerar växlar och backkänsla ändå.")
+            return
+        }
+        spinDown = .idle
+        control.setTarget(.none)
+        control.send(.spinDown(start: true))
+        pump()
+        Task { [weak self] in
+            try? await Task.sleep(for: .seconds(5))
+            if self?.spinDown == .idle { self?.spinDown = .failed("Inget svar från trainern om spindown. Kör den i tillverkarens app om den behövs.") }
+        }
+    }
+
+    func resetSpinDown() { spinDown = .idle }
 
     func startScan(duration: TimeInterval = 20) {
         guard radio == .ready else { return }
@@ -299,6 +328,7 @@ final class BluetoothManager: NSObject {
         case GATT.indoorBikeData:
             guard role == .trainer, let d = IndoorBikeData.parse(bytes) else { return }
             hub.ingest(role: .trainer, power: d.powerW.map(Double.init), cadence: d.cadenceRpm, heartRate: d.heartRateBpm, now: t)
+            if let v = d.speedKmh { trainerSpeedKmh = v }
             if let w = d.powerW { update(role) { $0.lastValue = "\(w) W" + (d.cadenceRpm.map { " · \(Int($0)) rpm" } ?? "") } }
 
         case GATT.cyclingPowerMeasurement:
@@ -326,8 +356,27 @@ final class BluetoothManager: NSObject {
 
         case GATT.fitnessMachineControlPoint:
             if let r = FTMSControlResponse.parse(bytes) {
+                if r.requestOpcode == 0x13 {
+                    if r.result == .success, let w = r.spinDownSpeedWindow {
+                        spinDown = .requested(low: w.low, high: w.high)
+                    } else if r.result == .success {
+                        spinDown = .requested(low: 30, high: 35)
+                    } else {
+                        spinDown = .failed("Trainern tog inte emot spindown (\(r.result.map { "\($0)" } ?? "okänt svar")).")
+                    }
+                }
                 control.handle(r, now: t)
                 pump()
+            }
+
+        case GATT.fitnessMachineStatus:
+            if case .spinDown(let s) = FitnessMachineStatus.parse(bytes) {
+                switch s {
+                case .requested: break
+                case .stopPedalling: spinDown = .stopPedalling
+                case .success: spinDown = .success
+                case .error: spinDown = .failed("Spindown misslyckades – försök igen och trampa jämnt upp till målfarten.")
+                }
             }
 
         case GATT.fitnessMachineFeature:

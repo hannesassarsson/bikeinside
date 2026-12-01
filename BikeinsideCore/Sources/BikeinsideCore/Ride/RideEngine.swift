@@ -75,12 +75,19 @@ public final class RideEngine {
         public var ergProtection: Bool
         /// Fastest previous lap on this route, replayed as a ghost.
         public var ghost: GhostTrack?
+        /// Calibrated multiplier on every virtual gear (from the trainer calibration).
+        public var gearBaseRatio: Double
+        /// In ERG workouts, let go of ERG on the route's sprint segments so you can race them.
+        public var releaseErgOnSprints: Bool
 
         public init(
             route: Route, rider: RiderProfile, mode: RideMode = .freeRide, trainerDifficulty: Double = 0.5,
             ergEnabled: Bool = true, bots: [BotProfile] = [], personalBests: [String: Double] = [:], autoPause: Bool = true,
-            powerSmoothing: Double = 3, ergProtection: Bool = true, ghost: GhostTrack? = nil
+            powerSmoothing: Double = 3, ergProtection: Bool = true, ghost: GhostTrack? = nil,
+            gearBaseRatio: Double = 1, releaseErgOnSprints: Bool = true
         ) {
+            self.gearBaseRatio = gearBaseRatio
+            self.releaseErgOnSprints = releaseErgOnSprints
             self.route = route
             self.rider = rider
             self.mode = mode
@@ -148,7 +155,33 @@ public final class RideEngine {
     /// Moving time (excludes auto-pause).
     public private(set) var timerTime: Double = 0
     public private(set) var isAutoPaused = false
-    public var isPaused = false
+    public var isPaused = false {
+        didSet { if oldValue && !isPaused { resumeRamp = 0 } }
+    }
+    /// 0 right after a pause/stop … 1 after ~3 s of riding: resistance comes back
+    /// gently instead of slamming on when you start pedalling again.
+    public private(set) var resumeRamp: Double = 1
+    private var lastPowerAt: Double = -.infinity
+    private var lastPower: Double = 0
+
+    /// Why ERG is temporarily let go.
+    public enum ErgRelease: Equatable, Sendable { case sprintInterval, sprintSegment }
+
+    /// ERG is let go for short all-out efforts (ERG can't follow a sprint) and,
+    /// optionally, on the route's sprint segments so you can race them.
+    public var ergRelease: ErgRelease? {
+        guard config.ergEnabled, let ws = workoutStatus, !ws.isFinished, let i = ws.stepIndex else { return nil }
+        let step = ws.workout.steps[i]
+        if let t = ws.targetWatts, t >= 1.25 * config.rider.ftp, step.duration <= 45 { return .sprintInterval }
+        if config.releaseErgOnSprints, activeSegment?.segment.kind == .sprint { return .sprintSegment }
+        return nil
+    }
+
+    /// The trainer is holding a power target right now (gears then nudge the target instead).
+    public var ergActive: Bool {
+        if case .erg = trainerTarget { return true }
+        return false
+    }
     public let riderLateral: Double = 1.0
 
     public private(set) var bots: [Bot] = []
@@ -286,7 +319,7 @@ public final class RideEngine {
 
     /// What the trainer should do this instant.
     public var trainerTarget: TrainerTarget {
-        if config.ergEnabled, let ws = workoutStatus, !ws.isFinished, let t = ws.targetWatts {
+        if config.ergEnabled, ergRelease == nil, let ws = workoutStatus, !ws.isFinished, let t = ws.targetWatts {
             let watts = config.ergProtection ? (ergCommand ?? t) : t
             return .erg(watts: Int(watts.rounded()))
         }
@@ -296,10 +329,12 @@ public final class RideEngine {
         // Virtual shifting as a real gear ratio k: at the same cadence the rider would go
         // k times faster, so the trainer must resist with k·F(k·v). With FTMS's force model
         // F = m·g·(grade + crr) + cw·v² that is grade' = k·(grade + crr) − crr and cw' = k³·cw.
-        let k = Self.gearRatio(gear)
-        let g = (k * (slope + params.crr) - params.crr) * 100
+        let k = Self.gearRatio(gear) * config.gearBaseRatio
+        // after a stop the resistance fades back in over a few seconds
+        let soft = 0.35 + 0.65 * resumeRamp
+        let g = (k * (slope + params.crr) - params.crr) * 100 * soft
         return .simulation(gradePercent: Interp.clamp(g, -15, 20), crr: params.crr,
-                           windResistance: min(cw * k * k * k, 2.54))
+                           windResistance: min(cw * k * k * k * soft, 2.54))
     }
 
     public func skipWorkoutStep() {
@@ -321,7 +356,15 @@ public final class RideEngine {
     public func tick(dt rawDt: Double, inputs: RideInputs) {
         guard rawDt > 0, !isPaused else { return }
         let dt = min(rawDt, 0.25)
-        let p = max(0, inputs.power ?? 0)
+        var p = max(0, inputs.power ?? 0)
+        // Trainers sometimes report a single 0 W while you are still pedalling: hold the
+        // last value briefly so speed and resistance don't hiccup.
+        if p == 0, (inputs.cadence ?? 0) > 30, elapsed - lastPowerAt < 1.5 {
+            p = lastPower
+        } else if p > 0 {
+            lastPower = p
+            lastPowerAt = elapsed
+        }
         power = p
         cadence = inputs.cadence
         heartRate = inputs.heartRate
@@ -330,6 +373,11 @@ public final class RideEngine {
         // Auto-pause when stopped and not pedalling.
         if config.autoPause && p < 1 && speed < 0.3 { stillTime += dt } else { stillTime = 0 }
         isAutoPaused = config.autoPause && stillTime > 3
+        if isAutoPaused || (p < 1 && speed < 1) {
+            resumeRamp = 0
+        } else {
+            resumeRamp = min(1, resumeRamp + dt / 3)
+        }
 
         // Player physics
         let here = route.sample(at: distance)
@@ -394,7 +442,7 @@ public final class RideEngine {
             ergAdjustment = .none
             return
         }
-        var goal = target
+        var goal = target * (0.5 + 0.5 * resumeRamp)
         var reason = ErgAdjustment.none
         if workoutElapsed < 20 {
             goal = target * (0.5 + 0.5 * workoutElapsed / 20)
