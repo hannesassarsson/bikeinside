@@ -15,23 +15,32 @@ public struct TerrainStyle: Sendable {
     public var seaOutsideLoop: Bool = false
     /// Bare granite slabs ("hällar") along the shore and on hilltops.
     public var graniteShore: Bool = false
+    /// Cross-slope of the hillside the road is built into (rise per metre on the
+    /// uphill side). Makes rock cuttings on one side and drop-offs on the other,
+    /// alternating along the route, like a real road traversing a slope.
+    public var sideSlope: Double = 0
 
     public static func forTheme(_ theme: SceneryTheme) -> TerrainStyle {
         switch theme {
         case .forest:
-            return TerrainStyle(hillAmplitude: 28, hillWavelength: 650, mountainAmplitude: 60, forestCoverage: 0.72,
-                                treeLine: nil, snowLine: nil, lakeInsideLoop: false)
+            var s = TerrainStyle(hillAmplitude: 28, hillWavelength: 650, mountainAmplitude: 60, forestCoverage: 0.72,
+                                 treeLine: nil, snowLine: nil, lakeInsideLoop: false)
+            s.sideSlope = 0.14
+            return s
         case .lake:
             return TerrainStyle(hillAmplitude: 16, hillWavelength: 700, mountainAmplitude: 40, forestCoverage: 0.55,
                                 treeLine: nil, snowLine: nil, lakeInsideLoop: true)
         case .mountain:
-            return TerrainStyle(hillAmplitude: 55, hillWavelength: 700, mountainAmplitude: 700, forestCoverage: 0.32,
-                                treeLine: 540, snowLine: 760, lakeInsideLoop: false)
+            var s = TerrainStyle(hillAmplitude: 55, hillWavelength: 700, mountainAmplitude: 700, forestCoverage: 0.32,
+                                 treeLine: 540, snowLine: 760, lakeInsideLoop: false)
+            s.sideSlope = 0.55
+            return s
         case .coast:
             var s = TerrainStyle(hillAmplitude: 22, hillWavelength: 380, mountainAmplitude: 0, forestCoverage: 0.42,
                                  treeLine: nil, snowLine: nil, lakeInsideLoop: false)
             s.seaOutsideLoop = true
             s.graniteShore = true
+            s.sideSlope = 0.12
             return s
         }
     }
@@ -256,6 +265,58 @@ public struct Terrain: Sendable {
         // 3. Heights.
         let hills = ValueNoise2D(seed: route.seed &+ 1)
         let peaks = ValueNoise2D(seed: route.seed &+ 2)
+        let tiltNoise = ValueNoise2D(seed: route.seed &+ 7)
+        // Route samples every ~8 m in 64 m buckets, for a smooth "hillside" elevation
+        // that blends nearby legs of the road (hairpins share one slope).
+        let sampleStride = max(1, Int((8 / route.spacing).rounded()))
+        let bucket = 64.0
+        var buckets: [Int64: [Int32]] = [:]
+        func bucketKey(_ bx: Int, _ bz: Int) -> Int64 { Int64(bx) << 32 | Int64(UInt32(bitPattern: Int32(bz))) }
+        for i in Swift.stride(from: 0, to: route.points.count, by: sampleStride) {
+            let p = route.points[i]
+            buckets[bucketKey(Int((p.x / bucket).rounded(.down)), Int((p.z / bucket).rounded(.down))), default: []].append(Int32(i))
+        }
+        // Coarse version over the whole route for the wider landscape, so the ground
+        // between distant parts of the road blends instead of stepping where the
+        // nearest road point changes.
+        let coarseStride = max(1, Int(((route.length > 15_000 ? 45.0 : 30.0) / route.spacing).rounded()))
+        let coarse = Swift.stride(from: 0, to: route.points.count, by: coarseStride).map { route.points[$0] }
+        func landscapeElevation(_ x: Double, _ z: Double) -> Double {
+            var sw = 0.0, sh = 0.0
+            for p in coarse {
+                let q = (p.x - x) * (p.x - x) + (p.z - z) * (p.z - z) + 160 * 160
+                let w = 1 / (q * q)
+                sw += w
+                sh += w * p.y
+            }
+            return sh / sw
+        }
+
+        /// Weighted road elevation around (x, z), and how much of the weight comes from
+        /// other legs of the road than the nearest one (≈0.5 midway between hairpin legs).
+        func hillsideElevation(_ x: Double, _ z: Double, nearestIndex: Int, fallback: Double) -> (elevation: Double, otherLegs: Double) {
+            let bx = Int((x / bucket).rounded(.down)), bz = Int((z / bucket).rounded(.down))
+            let n = route.points.count
+            let sameLeg = Int(150 / route.spacing)
+            var sw = 0.0, sh = 0.0, so = 0.0
+            for dz in -2...2 {
+                for dx in -2...2 {
+                    guard let list = buckets[bucketKey(bx + dx, bz + dz)] else { continue }
+                    for i in list {
+                        let p = route.points[Int(i)]
+                        let dd = (p.x - x) * (p.x - x) + (p.z - z) * (p.z - z)
+                        if dd > 140 * 140 { continue }
+                        let q = dd + 300
+                        let w = 1 / (q * q.squareRoot())
+                        sw += w
+                        sh += w * p.y
+                        let gap = abs(Int(i) - nearestIndex)
+                        if min(gap, n - gap) > sameLeg { so += w }
+                    }
+                }
+            }
+            return sw > 0 ? (sh / sw, so / sw) : (fallback, 0)
+        }
         let baseline = route.points.reduce(0) { $0 + $1.y } / Double(route.points.count)
         let half = roadHalfWidth
         var heights = [Float](repeating: 0, count: count)
@@ -266,9 +327,19 @@ public struct Terrain: Sendable {
                 let x = ox + Double(c) * cellSize
                 let d = Double(roadDist[node])
                 let roadElev = route.points[Int(nearest[node])].y
+                let wide = d > 70 ? landscapeElevation(x, z) : roadElev
+                var hillside = wide
+                // how much other legs of the road shape the slope here (hairpins)
+                var legs = 0.0
+                if d < 120 {
+                    let hs = hillsideElevation(x, z, nearestIndex: Int(nearest[node]), fallback: roadElev)
+                    let fade = Interp.smoothstep(70, 120, d)
+                    hillside = Interp.mix(hs.elevation, wide, fade)
+                    legs = Interp.clamp(hs.otherLegs * 2.5, 0, 1) * (1 - fade)
+                }
 
                 let farW = Interp.smoothstep(80, 900, d)
-                var h = Interp.mix(roadElev, baseline, farW * 0.7)
+                var h = Interp.mix(hillside, baseline, farW * 0.7)
                 h += hills.fbm(x / style.hillWavelength, z / style.hillWavelength, octaves: 5)
                     * style.hillAmplitude * Interp.smoothstep(12, 320, d)
                 if style.mountainAmplitude > 0 {
@@ -287,9 +358,36 @@ public struct Terrain: Sendable {
                     // shore starts right by the road so the lake is visible while riding
                     h = Interp.mix(h, w - 9, Interp.smoothstep(14, 120, d))
                 }
-                // Road bed: slightly below the road surface, blending out over ~30 m.
+                if style.sideSlope > 0 {
+                    // Hillside across the road: which side is uphill varies slowly along the route.
+                    // which side is uphill: smooth in space so there are no seams between road parts
+                    let tilt = Interp.clamp(tiltNoise.fbm(x / 650, z / 650, octaves: 2) * 2.2, -1, 1)
+                    let side: Double = inside[node] ? 1 : -1
+                    let off = max(d - half, 0)
+                    let reach = min(off, 70) * (1 - Interp.smoothstep(180, 420, d))
+                    let slope = style.sideSlope * tilt * side * (1 - legs)
+                    // the road is notched into the slope: a cutting (or fill) as tall as the
+                    // slope is steep, then the hillside carries on
+                    let notch = slope * 16 * Interp.smoothstep(1.5, 6, off) * (1 - Interp.smoothstep(180, 420, d))
+                    var rise = slope * reach + notch
+                    if rise < 0 { rise *= 0.7 } // drop-offs a little gentler than cuttings
+                    if let w = route.waterLevel, !style.seaOutsideLoop, !style.lakeInsideLoop {
+                        rise = max(rise, min(0, w + 1.5 - roadElev)) // no ditches below the water line
+                    }
+                    h += rise
+                }
+                // Road bed: slightly below the road surface. Small height differences blend
+                // out over ~30 m; big ones (a hillside, the leg of a hairpin) make a steep
+                // cutting or drop right by the road.
                 let bed = roadElev - 0.45
-                h = Interp.mix(bed, h, Interp.smoothstep(half + 1.0, half + 32, d))
+                let diff = abs(h - bed)
+                let blend = Interp.clamp(31 - (diff - 3) * 4, 5, 31)
+                h = Interp.mix(bed, h, Interp.smoothstep(half + 1.0, half + 1.0 + blend, d))
+                // The grid is coarse, so keep the first cell beside the road low enough that
+                // no triangle pokes through the road edge; the roadside rock faces
+                // (Roadside) stand in front of this and make the actual cutting.
+                h = min(h, bed + max(0, d - (half + cellSize)) * 3)
+                h = max(h, bed - max(0, d - (half + 2)) * 3)
                 heights[node] = Float(h)
             }
         }

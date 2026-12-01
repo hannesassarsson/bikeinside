@@ -5,6 +5,7 @@ export const ROUTES: RouteInfo[] = [
   { id: "skogsslingan", name: "Skogsslingan", theme: "Skog", km: 8.0, climb: 123, summary: "Kuperad runda genom granskog och björkhagar.", colors: ["#3f73bf", "#235a33"] },
   { id: "sjorundan", name: "Sjörundan", theme: "Sjö", km: 12.4, climb: 38, summary: "Platt och snabb runt en stor insjö. Perfekt för klunga.", colors: ["#f29e66", "#1f527a"] },
   { id: "fjallvagen", name: "Fjällvägen", theme: "Fjäll", km: 9.5, climb: 255, summary: "Lång stigning upp mot kalfjället och snabb utför.", colors: ["#598cd9", "#666b7a"] },
+  { id: "serpentinen", name: "Serpentinen", theme: "Fjäll", km: 9.0, climb: 213, summary: "Sju hårnålskurvor, klippväggar och vägräcken, sedan lång utför.", colors: ["#6fa0e0", "#7a7468"] },
   { id: "skargardsvagen", name: "Skärgårdsvägen", theme: "Skärgård", km: 10.8, climb: 109, summary: "Granithällar, tallar och havet hela vägen.", colors: ["#73b3f2", "#1a618c"] },
   { id: "grusvagen", name: "Grusvägen", theme: "Grus", km: 7.6, climb: 117, summary: "Grus genom djup barrskog. Tungt och vackert.", colors: ["#4d7a59", "#5c4a33"] },
   { id: "milrundan", name: "Milrundan", theme: "Sjö", km: 22.1, climb: 157, summary: "Drygt två mil med byar, backar och raksträckor.", colors: ["#f2a066", "#1f4f73"] },

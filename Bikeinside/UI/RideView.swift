@@ -239,9 +239,15 @@ struct HUDOverlay: View {
             HStack(alignment: .bottom, spacing: 14) {
                 StatusPanel(controller: controller)
                     .frame(width: 330, alignment: .leading)
-                ElevationStrip(route: controller.engine.route, fraction: hud.routeFraction, others: hud.botRouteFractions, grade: hud.grade, elevation: hud.elevation)
-                    .frame(maxWidth: 720)
-                    .frame(maxWidth: .infinity)
+                VStack(spacing: 8) {
+                    if let ws = hud.workout {
+                        WorkoutTimeline(status: ws, ftp: ftp)
+                            .transition(.move(edge: .bottom).combined(with: .opacity))
+                    }
+                    ElevationStrip(route: controller.engine.route, fraction: hud.routeFraction, others: hud.botRouteFractions, grade: hud.grade, elevation: hud.elevation)
+                }
+                .frame(maxWidth: 720)
+                .frame(maxWidth: .infinity)
                 MiniMap(route: controller.engine.route, player: hud.routeFraction, others: hud.botRouteFractions)
                     .frame(width: 330, height: 190)
             }
@@ -306,12 +312,16 @@ struct MainMetrics: View {
                         .animation(Motion.snappy, value: Int(hud.power3s.rounded()))
                     Text("W").font(.system(size: 20, weight: .bold, design: .rounded)).foregroundStyle(Theme.textSecondary)
                 }
-                HStack(spacing: 6) {
-                    Capsule().fill(Theme.zoneColor(zone)).frame(width: 34, height: 6)
-                        .animation(Motion.smooth, value: zone)
-                    Text("Z\(zone.rawValue) · \(Format.number(hud.wattsPerKg, decimals: 1)) W/kg")
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(Theme.textSecondary)
+                if let target = workoutTarget {
+                    TargetLine(target: target, power: hud.power3s, ftp: ftp)
+                } else {
+                    HStack(spacing: 6) {
+                        Capsule().fill(Theme.zoneColor(zone)).frame(width: 34, height: 6)
+                            .animation(Motion.smooth, value: zone)
+                        Text("Z\(zone.rawValue) · \(Format.number(hud.wattsPerKg, decimals: 1)) W/kg")
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(Theme.textSecondary)
+                    }
                 }
             }
             .frame(width: 210)
@@ -344,6 +354,12 @@ struct MainMetrics: View {
             }
         }
         .animation(Motion.snappy, value: hud.draftFactor < 0.9)
+    }
+
+    /// The current interval's instruction, shown right under the power number.
+    private var workoutTarget: TargetLine.Target? {
+        guard let ws = hud.workout, !ws.isFinished, let i = ws.stepIndex, let watts = ws.targetWatts else { return nil }
+        return .init(watts: watts, remaining: ws.remainingInStep, cadence: ws.workout.steps[i].cadence)
     }
 
     private var divider: some View {
@@ -481,16 +497,6 @@ struct WorkoutPanel: View {
                     }
                 }
             }
-            WorkoutChart(workout: w, ftp: ftp, progress: status.elapsed)
-                .frame(height: 46)
-            HStack {
-                Text(Format.duration(status.elapsed))
-                Spacer()
-                Text(Format.duration(w.duration))
-            }
-            .font(.system(size: 10, weight: .semibold))
-            .monospacedDigit()
-            .foregroundStyle(Theme.textSecondary)
         }
         .padding(14)
         .glass()
@@ -1260,5 +1266,86 @@ struct EndRideDialog: View {
         }
         .padding(30)
         .glass(22)
+    }
+}
+
+/// "MÅL 155 W · 4:32 · 90 rpm" under the big power number while an interval runs:
+/// the one instruction you need, where your eyes already are.
+struct TargetLine: View {
+    struct Target: Equatable {
+        var watts: Double
+        var remaining: Double
+        var cadence: Int?
+    }
+    let target: Target
+    let power: Double
+    let ftp: Double
+
+    var body: some View {
+        let off = power - target.watts
+        let onTarget = abs(off) <= max(8, target.watts * 0.05)
+        HStack(spacing: 6) {
+            Text("MÅL")
+                .font(.system(size: 9, weight: .heavy))
+                .foregroundStyle(.black)
+                .padding(.horizontal, 5).padding(.vertical, 2)
+                .background(Theme.zoneColor(power: target.watts, ftp: ftp), in: Capsule())
+            Text("\(Int(target.watts.rounded())) W")
+                .font(.system(size: 13, weight: .heavy, design: .rounded))
+                .monospacedDigit()
+                .contentTransition(.numericText(value: target.watts))
+            Text(Format.duration(target.remaining))
+                .font(.system(size: 12, weight: .semibold, design: .rounded))
+                .monospacedDigit()
+                .foregroundStyle(Theme.textSecondary)
+            if let c = target.cadence {
+                Text("\(c) rpm").font(.system(size: 12, weight: .semibold)).foregroundStyle(Theme.accentSecondary)
+            }
+            Image(systemName: onTarget ? "checkmark.circle.fill" : (off < 0 ? "arrow.up.circle.fill" : "arrow.down.circle.fill"))
+                .font(.system(size: 12, weight: .bold))
+                .foregroundStyle(onTarget ? Theme.good : Theme.warn)
+                .contentTransition(.symbolEffect(.replace))
+                .help(onTarget ? "I målet" : (off < 0 ? "Öka effekten" : "Sänk effekten"))
+        }
+        .animation(Motion.snappy, value: onTarget)
+        .animation(Motion.smooth, value: target.watts)
+    }
+}
+
+/// The whole workout as coloured blocks along the bottom of the screen, with the
+/// current block lit and a marker for where you are.
+struct WorkoutTimeline: View {
+    let status: RideEngine.WorkoutStatus
+    let ftp: Double
+
+    var body: some View {
+        let w = status.workout
+        HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 1) {
+                Text(status.isFinished ? "KLART" : "KVAR")
+                    .font(.system(size: 9, weight: .heavy)).foregroundStyle(Theme.textSecondary)
+                Text(Format.duration(max(0, w.duration - status.elapsed)))
+                    .font(.system(size: 17, weight: .heavy, design: .rounded))
+                    .monospacedDigit()
+            }
+            .frame(width: 92, alignment: .leading)
+            WorkoutChart(workout: w, ftp: ftp, progress: status.elapsed)
+                .frame(height: 38)
+            VStack(alignment: .trailing, spacing: 1) {
+                Text(stepCount).font(.system(size: 9, weight: .heavy)).foregroundStyle(Theme.textSecondary)
+                Text(Format.duration(w.duration))
+                    .font(.system(size: 13, weight: .bold, design: .rounded))
+                    .monospacedDigit()
+                    .foregroundStyle(Theme.textSecondary)
+            }
+            .frame(width: 60, alignment: .trailing)
+        }
+        .padding(.horizontal, 12).padding(.vertical, 8)
+        .glass()
+    }
+
+    private var stepCount: String {
+        guard let i = status.stepIndex else { return "PASS" }
+        return "STEG \(i + 1)/\(status.workout.steps.count)"
     }
 }

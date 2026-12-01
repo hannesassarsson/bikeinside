@@ -3,7 +3,7 @@ import Foundation
 /// The built-in worlds. Each is an original route through procedurally
 /// generated Swedish landscape.
 public enum RouteLibrary {
-    public static let all: [RouteBlueprint] = [skogsslingan, sjorundan, fjallvagen, skargardsvagen, grusvagen, milrundan]
+    public static let all: [RouteBlueprint] = [skogsslingan, sjorundan, fjallvagen, serpentinen, skargardsvagen, grusvagen, milrundan]
 
     /// Suffix marking the reversed version of a route.
     public static let reversedSuffix = "-rev"
@@ -90,6 +90,60 @@ public enum RouteLibrary {
         sprints: [.init(name: "Dalsprinten", startFraction: 0.88, lengthMeters: 350)],
         waterLevel: 280
     )
+
+    // MARK: Serpentinen – hairpins up a steep mountainside
+
+    public static let serpentinen: RouteBlueprint = {
+        var pts: [Vec2] = []
+        var keys: [(index: Int, elevation: Double)] = []
+        // valley floor
+        pts += [Vec2(0, 0), Vec2(450, -25), Vec2(880, 10)]
+        keys.append((0, 22)); keys.append((2, 30))
+        // seven legs stacked up the slope, joined by hairpins
+        let legs = 7, spacing = 62.0, xL = 1000.0, xR = 1400.0, z0 = 40.0
+        let base = 34.0, perLeg = 30.0
+        for k in 0..<legs {
+            let z = z0 + Double(k) * spacing
+            let east = k % 2 == 0
+            let (a, b) = east ? (xL, xR) : (xR, xL)
+            keys.append((pts.count, base + Double(k) * perLeg))
+            pts += [Vec2(a, z), Vec2((a + b) / 2, z)]
+            if k < legs - 1 {
+                // hairpin: half circle around (b, z + spacing/2), bulging outwards
+                let r = spacing / 2, out = east ? 1.0 : -1.0
+                for deg in [-90.0, -45, 0, 45] {
+                    let t = deg * .pi / 180
+                    pts.append(Vec2(b + out * r * cos(t), z + r + r * sin(t)))
+                }
+            } else {
+                pts.append(Vec2(b, z))
+            }
+        }
+        let top = base + Double(legs - 1) * perLeg + 22
+        // summit bend, ridge road west, then a long sweeping descent home
+        pts += [Vec2(1600, 460), Vec2(1540, 600)]
+        keys.append((pts.count - 1, top))
+        pts += [Vec2(1000, 700), Vec2(400, 670), Vec2(-200, 590)]
+        keys.append((pts.count - 3, top - 4)); keys.append((pts.count - 2, top - 30)); keys.append((pts.count - 1, top - 70))
+        pts += [Vec2(-700, 380), Vec2(-940, 40), Vec2(-800, -330), Vec2(-380, -450), Vec2(-200, -180)]
+        keys.append((pts.count - 5, 132)); keys.append((pts.count - 4, 100)); keys.append((pts.count - 3, 72))
+        keys.append((pts.count - 2, 48)); keys.append((pts.count - 1, 28))
+        // fractions from the control polygon's length (close enough for keys)
+        var cum = [0.0]
+        for i in 0..<pts.count { cum.append(cum[i] + (pts[(i + 1) % pts.count] - pts[i]).length) }
+        let total = cum[pts.count]
+        return RouteBlueprint(
+            id: "serpentinen",
+            name: "Serpentinen",
+            summary: "Sju hårnålskurvor uppför en brant bergssida med klippskärningar och vägräcken, sedan en lång, svepande utförskörning. Drygt 200 höjdmeter.",
+            theme: .mountain,
+            seed: 0x5E2_9E17,
+            controlPoints: pts,
+            elevation: keys.map { .init(cum[$0.index] / total, $0.elevation) },
+            climbNames: ["Serpentinen"],
+            sprints: [.init(name: "Dalgången", startFraction: 0.03, lengthMeters: 300)]
+        )
+    }()
 
     // MARK: Skärgårdsvägen – island loop in the archipelago
 

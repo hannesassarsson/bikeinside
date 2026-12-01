@@ -12,8 +12,10 @@ public struct WorldGeometry: Sendable {
     public var water: Mesh?
     /// Distant mountains/ridges beyond the terrain.
     public var backdrop: Mesh
-    /// Roadside furniture: edge posts, kilometre signs.
+    /// Roadside furniture: edge posts, kilometre signs, guardrails.
     public var furniture: Mesh
+    /// Rock faces where the road cuts into a hillside (ground material).
+    public var cuttings = Mesh()
     public var stats: Stats
     public var season: Season = .summer
     /// Things to ride towards, in route order (also drawn in the scenery).
@@ -88,7 +90,9 @@ public enum WorldBuilder {
         var chunks = terrain.meshChunks()
         progress?(0.55)
         var stats = WorldGeometry.Stats()
-        var scenery = buildScenery(route: route, terrain: terrain, quality: quality, season: season, landmarks: plan.landmarks, stats: &stats)
+        let roadside = Roadside.build(route: route, terrain: terrain)
+        var scenery = buildScenery(route: route, terrain: terrain, quality: quality, season: season, landmarks: plan.landmarks,
+                                   roadside: roadside, stats: &stats)
         progress?(0.85)
         var road = buildRoad(route: route)
         var arches = buildArches(route: route)
@@ -111,14 +115,17 @@ public enum WorldBuilder {
         }
         progress?(1)
         var backdrop = Backdrop.build(route: route, terrain: terrain)
-        var furniture = buildFurniture(route: route, terrain: terrain)
+        var cuttings = roadside.rock
+        SeasonPainter.apply(season, to: &cuttings)
+        var furniture = buildFurniture(route: route, terrain: terrain, railed: roadside.railed)
+        furniture.append(roadside.rails)
         SeasonPainter.apply(season, to: &backdrop)
         SeasonPainter.apply(season, to: &furniture)
         let rotors = plan.landmarks.filter { $0.kind == .windTurbines }.enumerated().map { i, l in
             Rotor(hub: l.position + Float3(Float(sin(l.yaw)) * 4.6, 72.5, Float(cos(l.yaw)) * 4.6), yaw: l.yaw, phase: Float(i) * 0.7)
         }
         return WorldGeometry(terrain: terrain, terrainChunks: chunks, sceneryChunks: scenery, road: road, arches: arches,
-                             water: water, backdrop: backdrop, furniture: furniture, stats: stats, season: season,
+                             water: water, backdrop: backdrop, furniture: furniture, cuttings: cuttings, stats: stats, season: season,
                              landmarks: plan.landmarks, rotors: rotors)
     }
 
@@ -214,7 +221,7 @@ public enum WorldBuilder {
 
     /// Swedish-style white edge posts with a black band and reflector every 50 m on
     /// both sides, plus a small blue kilometre sign every kilometre.
-    public static func buildFurniture(route: Route, terrain: Terrain) -> Mesh {
+    public static func buildFurniture(route: Route, terrain: Terrain, railed: [Set<Int>] = [[], []]) -> Mesh {
         var m = Mesh()
         let white = Float3(0.94, 0.94, 0.92), black = Float3(0.08, 0.08, 0.08)
         let reflector = Float3(1.0, 0.75, 0.15), blue = Float3(0.05, 0.30, 0.70)
@@ -222,7 +229,8 @@ public enum WorldBuilder {
         while d < route.length - 5 {
             let s = route.sample(at: d)
             let right = Vec2(-s.heading.y, s.heading.x)
-            for side in [-1.0, 1.0] {
+            let idx = Int((d / route.spacing).rounded()) % route.points.count
+            for (k, side) in [-1.0, 1.0].enumerated() where !railed[k].contains(idx) {
                 let p = s.position.xz + right * (side * (Terrain.roadHalfWidth + 1.4))
                 let y = Float(terrain.height(x: p.x, z: p.y))
                 let c = Float3(Float(p.x), y, Float(p.y))
@@ -279,7 +287,8 @@ public enum WorldBuilder {
     // MARK: Scenery
 
     static func buildScenery(route: Route, terrain: Terrain, quality: WorldQuality = .high, season: Season = .summer,
-                             landmarks: [Landmark] = [], stats: inout WorldGeometry.Stats) -> [Terrain.Chunk] {
+                             landmarks: [Landmark] = [], roadside: Roadside.Result? = nil,
+                             stats: inout WorldGeometry.Stats) -> [Terrain.Chunk] {
         let chunkSize = 64.0 * terrain.cellSize
         let chunkCols = Int((terrain.width / chunkSize).rounded(.up))
         let chunkRows = Int((terrain.depth / chunkSize).rounded(.up))
@@ -312,6 +321,7 @@ public enum WorldBuilder {
             }
             let h = terrain.height(x: x, z: z)
             if let w = water, h < w + 1.2 { return nil }
+            if let roadside, roadside.isInCutting(x: x, z: z, route: route, terrain: terrain) { return nil }
             return (h, terrain.normal(x: x, z: z))
         }
 

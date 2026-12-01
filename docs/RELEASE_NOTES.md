@@ -6,6 +6,9 @@ Första gången: Systeminställningar → Integritet och säkerhet → *Öppna �
 Kräver macOS 15 (Sequoia) eller senare och en smart trainer med Bluetooth (FTMS) – eller cykla med tangentbordet för att prova.
 
 ### Nytt
+- Ny värld: Serpentinen – sju hårnålskurvor uppför en bergssida
+- Vägar som skär in i sluttningen: klippväggar, vägräcken vid stup och sammanhängande terräng mellan kurvorna
+- Passmålet direkt under wattsiffran och hela passet som en tidslinje längst ner
 - Ny grafik: årstider (vår, sommar, höst, vinter), gräs och blommor längs vägen, träd som vajar i vinden
 - Vatten som glittrar, blöt väg med vattenpölar i regn, stänk från bakhjulet och snöfall på vintern
 - Sol och måne på himlen, stjärnor på kvällen, drivande moln och tända fönster i stugorna

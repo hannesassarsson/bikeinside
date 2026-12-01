@@ -95,6 +95,7 @@ final class WorldScene {
         for c in geometry.terrainChunks { try add(c.mesh, material: materials.ground, shadows: false) }
         for c in geometry.sceneryChunks { try add(c.mesh, material: materials.ground, shadows: true) }
         try add(geometry.road, material: materials.ground, shadows: false)
+        if !geometry.cuttings.isEmpty { try add(geometry.cuttings, material: materials.ground, shadows: true) }
         try add(geometry.arches, material: materials.ground, shadows: true)
         if let w = geometry.water {
             // Frozen lakes are matte ice, not glittering water.
