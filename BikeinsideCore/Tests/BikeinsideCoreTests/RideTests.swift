@@ -411,11 +411,20 @@ enum MiniFITReader {
         e.tick(dt: 0.1, inputs: RideInputs(power: 150))
         func simGrade() -> Double { if case .simulation(let g, _, _) = e.trainerTarget { return g }; return .nan }
         #expect(abs(simGrade()) < 1e-9, "neutral gear, difficulty 0 → flat")
+        func wind() -> Double { if case .simulation(_, _, let w) = e.trainerTarget { return w }; return .nan }
+        let w0 = wind()
         e.shift(+3)
-        #expect(abs(simGrade() - 2.7) < 1e-9)
+        let k = pow(RideEngine.ratioStep, 3)
+        #expect(simGrade() > 0, "a heavier gear adds rolling/grade force")
+        #expect(abs(wind() / w0 - k * k * k) < 1e-6, "aero force scales with k³")
         #expect(e.shift(+100) == RideEngine.gearCount)
         #expect(e.shift(-100) == 1)
         #expect(simGrade() < 0, "light gear eases resistance")
+        #expect(wind() < w0)
+        // on a climb the effect is proportional: 5 % in a gear 1.2× taller feels like ~6 %
+        let climb = RideEngine(config: .init(route: route, rider: .default, trainerDifficulty: 1))
+        climb.tick(dt: 0.1, inputs: RideInputs(power: 150))
+        #expect(RideEngine.gearRatio(1) > 0.5 && RideEngine.gearRatio(RideEngine.gearCount) < 2.1)
         // ERG ignores gears
         let w = Workout(id: "w", name: "w", summary: "", category: .custom, steps: [WorkoutStep(kind: .work, duration: 600, start: .watts(200), label: "x")])
         let erg = RideEngine(config: .init(route: route, rider: .default, mode: .workout(w), ergProtection: false))

@@ -167,6 +167,7 @@ final class RideController {
             ? MultiplayerClient(routeId: config.route.id, room: settings.multiplayerRoom) : nil
         virtualPower = (config.rider.ftp * 0.65).rounded()
         coach = CoachAudio(voice: settings.voiceCoach, sounds: settings.soundEffects)
+        bluetooth.onControllerButton = { [weak self] b in self?.handleControllerButton(b) }
         multiplayer?.start()
         multiplayer?.onCheer = { [weak self] c in
             guard let self else { return }
@@ -504,6 +505,7 @@ final class RideController {
     }
 
     func finish(save: Bool) {
+        bluetooth.onControllerButton = nil
         multiplayer?.stop()
         coach.stop()
         showEndConfirm = false

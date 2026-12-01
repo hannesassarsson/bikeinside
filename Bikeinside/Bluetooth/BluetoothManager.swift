@@ -11,6 +11,19 @@ struct DiscoveredDevice: Identifiable, Equatable {
     var capabilities: Set<SensorRole>
     var rssi: Int
     var lastSeen: Date
+    /// Set for Zwift Play / Ride / Click handlebar controllers.
+    var zwiftKind: ZwiftController.Kind?
+}
+
+/// A connected handlebar controller (Zwift Play, Ride, Click).
+struct ControllerLink: Equatable, Identifiable {
+    var id: UUID
+    var name: String
+    var kind: ZwiftController.Kind
+    var status: DeviceLink.Status
+    var batteryLevel: Int?
+    /// True once button data arrives after the handshake.
+    var receiving = false
 }
 
 /// Live state for one connected (or connecting) device.
@@ -52,6 +65,15 @@ final class BluetoothManager: NSObject {
     private(set) var discovered: [DiscoveredDevice] = []
     /// Connected device per role.
     private(set) var links: [SensorRole: DeviceLink] = [:]
+    /// Connected handlebar controllers by peripheral id.
+    private(set) var controllers: [UUID: ControllerLink] = [:]
+    /// Last button pressed on any controller (for the "test your buttons" view).
+    private(set) var lastControllerButton: (button: ZwiftController.Button, at: Date)?
+    /// Called on the main actor for every button press (edge, not hold).
+    @ObservationIgnored var onControllerButton: ((ZwiftController.Button) -> Void)?
+    @ObservationIgnored private var controllerTracker = ZwiftController.Tracker()
+    @ObservationIgnored private var controllerControl: [UUID: CBCharacteristic] = [:]
+    private static let savedControllersKey = "savedControllers"
     private(set) var trainerFeatures: FitnessMachineFeatures?
     private(set) var trainerPowerRange: SupportedPowerRange?
 
@@ -107,7 +129,9 @@ final class BluetoothManager: NSObject {
     func startScan(duration: TimeInterval = 20) {
         guard radio == .ready else { return }
         discovered.removeAll()
-        central.scanForPeripherals(withServices: Self.serviceUUIDs, options: [CBCentralManagerScanOptionAllowDuplicatesKey: true])
+        // No service filter: Zwift controllers are recognised by manufacturer data, and not
+        // all firmware advertises its service. Unrelated devices are ignored in didDiscover.
+        central.scanForPeripherals(withServices: nil, options: [CBCentralManagerScanOptionAllowDuplicatesKey: true])
         isScanning = true
         scanStopTask?.cancel()
         scanStopTask = Task { [weak self] in
@@ -145,6 +169,85 @@ final class BluetoothManager: NSObject {
         }
         if let p = peripherals[link.id] { central.cancelPeripheralConnection(p) }
         saveDevices()
+    }
+
+    // MARK: Controllers
+
+    func connectController(_ device: DiscoveredDevice) {
+        guard let kind = device.zwiftKind,
+              let p = peripherals[device.id] ?? central.retrievePeripherals(withIdentifiers: [device.id]).first else { return }
+        attachController(p, kind: kind, name: device.name)
+        saveControllers()
+    }
+
+    func disconnectController(_ id: UUID) {
+        controllers[id] = nil
+        controllerControl[id] = nil
+        controllerTracker.remove(device: id.uuidString)
+        if let p = peripherals[id] { central.cancelPeripheralConnection(p) }
+        saveControllers()
+    }
+
+    private func attachController(_ p: CBPeripheral, kind: ZwiftController.Kind, name: String) {
+        peripherals[p.identifier] = p
+        p.delegate = self
+        controllers[p.identifier] = ControllerLink(id: p.identifier, name: name, kind: kind, status: .connecting)
+        central.connect(p, options: nil)
+    }
+
+    private struct SavedController: Codable {
+        var id: UUID
+        var name: String
+        var type: UInt8
+    }
+
+    private func saveControllers() {
+        let saved = controllers.values.map { c -> SavedController in
+            let type: UInt8
+            switch c.kind {
+            case .playRight: type = 0x02
+            case .playLeft: type = 0x03
+            case .rideRight: type = 0x07
+            case .rideLeft: type = 0x08
+            case .click: type = 0x09
+            case .clickRight: type = 0x0A
+            case .clickLeft: type = 0x0B
+            case .play: type = 0x0E
+            case .unknown(let t): type = t
+            }
+            return SavedController(id: c.id, name: c.name, type: type)
+        }
+        if let data = try? JSONEncoder().encode(saved) { UserDefaults.standard.set(data, forKey: Self.savedControllersKey) }
+    }
+
+    private func restoreSavedControllers() {
+        guard let data = UserDefaults.standard.data(forKey: Self.savedControllersKey),
+              let saved = try? JSONDecoder().decode([SavedController].self, from: data) else { return }
+        for s in saved where controllers[s.id] == nil {
+            guard let kind = ZwiftController.kind(manufacturerData: [0x4A, 0x09, s.type]),
+                  let p = central.retrievePeripherals(withIdentifiers: [s.id]).first else { continue }
+            attachController(p, kind: kind, name: s.name)
+        }
+    }
+
+    private static let controllerServices = [CBUUID(string: ZwiftController.serviceUUID), CBUUID.uuid16(ZwiftController.serviceUUID16)]
+
+    private func handleControllerValue(_ bytes: [UInt8], characteristic uuid: CBUUID, peripheral p: CBPeripheral) {
+        guard controllers[p.identifier] != nil else { return }
+        guard uuid == CBUUID(string: ZwiftController.measurementUUID) || uuid == .uuid16(GATT.batteryLevel) else { return }
+        if uuid == .uuid16(GATT.batteryLevel) {
+            if let b = bytes.first { controllers[p.identifier]?.batteryLevel = Int(b) }
+            return
+        }
+        guard let u = ZwiftController.parse(bytes) else { return }
+        if controllers[p.identifier]?.receiving == false { controllers[p.identifier]?.receiving = true }
+        if let b = u.battery { controllers[p.identifier]?.batteryLevel = b }
+        if let pressed = u.pressed {
+            for button in controllerTracker.update(device: p.identifier.uuidString, pressed: pressed) {
+                lastControllerButton = (button, Date())
+                onControllerButton?(button)
+            }
+        }
     }
 
     // MARK: Internals
@@ -252,6 +355,7 @@ extension BluetoothManager: CBCentralManagerDelegate {
             case .poweredOn:
                 radio = .ready
                 restoreSavedDevices()
+                restoreSavedControllers()
             case .poweredOff: radio = .poweredOff
             case .unauthorized: radio = .unauthorized
             case .unsupported: radio = .unsupported
@@ -264,8 +368,12 @@ extension BluetoothManager: CBCentralManagerDelegate {
     nonisolated func centralManager(_ central: CBCentralManager, didDiscover peripheral: CBPeripheral, advertisementData: [String: Any], rssi RSSI: NSNumber) {
         let services = (advertisementData[CBAdvertisementDataServiceUUIDsKey] as? [CBUUID]) ?? []
         let localName = advertisementData[CBAdvertisementDataLocalNameKey] as? String
+        let manufacturer = (advertisementData[CBAdvertisementDataManufacturerDataKey] as? Data).map { [UInt8]($0) } ?? []
         let rssi = RSSI.intValue
         MainActor.assumeIsolated {
+            let zwift = ZwiftController.kind(manufacturerData: manufacturer)
+            let known: [CBUUID] = Self.serviceUUIDs
+            guard zwift != nil || services.contains(where: { known.contains($0) }) else { return }
             peripherals[peripheral.identifier] = peripheral
             var caps = Set<SensorRole>()
             if services.contains(.uuid16(GATT.fitnessMachineService)) { caps.insert(.trainer) }
@@ -275,14 +383,15 @@ extension BluetoothManager: CBCentralManagerDelegate {
             }
             if services.contains(.uuid16(GATT.heartRateService)) { caps.insert(.heartRate) }
             if services.contains(.uuid16(GATT.cyclingSpeedCadenceService)) { caps.insert(.cadence) }
-            let name = localName ?? peripheral.name ?? "Okänd enhet"
+            let name = zwift?.displayName ?? localName ?? peripheral.name ?? "Okänd enhet"
             if let i = discovered.firstIndex(where: { $0.id == peripheral.identifier }) {
                 discovered[i].rssi = rssi
                 discovered[i].lastSeen = Date()
                 discovered[i].capabilities.formUnion(caps)
-                if localName != nil { discovered[i].name = name }
+                if zwift != nil { discovered[i].zwiftKind = zwift }
+                if localName != nil || zwift != nil { discovered[i].name = name }
             } else {
-                discovered.append(DiscoveredDevice(id: peripheral.identifier, name: name, capabilities: caps, rssi: rssi, lastSeen: Date()))
+                discovered.append(DiscoveredDevice(id: peripheral.identifier, name: name, capabilities: caps, rssi: rssi, lastSeen: Date(), zwiftKind: zwift))
                 discovered.sort { $0.rssi > $1.rssi }
             }
         }
@@ -290,6 +399,12 @@ extension BluetoothManager: CBCentralManagerDelegate {
 
     nonisolated func centralManager(_ central: CBCentralManager, didConnect peripheral: CBPeripheral) {
         MainActor.assumeIsolated {
+            if controllers[peripheral.identifier] != nil {
+                controllers[peripheral.identifier]?.status = .discovering
+                controllers[peripheral.identifier]?.receiving = false
+                peripheral.discoverServices(Self.controllerServices + [.uuid16(GATT.batteryService)])
+                return
+            }
             guard let role = role(for: peripheral) else {
                 central.cancelPeripheralConnection(peripheral)
                 return
@@ -301,6 +416,11 @@ extension BluetoothManager: CBCentralManagerDelegate {
 
     nonisolated func centralManager(_ central: CBCentralManager, didFailToConnect peripheral: CBPeripheral, error: Error?) {
         MainActor.assumeIsolated {
+            if controllers[peripheral.identifier] != nil {
+                controllers[peripheral.identifier]?.status = .connecting
+                central.connect(peripheral, options: nil)
+                return
+            }
             guard let role = role(for: peripheral) else { return }
             update(role) { $0.status = .disconnected }
             // keep trying: the device may be asleep
@@ -310,6 +430,14 @@ extension BluetoothManager: CBCentralManagerDelegate {
 
     nonisolated func centralManager(_ central: CBCentralManager, didDisconnectPeripheral peripheral: CBPeripheral, error: Error?) {
         MainActor.assumeIsolated {
+            if controllers[peripheral.identifier] != nil {
+                // controllers sleep when idle; reconnect as soon as a button wakes them
+                controllers[peripheral.identifier]?.status = .connecting
+                controllers[peripheral.identifier]?.receiving = false
+                controllerTracker.remove(device: peripheral.identifier.uuidString)
+                central.connect(peripheral, options: nil)
+                return
+            }
             guard let role = role(for: peripheral) else { return }
             update(role) { $0.status = .disconnected }
             hub.remove(role: role)
@@ -329,6 +457,10 @@ extension BluetoothManager: CBCentralManagerDelegate {
 extension BluetoothManager: CBPeripheralDelegate {
     nonisolated func peripheral(_ peripheral: CBPeripheral, didDiscoverServices error: Error?) {
         MainActor.assumeIsolated {
+            if controllers[peripheral.identifier] != nil {
+                for s in peripheral.services ?? [] { peripheral.discoverCharacteristics(nil, for: s) }
+                return
+            }
             guard let role = role(for: peripheral) else { return }
             let services = peripheral.services ?? []
             let hasFTMS = services.contains { $0.uuid == .uuid16(GATT.fitnessMachineService) }
@@ -344,6 +476,24 @@ extension BluetoothManager: CBPeripheralDelegate {
 
     nonisolated func peripheral(_ peripheral: CBPeripheral, didDiscoverCharacteristicsFor service: CBService, error: Error?) {
         MainActor.assumeIsolated {
+            if controllers[peripheral.identifier] != nil {
+                for c in service.characteristics ?? [] {
+                    switch c.uuid {
+                    case CBUUID(string: ZwiftController.measurementUUID), CBUUID(string: ZwiftController.responseUUID):
+                        peripheral.setNotifyValue(true, for: c)
+                    case CBUUID(string: ZwiftController.controlUUID):
+                        controllerControl[peripheral.identifier] = c
+                        sendHandshakeIfReady(peripheral)
+                    case .uuid16(GATT.batteryLevel):
+                        peripheral.readValue(for: c)
+                        peripheral.setNotifyValue(true, for: c)
+                    default:
+                        break
+                    }
+                }
+                if service.uuid != .uuid16(GATT.batteryService) { controllers[peripheral.identifier]?.status = .connected }
+                return
+            }
             guard let role = role(for: peripheral) else { return }
             for c in service.characteristics ?? [] {
                 switch c.uuid.short16 ?? 0 {
@@ -365,8 +515,13 @@ extension BluetoothManager: CBPeripheralDelegate {
 
     nonisolated func peripheral(_ peripheral: CBPeripheral, didUpdateNotificationStateFor characteristic: CBCharacteristic, error: Error?) {
         let isCP = characteristic.uuid == .uuid16(GATT.fitnessMachineControlPoint)
+        let isControllerData = characteristic.uuid == CBUUID(string: ZwiftController.measurementUUID)
         let ok = error == nil && characteristic.isNotifying
         MainActor.assumeIsolated {
+            if isControllerData, ok, controllers[peripheral.identifier] != nil {
+                sendHandshakeIfReady(peripheral)
+                return
+            }
             guard isCP, ok, role(for: peripheral) == .trainer else { return }
             controlPoint = characteristic
             control.connect()
@@ -379,13 +534,30 @@ extension BluetoothManager: CBPeripheralDelegate {
         let bytes = [UInt8](data)
         let uuid = characteristic.uuid
         MainActor.assumeIsolated {
-            handleValue(bytes, characteristic: uuid, peripheral: peripheral)
+            if controllers[peripheral.identifier] != nil {
+                handleControllerValue(bytes, characteristic: uuid, peripheral: peripheral)
+            } else {
+                handleValue(bytes, characteristic: uuid, peripheral: peripheral)
+            }
         }
     }
 
     nonisolated func peripheral(_ peripheral: CBPeripheral, didWriteValueFor characteristic: CBCharacteristic, error: Error?) {
         // Responses arrive as indications on the control point; write errors are
         // recovered by the control state machine's timeout.
+    }
+}
+
+extension BluetoothManager {
+    /// "RideOn" starts the button stream once notifications are on and the control
+    /// characteristic is known (order of discovery varies).
+    fileprivate func sendHandshakeIfReady(_ p: CBPeripheral) {
+        guard let control = controllerControl[p.identifier] else { return }
+        let notifying = p.services?.flatMap { $0.characteristics ?? [] }
+            .first { $0.uuid == CBUUID(string: ZwiftController.measurementUUID) }?.isNotifying ?? false
+        guard notifying else { return }
+        let type: CBCharacteristicWriteType = control.properties.contains(.writeWithoutResponse) ? .withoutResponse : .withResponse
+        p.writeValue(Data(ZwiftController.handshake), for: control, type: type)
     }
 }
 

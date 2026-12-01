@@ -156,12 +156,16 @@ public final class RideEngine {
     public private(set) var segmentResults: [SegmentResult] = []
     public private(set) var lapCount = 0
 
-    /// Virtual gear 1 (lightest) … `gearCount` (heaviest). Neutral gear feels like the real road;
-    /// each step adds or removes about one percent of simulated grade on the trainer.
-    public static let gearCount = 15
-    public static let neutralGear = 8
-    public static let gradePerGear = 0.9
+    /// Virtual gear 1 (lightest) … `gearCount` (heaviest), like Zwift's 24 virtual gears.
+    /// Neutral gear feels like the real road with the bike's physical gear (e.g. a Zwift Cog).
+    public static let gearCount = 24
+    public static let neutralGear = 12
+    /// Each gear is this much "taller" than the one below (≈0.55× … 1.9× of neutral).
+    public static let ratioStep = 1.055
     public private(set) var gear = RideEngine.neutralGear
+
+    /// Gear ratio relative to the neutral gear.
+    public static func gearRatio(_ g: Int) -> Double { pow(ratioStep, Double(g - neutralGear)) }
 
     @discardableResult
     public func shift(_ delta: Int) -> Int {
@@ -288,9 +292,14 @@ public final class RideEngine {
         }
         let rho = CyclingPhysics.airDensity(altitude: routeSample.elevation)
         let cw = 0.5 * rho * params.cda * draftFactor
-        let g = grade * 100 * Interp.clamp(config.trainerDifficulty, 0, 1)
-            + Double(gear - Self.neutralGear) * Self.gradePerGear
-        return .simulation(gradePercent: Interp.clamp(g, -15, 20), crr: params.crr, windResistance: cw)
+        let slope = grade * Interp.clamp(config.trainerDifficulty, 0, 1)
+        // Virtual shifting as a real gear ratio k: at the same cadence the rider would go
+        // k times faster, so the trainer must resist with k·F(k·v). With FTMS's force model
+        // F = m·g·(grade + crr) + cw·v² that is grade' = k·(grade + crr) − crr and cw' = k³·cw.
+        let k = Self.gearRatio(gear)
+        let g = (k * (slope + params.crr) - params.crr) * 100
+        return .simulation(gradePercent: Interp.clamp(g, -15, 20), crr: params.crr,
+                           windResistance: min(cw * k * k * k, 2.54))
     }
 
     public func skipWorkoutStep() {

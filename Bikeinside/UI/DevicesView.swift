@@ -46,6 +46,8 @@ struct DevicesView: View {
                     .foregroundStyle(Theme.textSecondary)
             }
 
+            ControllersSection()
+
             HStack {
                 SectionTitle("Hittade enheter")
                 if bt.isScanning { ProgressView().controlSize(.small).padding(.leading, 6) }
@@ -64,8 +66,12 @@ struct DevicesView: View {
             } else {
                 VStack(spacing: 8) {
                     ForEach(bt.discovered) { d in
-                        DiscoveredRow(device: d, connectedRole: bt.links.first { $0.value.id == d.id }?.key) { role in
-                            bt.connect(d, as: role)
+                        if d.zwiftKind != nil {
+                            ControllerRow(device: d, connected: bt.controllers[d.id] != nil) { bt.connectController(d) }
+                        } else {
+                            DiscoveredRow(device: d, connectedRole: bt.links.first { $0.value.id == d.id }?.key) { role in
+                                bt.connect(d, as: role)
+                            }
                         }
                     }
                 }
@@ -170,6 +176,85 @@ private struct DiscoveredRow: View {
 
     private var orderedCaps: [SensorRole] {
         SensorRole.allCases.filter { device.capabilities.contains($0) }
+    }
+}
+
+/// Zwift Play / Ride / Click: connected halves, a live button test and the mapping.
+private struct ControllersSection: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        let bt = model.bluetooth
+        VStack(alignment: .leading, spacing: 12) {
+            SectionTitle("Styrkontroller · Zwift Play, Ride, Click")
+            Card {
+                VStack(alignment: .leading, spacing: 12) {
+                    if bt.controllers.isEmpty {
+                        Text("Tryck på en knapp på varje kontroll så att de vaknar, och sök sedan efter enheter. Anslut båda halvorna. Koppla först bort dem från Zwift och telefonen – de tillåter bara en anslutning.")
+                            .font(.system(size: 12)).foregroundStyle(Theme.textSecondary)
+                    } else {
+                        ForEach(bt.controllers.values.sorted { $0.name < $1.name }) { c in
+                            HStack(spacing: 10) {
+                                Image(systemName: "gamecontroller.fill").foregroundStyle(c.receiving ? Theme.accent : Theme.textSecondary)
+                                Text(c.name).font(.system(size: 13, weight: .bold))
+                                Text(c.receiving ? "tar emot knappar" : (c.status == .connected ? "ansluten – tryck på en knapp" : "ansluter… (tryck på en knapp)"))
+                                    .font(.system(size: 12)).foregroundStyle(c.receiving ? Theme.good : Theme.textSecondary)
+                                if let b = c.batteryLevel {
+                                    Label("\(b) %", systemImage: "battery.75").font(.system(size: 11)).foregroundStyle(Theme.textSecondary)
+                                }
+                                Spacer()
+                                Button("Koppla från") { bt.disconnectController(c.id) }.buttonStyle(SecondaryButtonStyle())
+                            }
+                        }
+                        if let last = bt.lastControllerButton {
+                            Label("Senaste knapp: \(ControllerMapping.name(last.button))", systemImage: "hand.tap.fill")
+                                .font(.system(size: 14, weight: .bold, design: .rounded))
+                                .foregroundStyle(Theme.accent)
+                                .id(last.at)
+                                .transition(.scale.combined(with: .opacity))
+                        } else {
+                            Text("Tryck på knapparna för att testa dem.").font(.system(size: 12)).foregroundStyle(Theme.textSecondary)
+                        }
+                    }
+                    Divider().opacity(0.3)
+                    Grid(alignment: .leading, horizontalSpacing: 18, verticalSpacing: 5) {
+                        ForEach(ControllerMapping.rows, id: \.label) { r in
+                            GridRow {
+                                Text(r.label).font(.system(size: 12)).foregroundStyle(Theme.textSecondary)
+                                Text(r.action).font(.system(size: 12, weight: .semibold))
+                            }
+                        }
+                    }
+                    Text("Med Zwift Cog: växla med kontrollerna – Pedly räknar om motståndet som en riktig utväxling (24 växlar). Fungerar i fri cykling; i ERG-pass styr passet effekten.")
+                        .font(.system(size: 11)).foregroundStyle(Theme.textSecondary)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .animation(Motion.snappy, value: bt.lastControllerButton?.at)
+            }
+        }
+    }
+}
+
+private struct ControllerRow: View {
+    let device: DiscoveredDevice
+    let connected: Bool
+    let connect: () -> Void
+
+    var body: some View {
+        HStack(spacing: 12) {
+            SignalBars(rssi: device.rssi)
+            Image(systemName: "gamecontroller.fill").foregroundStyle(Theme.accent)
+            Text(device.name).font(.system(size: 14, weight: .semibold))
+            Spacer()
+            if connected {
+                Label("Ansluten", systemImage: "checkmark.circle.fill")
+                    .font(.system(size: 12, weight: .semibold)).foregroundStyle(Theme.good)
+            } else {
+                Button("Anslut kontroll", action: connect).buttonStyle(SecondaryButtonStyle())
+            }
+        }
+        .padding(12)
+        .background(Theme.panel, in: RoundedRectangle(cornerRadius: 12))
     }
 }
 

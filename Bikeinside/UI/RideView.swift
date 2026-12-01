@@ -772,13 +772,14 @@ struct GearControl: View {
             Button { controller.shiftGear(-1) } label: { Image(systemName: "minus") }
                 .buttonStyle(.borderless)
                 .help("Lättare växel (←)")
-            HStack(alignment: .bottom, spacing: 2) {
+            HStack(alignment: .bottom, spacing: 1.5) {
                 ForEach(1...RideEngine.gearCount, id: \.self) { g in
-                    RoundedRectangle(cornerRadius: 1.5)
+                    RoundedRectangle(cornerRadius: 1)
                         .fill(g == gear ? Theme.accent : (g < gear ? Color.white.opacity(0.45) : Color.white.opacity(0.15)))
-                        .frame(width: 5, height: CGFloat(6 + g))
+                        .frame(width: 3.5, height: CGFloat(5) + CGFloat(g) * 0.6)
                 }
             }
+            .animation(Motion.snappy, value: gear)
             Button { controller.shiftGear(+1) } label: { Image(systemName: "plus") }
                 .buttonStyle(.borderless)
                 .help("Tyngre växel (→)")
