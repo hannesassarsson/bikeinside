@@ -62,13 +62,26 @@ private struct WeeklySummary: View {
 
 private struct HistoryRow: View {
     let ride: RideRecord
+    @Environment(AppModel.self) private var model
 
     var body: some View {
+        let route = model.route(id: ride.routeId)
         HStack(spacing: 16) {
-            Image(systemName: ride.workoutName == nil ? "bicycle" : "chart.bar.xaxis")
-                .font(.system(size: 20))
-                .foregroundStyle(Theme.accent)
-                .frame(width: 34)
+            // a small painted picture of the world you rode
+            LandscapeArt(theme: route.theme, surface: route.surface, weather: .day,
+                         season: Season.forMonth(Calendar.current.component(.month, from: ride.startDate)), seed: route.seed)
+                .frame(width: 76, height: 46)
+                .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                .overlay(alignment: .bottomTrailing) {
+                    if ride.workoutName != nil {
+                        Image(systemName: "chart.bar.xaxis")
+                            .font(.system(size: 9, weight: .bold))
+                            .padding(4)
+                            .background(Theme.accent, in: Circle())
+                            .foregroundStyle(.black)
+                            .offset(x: 4, y: 4)
+                    }
+                }
             VStack(alignment: .leading, spacing: 3) {
                 Text(ride.workoutName.map { "\($0) · \(ride.routeName)" } ?? ride.routeName)
                     .font(.system(size: 15, weight: .bold))

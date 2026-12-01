@@ -13,6 +13,8 @@ enum Theme {
     static let bad = Color(red: 1.0, green: 0.35, blue: 0.35)
     static let heart = Color(red: 1.0, green: 0.30, blue: 0.40)
 
+    static let sidebar = Color(red: 0.075, green: 0.082, blue: 0.11)
+
     /// Cards: slightly lighter at the top, like light falling from above.
     static let cardFill = LinearGradient(colors: [Color(red: 0.13, green: 0.14, blue: 0.19), Color(red: 0.10, green: 0.11, blue: 0.15)],
                                          startPoint: .top, endPoint: .bottom)

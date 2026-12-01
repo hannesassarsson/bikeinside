@@ -25,6 +25,8 @@ struct BikeinsideApp: App {
         WindowGroup("Pedly") {
             RootView()
                 .environment(model)
+                .tint(Theme.accent)
+                .toggleStyle(.switch)
                 .frame(minWidth: 1100, minHeight: 700)
                 .preferredColorScheme(.dark)
         }

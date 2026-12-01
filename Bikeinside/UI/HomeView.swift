@@ -6,51 +6,10 @@ struct HomeView: View {
 
     var body: some View {
         @Bindable var model = model
-        NavigationSplitView {
-            List(AppModel.Section.allCases, selection: Binding<AppModel.Section?>(
-                get: { model.section },
-                set: { if let v = $0 { model.section = v } })
-            ) { s in
-                Label(s.title, systemImage: s.symbol)
-                    .font(.system(size: 14, weight: .medium))
-                    .padding(.vertical, 4)
-                    .tag(s)
-            }
-            .navigationSplitViewColumnWidth(min: 200, ideal: 220, max: 260)
-            .safeAreaInset(edge: .top) {
-                HStack(spacing: 10) {
-                    Image(systemName: "bicycle")
-                        .font(.system(size: 16, weight: .bold))
-                        .foregroundStyle(.black.opacity(0.85))
-                        .frame(width: 34, height: 34)
-                        .background(LinearGradient(colors: [Theme.accent, Color(red: 1.0, green: 0.38, blue: 0.16)],
-                                                   startPoint: .topLeading, endPoint: .bottomTrailing),
-                                    in: RoundedRectangle(cornerRadius: 9, style: .continuous))
-                        .shadow(color: Theme.accent.opacity(0.35), radius: 8, y: 3)
-                    Text("Pedly")
-                        .font(.system(size: 22, weight: .heavy, design: .rounded))
-                    Spacer()
-                }
-                .padding(.horizontal, 16)
-                .padding(.top, 28)
-                .padding(.bottom, 8)
-            }
-            .safeAreaInset(edge: .bottom) {
-                VStack(spacing: 8) {
-                    if let u = model.availableUpdate {
-                        Link(destination: u.url) {
-                            Label("Ny version \(u.version) – ladda ner", systemImage: "arrow.down.circle.fill")
-                                .font(.system(size: 12, weight: .bold))
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                                .padding(10)
-                                .background(Theme.accent.opacity(0.2), in: RoundedRectangle(cornerRadius: 10))
-                        }
-                    }
-                    DeviceSummary()
-                }
-                .padding(12)
-            }
-        } detail: {
+        HStack(spacing: 0) {
+            Sidebar()
+                .frame(width: 228)
+            Rectangle().fill(.white.opacity(0.06)).frame(width: 1).ignoresSafeArea()
             ScrollView {
                 Group {
                     switch model.section {
@@ -71,9 +30,91 @@ struct HomeView: View {
                 .frame(maxWidth: 1100, alignment: .leading)
                 .frame(maxWidth: .infinity)
             }
-            .background(Theme.pageBackground)
             .animation(Motion.smooth, value: model.section)
         }
+        .background(Theme.pageBackground)
+    }
+}
+
+/// Dark sidebar with the logo, a sliding selection pill and the device status.
+struct Sidebar: View {
+    @Environment(AppModel.self) private var model
+    @Namespace private var pill
+    @State private var hovered: AppModel.Section?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 10) {
+                Image(systemName: "bicycle")
+                    .font(.system(size: 16, weight: .bold))
+                    .foregroundStyle(.black.opacity(0.85))
+                    .frame(width: 34, height: 34)
+                    .background(LinearGradient(colors: [Theme.accent, Color(red: 1.0, green: 0.38, blue: 0.16)],
+                                               startPoint: .topLeading, endPoint: .bottomTrailing),
+                                in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+                    .shadow(color: Theme.accent.opacity(0.35), radius: 8, y: 3)
+                Text("Pedly")
+                    .font(.system(size: 22, weight: .heavy, design: .rounded))
+            }
+            .padding(.horizontal, 16)
+            .padding(.top, 40)
+            .padding(.bottom, 18)
+
+            ForEach(AppModel.Section.allCases, id: \.self) { s in
+                let selected = model.section == s
+                Button {
+                    model.section = s
+                } label: {
+                    HStack(spacing: 11) {
+                        Image(systemName: s.symbol)
+                            .font(.system(size: 14, weight: .semibold))
+                            .foregroundStyle(selected ? Theme.accent : Theme.textSecondary)
+                            .frame(width: 20)
+                        Text(s.title)
+                            .font(.system(size: 14, weight: selected ? .bold : .medium))
+                            .foregroundStyle(selected ? .white : .white.opacity(0.78))
+                        Spacer()
+                    }
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 9)
+                    .background {
+                        if selected {
+                            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                .fill(Theme.accent.opacity(0.16))
+                                .overlay(alignment: .leading) {
+                                    Capsule().fill(Theme.accent).frame(width: 3, height: 18).offset(x: -1)
+                                }
+                                .matchedGeometryEffect(id: "pill", in: pill)
+                        } else if hovered == s {
+                            RoundedRectangle(cornerRadius: 10, style: .continuous).fill(.white.opacity(0.05))
+                        }
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .onHover { hovered = $0 ? s : (hovered == s ? nil : hovered) }
+                .padding(.horizontal, 10)
+            }
+            .animation(Motion.snappy, value: model.section)
+
+            Spacer()
+
+            VStack(spacing: 8) {
+                if let u = model.availableUpdate {
+                    Link(destination: u.url) {
+                        Label("Ny version \(u.version) – ladda ner", systemImage: "arrow.down.circle.fill")
+                            .font(.system(size: 12, weight: .bold))
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(10)
+                            .background(Theme.accent.opacity(0.2), in: RoundedRectangle(cornerRadius: 10))
+                    }
+                }
+                DeviceSummary()
+            }
+            .padding(12)
+        }
+        .frame(maxHeight: .infinity, alignment: .top)
+        .background(Theme.sidebar.ignoresSafeArea())
     }
 }
 

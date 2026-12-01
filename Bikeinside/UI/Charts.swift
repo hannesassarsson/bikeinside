@@ -75,15 +75,21 @@ struct WorkoutChart: View {
                 let f1 = s.isFree ? 1.0 : s.end.fraction(ftp: ftp)
                 let y0 = size.height - CGFloat(f0 / peak) * size.height
                 let y1 = size.height - CGFloat(f1 / peak) * size.height
+                // a hairline gap between steps and softly rounded tops keep it clean
+                let gap: CGFloat = x1 - x0 > 4 ? 1 : 0
+                let r = min(3, (x1 - x0 - gap) / 2)
                 var p = Path()
-                p.move(to: CGPoint(x: x0, y: size.height))
-                p.addLine(to: CGPoint(x: x0, y: y0))
-                p.addLine(to: CGPoint(x: x1, y: y1))
+                p.move(to: CGPoint(x: x0 + gap, y: size.height))
+                p.addLine(to: CGPoint(x: x0 + gap, y: y0 + r))
+                p.addQuadCurve(to: CGPoint(x: x0 + gap + r, y: y0), control: CGPoint(x: x0 + gap, y: y0))
+                p.addLine(to: CGPoint(x: x1 - r, y: y1))
+                p.addQuadCurve(to: CGPoint(x: x1, y: y1 + r), control: CGPoint(x: x1, y: y1))
                 p.addLine(to: CGPoint(x: x1, y: size.height))
                 p.closeSubpath()
                 let zone = PowerZone.zone(power: (f0 + f1) / 2 * ftp, ftp: ftp)
                 let col = s.isFree ? Color.white.opacity(0.5) : Theme.zoneColor(zone)
-                ctx.fill(p, with: .color(col.opacity(0.9)))
+                ctx.fill(p, with: .linearGradient(Gradient(colors: [col, col.opacity(0.45)]),
+                                                  startPoint: CGPoint(x: 0, y: min(y0, y1)), endPoint: CGPoint(x: 0, y: size.height)))
                 t += s.duration
             }
             // FTP line
