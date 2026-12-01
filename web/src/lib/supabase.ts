@@ -8,7 +8,7 @@ export const supabase = createClient(SUPABASE_URL, SUPABASE_KEY, {
   auth: { persistSession: true, autoRefreshToken: true, storageKey: "pedly-auth" },
 });
 
-export type Profile = { id: string; display_name: string; friend_code: string; ftp: number | null };
+export type Profile = { id: string; display_name: string; username: string; ftp: number | null };
 export type PedlyEvent = {
   id: string;
   created_by: string;

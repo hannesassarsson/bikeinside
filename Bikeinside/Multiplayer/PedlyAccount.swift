@@ -10,7 +10,7 @@ import Observation
 final class PedlyAccount {
     static let webURL = URL(string: "https://pedly-app.netlify.app")!
 
-    struct Profile: Decodable, Equatable { let id: String; var display_name: String; let friend_code: String }
+    struct Profile: Decodable, Equatable { let id: String; var display_name: String; let username: String }
 
     struct Event: Decodable, Identifiable, Equatable {
         let id: String
@@ -122,7 +122,7 @@ final class PedlyAccount {
         accessExpiry = Date().addingTimeInterval(s.expires_in - 60)
         userId = s.user.id
         TokenKeychain.save(s.refresh_token, service: Self.keychainService)
-        var p: [Profile] = try await get("pedly_profiles?id=eq.\(s.user.id)&select=id,display_name,friend_code")
+        var p: [Profile] = try await get("pedly_profiles?id=eq.\(s.user.id)&select=id,display_name,username")
         if p.isEmpty {
             // first time: create the profile (same as the web app does)
             let name = s.user.user_metadata?["display_name"] ?? s.user.email?.components(separatedBy: "@").first ?? "Cyklist"

@@ -9,3 +9,6 @@ Migreringarna är redan applicerade på projektet `vqimjctsfgncertfzqtp` (garmin
 
 Policyerna testades med två simulerade användare i en återställd transaktion: publika lopp syns för alla,
 vänlopp bara för vänner, chatten bara för anmälda/arrangör, planerade rundor bara för ägaren.
+- `pedly_usernames`, `pedly_username_default(_fix)` – unika användarnamn (`^[a-z0-9_]{3,20}$`) i stället för vänkoder;
+  en trigger skapar ett ledigt namn från visningsnamnet om klienten inte skickar något.
+- `pedly_username_available` – ja/nej-kontroll för registreringsformuläret (kan anropas utan inloggning).

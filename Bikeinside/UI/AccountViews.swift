@@ -21,7 +21,7 @@ struct AccountCard: View {
                             .background(Theme.accent.opacity(0.8), in: Circle())
                         VStack(alignment: .leading, spacing: 2) {
                             Text(p.display_name).font(.system(size: 15, weight: .bold))
-                            Text("Vänkod \(p.friend_code)").font(.system(size: 12)).foregroundStyle(Theme.textSecondary).textSelection(.enabled)
+                            Text("@\(p.username)").font(.system(size: 12)).foregroundStyle(Theme.textSecondary).textSelection(.enabled)
                         }
                         Spacer()
                         Button("Logga ut") { acc.signOut() }.buttonStyle(SecondaryButtonStyle())
