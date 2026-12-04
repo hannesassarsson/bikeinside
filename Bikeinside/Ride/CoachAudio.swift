@@ -101,12 +101,8 @@ final class CoachAudio {
     func handle(_ e: RideEvent, route: Route) {
         switch e {
         case .segmentStarted(let s):
-            if s.kind == .climb {
-                let g = route.averageGrade(from: s.startDistance, to: s.endDistance)
-                say("Klättring, \(s.name). \(Int(s.length)) meter, \(Int((g * 100).rounded())) procent.")
-            } else {
-                say("Spurt, \(s.name). Ge allt!")
-            }
+            // climbs are announced ahead of time by the ride coach (RideCoach)
+            if s.kind == .sprint { say("Spurt, \(s.name). Ge allt!") }
         case .segmentFinished(let r):
             if r.isPersonalBest {
                 play("Glass")

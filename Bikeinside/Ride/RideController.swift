@@ -108,6 +108,17 @@ final class RideController {
         let color: Color
     }
     private(set) var stepFlash: StepFlash?
+
+    /// The ride coach's latest remark, shown as a caption for a few seconds.
+    struct CoachCaption: Equatable, Identifiable {
+        let id: Int
+        let text: String
+        let urgent: Bool
+    }
+    private(set) var coachCaption: CoachCaption?
+    @ObservationIgnored private var brain: RideCoach
+    @ObservationIgnored private var brainClock = 0.0
+    @ObservationIgnored private let showCoachCaptions: Bool
     private(set) var summit: SummitMoment?
     @ObservationIgnored private var landmarks: [Landmark] = []
     /// Frame-rate bookkeeping for automatic graphics adjustment.
@@ -176,6 +187,8 @@ final class RideController {
             ? MultiplayerClient(routeId: config.route.id, room: settings.multiplayerRoom) : nil
         virtualPower = (config.rider.ftp * 0.65).rounded()
         coach = CoachAudio(voice: settings.voiceCoach, sounds: settings.soundEffects)
+        brain = RideCoach(chattiness: settings.coachChattiness)
+        showCoachCaptions = settings.coachCaptions
         bluetooth.onControllerButton = { [weak self] b in self?.handleControllerButton(b) }
         multiplayer?.start()
         multiplayer?.onCheer = { [weak self] c in
@@ -303,6 +316,12 @@ final class RideController {
         }
 
         coach.update(engine: engine, paused: isPaused, ftp: ftp)
+        brainClock += dt
+        if brainClock >= 1, isLoaded {
+            brainClock = 0
+            let lm = nextLandmark().map { RideCoach.Landmark(name: $0.name, meters: $0.meters) }
+            if let line = brain.update(engine: engine, landmark: lm) { speak(line) }
+        }
         for e in engine.drainEvents() {
             handle(e)
             coach.handle(e, route: engine.route)
@@ -438,6 +457,19 @@ final class RideController {
     }
 
     /// The nearest landmark ahead (summits only while on that climb), within 3 km.
+    private func speak(_ line: CoachLine) {
+        coach.say(line.text, priority: line.urgent)
+        guard showCoachCaptions else { return }
+        let caption = CoachCaption(id: (coachCaption?.id ?? 0) + 1, text: line.text, urgent: line.urgent)
+        coachCaption = caption
+        // long enough to read: ~5 s plus a little per word
+        let seconds = 4.5 + Double(line.text.split(separator: " ").count) * 0.25
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .seconds(seconds))
+            if self?.coachCaption?.id == caption.id { self?.coachCaption = nil }
+        }
+    }
+
     private func nextLandmark() -> (name: String, kind: Landmark.Kind, meters: Double)? {
         let route = engine.route
         let here = route.isLoop ? route.normalize(engine.distance) : engine.distance

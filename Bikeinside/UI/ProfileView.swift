@@ -79,6 +79,11 @@ struct ProfileView: View {
                         }
                         Toggle("Visa bildfrekvens (FPS) under åkning", isOn: $model.settings.showFPS)
                         Toggle("Röstcoach (svenska)", isOn: $model.settings.voiceCoach)
+                        Picker("Coachen pratar", selection: $model.settings.coachChattiness) {
+                            ForEach(RideCoach.Chattiness.allCases, id: \.self) { Text($0.title).tag($0) }
+                        }
+                        .help("Hur ofta coachen kommenterar kadens, växlar, backar, spurter, mål och annat under åkningen.")
+                        Toggle("Visa coachens repliker som text", isOn: $model.settings.coachCaptions)
                         Toggle("Ljudeffekter och vindljud", isOn: $model.settings.soundEffects)
                         Toggle("Tävla mot spöket (ditt snabbaste varv)", isOn: $model.settings.ghostEnabled)
                         Picker("Standardkamera", selection: $model.settings.cameraMode) {

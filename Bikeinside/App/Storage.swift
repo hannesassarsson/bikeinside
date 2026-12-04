@@ -18,6 +18,9 @@ struct AppSettings: Codable, Equatable {
     /// Room code; riders with the same code (and route) see each other. "alla" = public.
     var multiplayerRoom: String = "alla"
     var voiceCoach: Bool = true
+    /// How much the ride coach talks, and whether its remarks also show as text.
+    var coachChattiness: RideCoach.Chattiness = .normal
+    var coachCaptions: Bool = true
     var soundEffects: Bool = true
     /// Race your fastest previous lap on the route.
     var ghostEnabled: Bool = true
@@ -62,6 +65,8 @@ struct AppSettings: Codable, Equatable {
         multiplayerEnabled = try c.decodeIfPresent(Bool.self, forKey: .multiplayerEnabled) ?? d.multiplayerEnabled
         multiplayerRoom = try c.decodeIfPresent(String.self, forKey: .multiplayerRoom) ?? d.multiplayerRoom
         voiceCoach = try c.decodeIfPresent(Bool.self, forKey: .voiceCoach) ?? d.voiceCoach
+        coachChattiness = try c.decodeIfPresent(RideCoach.Chattiness.self, forKey: .coachChattiness) ?? d.coachChattiness
+        coachCaptions = try c.decodeIfPresent(Bool.self, forKey: .coachCaptions) ?? d.coachCaptions
         soundEffects = try c.decodeIfPresent(Bool.self, forKey: .soundEffects) ?? d.soundEffects
         ghostEnabled = try c.decodeIfPresent(Bool.self, forKey: .ghostEnabled) ?? d.ghostEnabled
         weather = try c.decodeIfPresent(WeatherChoice.self, forKey: .weather) ?? d.weather

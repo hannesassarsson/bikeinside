@@ -246,6 +246,11 @@ struct HUDOverlay: View {
                 StatusPanel(controller: controller)
                     .frame(width: 330, alignment: .leading)
                 VStack(spacing: 8) {
+                    if let c = controller.coachCaption {
+                        CoachCaptionView(caption: c)
+                            .id(c.id)
+                            .transition(.move(edge: .bottom).combined(with: .opacity))
+                    }
                     if let ws = hud.workout {
                         WorkoutTimeline(status: ws, ftp: ftp)
                             .transition(.move(edge: .bottom).combined(with: .opacity))
@@ -266,6 +271,32 @@ struct HUDOverlay: View {
             }
         }
         .animation(Motion.smooth, value: controller.showHelp)
+        .animation(Motion.smooth, value: controller.coachCaption)
+    }
+}
+
+/// What the coach just said, as a caption above the bottom panels.
+struct CoachCaptionView: View {
+    let caption: RideController.CoachCaption
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 10) {
+            Image(systemName: "person.wave.2.fill")
+                .font(.system(size: 15, weight: .bold))
+                .foregroundStyle(caption.urgent ? Theme.warn : Theme.accent)
+                .frame(width: 30, height: 30)
+                .background((caption.urgent ? Theme.warn : Theme.accent).opacity(0.18), in: Circle())
+            VStack(alignment: .leading, spacing: 2) {
+                Text("COACHEN").font(.system(size: 9, weight: .heavy)).foregroundStyle(Theme.textSecondary)
+                Text(caption.text)
+                    .font(.system(size: 14, weight: .semibold))
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 12).padding(.vertical, 9)
+        .frame(maxWidth: 620)
+        .glass()
     }
 }
 
