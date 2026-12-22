@@ -117,3 +117,19 @@ import Testing
         }
     }
 }
+
+@Suite struct RouteTerrainTests {
+    @Test func worldsAreSortedIntoFlatRollingAndHilly() throws {
+        func terrain(_ id: String) throws -> RouteTerrain { RouteBuilder.build(try #require(RouteLibrary.blueprint(id: id))).terrain }
+        #expect(try terrain("sjorundan") == .flat)
+        #expect(try terrain("skogsslingan") == .rolling)
+        #expect(try terrain("milrundan") == .rolling)
+        #expect(try terrain("mastberget") == .hilly)
+        #expect(try terrain("serpentinen") == .hilly)
+        // every kind of world exists
+        let kinds = Set(RouteLibrary.all.map { RouteBuilder.build($0).terrain })
+        #expect(kinds == Set(RouteTerrain.allCases))
+        #expect(RouteBuilder.build(RouteLibrary.mastberget).hardestClimb == .hc)
+        #expect(RouteBuilder.build(RouteLibrary.sjorundan).hardestClimb == .cat4)
+    }
+}

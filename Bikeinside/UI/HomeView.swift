@@ -151,6 +151,32 @@ struct DeviceSummary: View {
 
 struct StartRideView: View {
     @Environment(AppModel.self) private var model
+    @State private var worldFilter: WorldFilter = .all
+
+    enum WorldFilter: String, CaseIterable, Identifiable {
+        case all, flat, rolling, hilly, long, gravel
+        var id: String { rawValue }
+        var title: String {
+            switch self {
+            case .all: return "Alla"
+            case .flat: return RouteTerrain.flat.label
+            case .rolling: return RouteTerrain.rolling.label
+            case .hilly: return RouteTerrain.hilly.label
+            case .long: return "Över 2 mil"
+            case .gravel: return "Grus"
+            }
+        }
+        func includes(_ r: Route) -> Bool {
+            switch self {
+            case .all: return true
+            case .flat: return r.terrain == .flat
+            case .rolling: return r.terrain == .rolling
+            case .hilly: return r.terrain == .hilly
+            case .long: return r.length >= 20_000
+            case .gravel: return r.surface == .gravel
+            }
+        }
+    }
 
     var body: some View {
         @Bindable var model = model
@@ -164,14 +190,23 @@ struct StartRideView: View {
             StartHero()
                 .appear(delay: 0.05)
 
-            SectionTitle("Välj värld")
+            HStack(alignment: .center) {
+                SectionTitle("Välj värld")
+                Spacer()
+                Picker("", selection: $worldFilter.animation(Motion.smooth)) {
+                    ForEach(WorldFilter.allCases) { Text($0.title).tag($0) }
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .frame(maxWidth: 480)
+            }
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 250), spacing: 16)], spacing: 16) {
-                ForEach(Array(RouteLibrary.all.enumerated()), id: \.element.id) { i, bp in
+                ForEach(Array(RouteLibrary.all.filter { worldFilter.includes(model.route(id: $0.id)) }.enumerated()), id: \.element.id) { i, bp in
                     RouteCard(route: model.route(id: bp.id), selected: model.selectedRouteId == bp.id, season: model.settings.season.resolved())
                         .onTapGesture { model.selectedRouteId = bp.id }
                         .appear(delay: 0.04 * Double(i))
                 }
-                ForEach(model.importedRoutes) { imp in
+                ForEach(model.importedRoutes.filter { worldFilter.includes(model.route(id: $0.id)) }) { imp in
                     RouteCard(route: model.route(id: imp.id), selected: model.selectedRouteId == imp.id, season: model.settings.season.resolved())
                         .onTapGesture { model.selectedRouteId = imp.id }
                         .contextMenu {
@@ -507,7 +542,7 @@ struct RouteCard: View {
                     .frame(height: 38)
                     .frame(maxHeight: .infinity, alignment: .bottom)
                     .opacity(0.9)
-                Text(themeName + (route.surface == .gravel ? " · GRUS" : ""))
+                Text(themeName + " · " + route.terrain.label.uppercased() + (route.surface == .gravel ? " · GRUS" : ""))
                     .font(.system(size: 10, weight: .heavy))
                     .padding(.horizontal, 8).padding(.vertical, 3)
                     .background(.black.opacity(0.35), in: Capsule())

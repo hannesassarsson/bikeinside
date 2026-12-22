@@ -134,3 +134,34 @@ extension RouteLibrary {
         return route.climbChallenge(seg)
     }
 }
+
+/// What kind of ride a route is, for filtering the world list.
+public enum RouteTerrain: String, Sendable, CaseIterable {
+    case flat, rolling, hilly
+
+    public var label: String {
+        switch self {
+        case .flat: return "Platt"
+        case .rolling: return "Kuperat"
+        case .hilly: return "Backigt"
+        }
+    }
+
+    /// From the climbing per kilometre: under 6 m/km is flat, 17 m/km or more is hilly.
+    public static func of(_ route: Route) -> RouteTerrain {
+        let perKm = route.totalAscent / max(route.length, 1) * 1000
+        switch perKm {
+        case ..<6: return .flat
+        case ..<17: return .rolling
+        default: return .hilly
+        }
+    }
+}
+
+extension Route {
+    public var terrain: RouteTerrain { .of(self) }
+    /// Metres of climbing per kilometre.
+    public var climbingPerKm: Double { totalAscent / max(length, 1) * 1000 }
+    /// The hardest climb on the route, if any.
+    public var hardestClimb: ClimbCategory? { ClimbCatalog.climbs(in: self).map(\.category).min() }
+}
