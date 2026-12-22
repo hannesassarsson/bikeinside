@@ -27,7 +27,7 @@ final class RoadsideTests: XCTestCase {
     }
 
     func testCuttingsAndRailsAppearOnMountainRoads() {
-        for id in ["serpentinen", "fjallvagen", "skogsslingan"] {
+        for id in ["serpentinen", "fjallvagen", "mastberget", "skogsslingan"] {
             let route = RouteBuilder.build(RouteLibrary.blueprint(id: id)!)
             let terrain = Terrain.generate(for: route)
             let r = Roadside.build(route: route, terrain: terrain)

@@ -314,6 +314,10 @@ public enum WorldBuilder {
         let style = terrain.style
         let water = terrain.waterLevel
 
+        // nothing grows through a tower, a church or a mast
+        let bigLandmarks = landmarks.filter { $0.kind.footprint > 0 }.map {
+            (p: Vec2(Double($0.position.x), Double($0.position.z)), r: $0.kind.footprint)
+        }
         func usable(_ x: Double, _ z: Double, clearance: Double) -> (h: Double, n: Vec3)? {
             guard terrain.contains(x: x, z: z) else { return nil }
             if terrain.roadDistance(x: x, z: z) < clearance + terrain.cellSize { // cheap pre-check
@@ -322,6 +326,7 @@ public enum WorldBuilder {
             let h = terrain.height(x: x, z: z)
             if let w = water, h < w + 1.2 { return nil }
             if let roadside, roadside.isInCutting(x: x, z: z, route: route, terrain: terrain) { return nil }
+            for l in bigLandmarks where (Vec2(x, z) - l.p).length < l.r + clearance * 0.5 { return nil }
             return (h, terrain.normal(x: x, z: z))
         }
 
@@ -331,7 +336,7 @@ public enum WorldBuilder {
             ? [(12.5, 9, 150, 0), (34, 150, 650, 1)]
             : [(10.5, 9, 210, 0), (26, 210, 850, 1)]
         // Lower quality: wider spacing (fewer trees) and a shorter forest band.
-        let k = 1 / quality.treeDensity.squareRoot()
+        let k = 1 / (quality.treeDensity * route.sceneryDensity).squareRoot()
         let bands = base.map { (spacing: $0.spacing * k, minD: $0.minD, maxD: $0.maxD * quality.viewScale, lod: $0.lod) }
         for band in bands {
             var z = terrain.originZ
@@ -395,7 +400,7 @@ public enum WorldBuilder {
         juniper.setKind(.needles)
         Primitives.frustum(into: &juniper, center: Float3(), bottomRadius: 0.55, topRadius: 0, height: 2.6, sides: 6, color: Float3(0.16, 0.30, 0.20))
         juniper.applySway(height: 2.6, maxSway: 0.3)
-        let bushSpacing = 7.0 / quality.bushDensity.squareRoot()
+        let bushSpacing = 7.0 / (quality.bushDensity * route.sceneryDensity).squareRoot()
         var bz = terrain.originZ
         while bz < terrain.originZ + terrain.depth {
             var bx = terrain.originX
@@ -421,8 +426,8 @@ public enum WorldBuilder {
         }
 
         // Grass tufts and wildflowers on the verges, where the eye is.
-        let grassRate = quality.groundCoverDensity * season.grassDensity
-        let flowerRate = quality.groundCoverDensity * season.flowerDensity
+        let grassRate = quality.groundCoverDensity * season.grassDensity * route.sceneryDensity
+        let flowerRate = quality.groundCoverDensity * season.flowerDensity * route.sceneryDensity
         if grassRate > 0 || flowerRate > 0 {
             let tufts = (0..<4).map { Primitives.grassTuft(seed: UInt64($0) &+ 31) }
             let flowers = nature.map(\.flowers).flatMap { $0.isEmpty ? nil : $0 }
@@ -493,13 +498,17 @@ public enum WorldBuilder {
 
         // Landmarks
         do {
-            let church = LandmarkMeshes.church(), tower = LandmarkMeshes.turbineTower(), lighthouse = LandmarkMeshes.lighthouse()
+            let church = LandmarkMeshes.church(), turbine = LandmarkMeshes.turbineTower(), lighthouse = LandmarkMeshes.lighthouse()
             let mast = LandmarkMeshes.mast(), summit = LandmarkMeshes.summit()
+            let tower = LandmarkMeshes.tower(), tvMast = LandmarkMeshes.tvMast(), fabod = LandmarkMeshes.fabod()
             for l in landmarks {
                 let proto: Mesh
                 switch l.kind {
                 case .church: proto = church
-                case .windTurbines: proto = tower
+                case .windTurbines: proto = turbine
+                case .tower: proto = tower
+                case .tvMast: proto = tvMast
+                case .fabod: proto = fabod
                 case .lighthouse: proto = lighthouse
                 case .mast: proto = mast
                 case .summit: proto = summit

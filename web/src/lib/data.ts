@@ -6,9 +6,14 @@ export const ROUTES: RouteInfo[] = [
   { id: "sjorundan", name: "Sjörundan", theme: "Sjö", km: 12.4, climb: 38, summary: "Platt och snabb runt en stor insjö. Perfekt för klunga.", colors: ["#f29e66", "#1f527a"] },
   { id: "fjallvagen", name: "Fjällvägen", theme: "Fjäll", km: 9.5, climb: 255, summary: "Lång stigning upp mot kalfjället och snabb utför.", colors: ["#598cd9", "#666b7a"] },
   { id: "serpentinen", name: "Serpentinen", theme: "Fjäll", km: 9.0, climb: 213, summary: "Sju hårnålskurvor, klippväggar och vägräcken, sedan lång utför.", colors: ["#6fa0e0", "#7a7468"] },
+  { id: "langbacken", name: "Långbacken", theme: "Skog", km: 12.2, climb: 275, summary: "3,2 km snörrak stigning med utsiktstornet i toppen.", colors: ["#5d8fd6", "#2d5a2f"] },
+  { id: "mastberget", name: "Mastberget", theme: "Fjäll", km: 12.4, climb: 347, summary: "Tre breda serpentiner upp till tv-masten. Den stora klättringen.", colors: ["#8a7ad0", "#5b5f6e"] },
   { id: "skargardsvagen", name: "Skärgårdsvägen", theme: "Skärgård", km: 10.8, climb: 109, summary: "Granithällar, tallar och havet hela vägen.", colors: ["#73b3f2", "#1a618c"] },
+  { id: "hogakusten", name: "Höga kusten", theme: "Skärgård", km: 13.3, climb: 234, summary: "Klippö med branter över havet och tre riktiga backar.", colors: ["#68a8e8", "#2b5f7d"] },
   { id: "grusvagen", name: "Grusvägen", theme: "Grus", km: 7.6, climb: 117, summary: "Grus genom djup barrskog. Tungt och vackert.", colors: ["#4d7a59", "#5c4a33"] },
+  { id: "fabodvagen", name: "Fäbodvägen", theme: "Grus", km: 9.2, climb: 159, summary: "Grusväg upp till fäboden på åsen. Hitta rytmen.", colors: ["#7a9a5a", "#6b5236"] },
   { id: "milrundan", name: "Milrundan", theme: "Sjö", km: 22.1, climb: 157, summary: "Drygt två mil med byar, backar och raksträckor.", colors: ["#f2a066", "#1f4f73"] },
+  { id: "storsjoleden", name: "Storsjöleden", theme: "Sjö", km: 30.3, climb: 239, summary: "Tre mil runt en stor sjö – och Väggen.", colors: ["#e8906a", "#244a6a"] },
 ];
 
 export const routeById = (id: string) => ROUTES.find((r) => r.id === id.replace(/-rev$/, ""));

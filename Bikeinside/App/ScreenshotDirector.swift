@@ -85,6 +85,11 @@ final class ScreenshotDirector {
             ("milrundan", nil, .chase, false, .fog, .autumn),
             ("skogsslingan", nil, .close, false, .rain, .winter),
             ("serpentinen", WorkoutLibrary.sweetSpot3x10.id, .chase, true, .day, .summer),
+            ("langbacken", nil, .chase, true, .day, .summer),
+            ("mastberget", nil, .chase, true, .evening, .summer),
+            ("hogakusten", nil, .chase, true, .day, .summer),
+            ("fabodvagen", nil, .chase, true, .day, .autumn),
+            ("storsjoleden", nil, .chase, false, .day, .summer),
         ] + (gpxRouteId.map { [($0, nil, .chase, false, .day, .spring)] } ?? [])
         var lastController: RideController?
         for (i, tour) in tours.enumerated() {

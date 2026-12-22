@@ -24,6 +24,27 @@ public struct RouteBlueprint: Sendable {
         }
     }
 
+    /// A landmark placed by the route itself.
+    public struct FeatureSpec: Sendable {
+        public var kind: Landmark.Kind
+        public var name: String
+        /// Roughly where along the loop (0 ..< 1).
+        public var fraction: Double
+        /// Move to the highest point of the road within this many metres of `fraction` (0 = exactly there).
+        public var snapToTop: Double
+        /// -1 left, +1 right of the direction of travel, 0 = whichever side is higher.
+        public var side: Double
+        public var offset: Double
+        public init(kind: Landmark.Kind, name: String, fraction: Double, snapToTop: Double = 0, side: Double = 0, offset: Double = 30) {
+            self.kind = kind
+            self.name = name
+            self.fraction = fraction
+            self.snapToTop = snapToTop
+            self.side = side
+            self.offset = offset
+        }
+    }
+
     public var id: String
     public var name: String
     public var summary: String
@@ -37,11 +58,15 @@ public struct RouteBlueprint: Sendable {
     public var sprints: [SprintSpec]
     public var waterLevel: Double?
     public var surface: RoadSurface
+    public var features: [FeatureSpec]
+    /// See `Route.sceneryDensity`.
+    public var sceneryDensity: Double
 
     public init(
         id: String, name: String, summary: String, theme: SceneryTheme, seed: UInt64,
         controlPoints: [Vec2], elevation: [ElevationKey], climbNames: [String] = [],
-        sprints: [SprintSpec] = [], waterLevel: Double? = nil, surface: RoadSurface = .asphalt
+        sprints: [SprintSpec] = [], waterLevel: Double? = nil, surface: RoadSurface = .asphalt,
+        features: [FeatureSpec] = [], sceneryDensity: Double = 1
     ) {
         self.id = id
         self.name = name
@@ -54,6 +79,8 @@ public struct RouteBlueprint: Sendable {
         self.sprints = sprints
         self.waterLevel = waterLevel
         self.surface = surface
+        self.features = features
+        self.sceneryDensity = sceneryDensity
     }
 }
 
@@ -130,10 +157,25 @@ public enum RouteBuilder {
         }
         segments.sort { $0.startDistance < $1.startDistance }
 
+        // 7. Route landmarks, snapped to the top of the road nearby when asked.
+        let features = bp.features.map { f -> RouteFeature in
+            var i = Int((f.fraction * Double(n)).rounded()) % n
+            if f.snapToTop > 0 {
+                let w = Int(f.snapToTop / spacing)
+                let centre = i
+                for k in -w...w {
+                    let j = ((centre + k) % n + n) % n
+                    if elev[j] > elev[i] { i = j }
+                }
+            }
+            return RouteFeature(kind: f.kind, name: f.name, routeDistance: Double(i) * spacing, side: f.side, offset: f.offset)
+        }
+
         return Route(
             id: bp.id, name: bp.name, summary: bp.summary, theme: bp.theme, isLoop: true,
             seed: bp.seed, spacing: spacing, points: points, grades: grades, headings: headings,
-            length: total, totalAscent: ascent, segments: segments, waterLevel: bp.waterLevel, surface: bp.surface)
+            length: total, totalAscent: ascent, segments: segments, waterLevel: bp.waterLevel, surface: bp.surface,
+            features: features, sceneryDensity: bp.sceneryDensity)
     }
 
     // MARK: - Curves

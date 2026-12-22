@@ -3,7 +3,10 @@ import Foundation
 /// The built-in worlds. Each is an original route through procedurally
 /// generated Swedish landscape.
 public enum RouteLibrary {
-    public static let all: [RouteBlueprint] = [skogsslingan, sjorundan, fjallvagen, serpentinen, skargardsvagen, grusvagen, milrundan]
+    public static let all: [RouteBlueprint] = [
+        skogsslingan, sjorundan, fjallvagen, serpentinen, langbacken, mastberget,
+        skargardsvagen, hogakusten, grusvagen, fabodvagen, milrundan, storsjoleden,
+    ]
 
     /// Suffix marking the reversed version of a route.
     public static let reversedSuffix = "-rev"
@@ -14,6 +17,36 @@ public enum RouteLibrary {
             return blueprint(id: String(id.dropLast(reversedSuffix.count)))?.reversed()
         }
         return all.first { $0.id == id }
+    }
+
+    /// Elevation keys given at control-point indices, turned into loop fractions
+    /// from the control polygon's length (close enough for keys).
+    static func elevationKeys(_ pts: [Vec2], _ at: [(index: Int, elevation: Double)]) -> [RouteBlueprint.ElevationKey] {
+        var cum = [0.0]
+        for i in 0..<pts.count { cum.append(cum[i] + (pts[(i + 1) % pts.count] - pts[i]).length) }
+        let total = cum[pts.count]
+        return at.map { .init(cum[$0.index] / total, $0.elevation) }
+    }
+
+    /// Elevation keys at control-point indices, placed by the length of the
+    /// smooth road itself (exact, also through tight hairpins).
+    static func splineKeys(_ pts: [Vec2], _ at: [(index: Int, elevation: Double)]) -> [RouteBlueprint.ElevationKey] {
+        let f = splineFractions(pts)
+        return at.map { .init(f[$0.index], $0.elevation) }
+    }
+
+    /// Fraction of the loop at a control point, measured along the smooth road.
+    static func fraction(_ pts: [Vec2], at index: Int) -> Double {
+        splineFractions(pts)[index]
+    }
+
+    private static func splineFractions(_ pts: [Vec2]) -> [Double] {
+        let per = 64
+        let dense = RouteBuilder.closedCatmullRom(pts, samplesPerSegment: per)
+        var cum = [0.0]
+        for i in 0..<dense.count { cum.append(cum[i] + (dense[(i + 1) % dense.count] - dense[i]).length) }
+        let total = cum[dense.count]
+        return pts.indices.map { cum[$0 * per] / total }
     }
 
     // MARK: Skogsslingan – rolling forest loop
@@ -128,10 +161,6 @@ public enum RouteLibrary {
         pts += [Vec2(-700, 380), Vec2(-940, 40), Vec2(-800, -330), Vec2(-380, -450), Vec2(-200, -180)]
         keys.append((pts.count - 5, 132)); keys.append((pts.count - 4, 100)); keys.append((pts.count - 3, 72))
         keys.append((pts.count - 2, 48)); keys.append((pts.count - 1, 28))
-        // fractions from the control polygon's length (close enough for keys)
-        var cum = [0.0]
-        for i in 0..<pts.count { cum.append(cum[i] + (pts[(i + 1) % pts.count] - pts[i]).length) }
-        let total = cum[pts.count]
         return RouteBlueprint(
             id: "serpentinen",
             name: "Serpentinen",
@@ -139,7 +168,7 @@ public enum RouteLibrary {
             theme: .mountain,
             seed: 0x5E2_9E17,
             controlPoints: pts,
-            elevation: keys.map { .init(cum[$0.index] / total, $0.elevation) },
+            elevation: elevationKeys(pts, keys),
             climbNames: ["Serpentinen"],
             sprints: [.init(name: "Dalgången", startFraction: 0.03, lengthMeters: 300)]
         )
@@ -241,6 +270,13 @@ extension RouteBlueprint {
         bp.elevation = elevation.map { ElevationKey($0.t == 0 ? 0 : 1 - $0.t, $0.elevation) }.sorted { $0.t < $1.t }
         bp.climbNames = climbNames.reversed().map { $0 + " (bakvägen)" }
         bp.sprints = sprints.map { SprintSpec(name: $0.name, startFraction: max(0, 1 - $0.startFraction - 0.05), lengthMeters: $0.lengthMeters) }
+        // ridden the other way, left and right swap
+        bp.features = features.map { f in
+            var r = f
+            r.fraction = f.fraction == 0 ? 0 : 1 - f.fraction
+            r.side = -f.side
+            return r
+        }
         return bp
     }
 }

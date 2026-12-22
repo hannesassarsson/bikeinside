@@ -5,6 +5,25 @@ import Foundation
 public struct Landmark: Sendable, Equatable {
     public enum Kind: String, Sendable, Equatable {
         case church, windTurbines, lighthouse, mast, summit, village, farmland
+        /// Wooden observation tower above the treetops.
+        case tower
+        /// Tall guyed TV mast on a summit.
+        case tvMast
+        /// Summer farm: a few log cabins in a meadow.
+        case fabod
+
+        /// Radius kept free of trees and rocks around it.
+        public var footprint: Double {
+            switch self {
+            case .church: return 14
+            case .lighthouse: return 7
+            case .mast: return 6
+            case .tower: return 9
+            case .tvMast: return 16
+            case .fabod: return 26
+            case .windTurbines, .summit, .village, .farmland: return 0
+            }
+        }
     }
     public var kind: Kind
     public var name: String
@@ -61,9 +80,30 @@ enum LandmarkPlanner {
             }
         }
 
+        // Landmarks the route places itself.
+        for f in route.features {
+            let s = route.sample(at: f.routeDistance)
+            let right = Vec2(-s.heading.y, s.heading.x)
+            var side = f.side
+            if side == 0 {
+                let a = s.position.xz + right * f.offset, b = s.position.xz - right * f.offset
+                side = terrain.height(x: a.x, z: a.y) >= terrain.height(x: b.x, z: b.y) ? 1 : -1
+            }
+            let p = s.position.xz + right * (side * f.offset)
+            guard terrain.contains(x: p.x, z: p.y) else { continue }
+            let toRoad = (s.position.xz - p).normalized
+            landmarks.append(Landmark(kind: f.kind, name: f.name, position: ground(terrain, p),
+                                      yaw: Float(atan2(toRoad.x, toRoad.y)), routeDistance: f.routeDistance))
+            if f.kind == .fabod {
+                // the meadow around the cabins
+                clearings.append(Terrain.Clearing(kind: .farmland, center: p, radius: 110, angle: rng.range(0, .pi), routeDistance: f.routeDistance))
+            }
+        }
+        let placed = Set(route.features.map(\.kind))
+
         // Theme landmark, placed where it is seen from much of the route.
         switch route.theme {
-        case .coast:
+        case .coast where !placed.contains(.lighthouse):
             // lighthouse on a dry point near the shore, well away from the road
             var best: (Vec2, Double, Double)?
             for _ in 0..<400 {
@@ -80,7 +120,7 @@ enum LandmarkPlanner {
             if let b = best {
                 landmarks.append(Landmark(kind: .lighthouse, name: "Fyren", position: ground(terrain, b.0), yaw: 0, routeDistance: b.2))
             }
-        case .mountain:
+        case .mountain where placed.isDisjoint(with: [.mast, .tvMast]):
             // mast on the highest ground near the route
             var best: (Vec2, Double, Double)?
             for _ in 0..<500 {
@@ -95,6 +135,8 @@ enum LandmarkPlanner {
             if let b = best {
                 landmarks.append(Landmark(kind: .mast, name: "Masten", position: ground(terrain, b.0), yaw: 0, routeDistance: b.2))
             }
+        case .coast, .mountain:
+            break
         case .forest, .lake:
             // a row of wind turbines on high ground beside a field
             if let field = clearings.first(where: { $0.kind == .farmland }) ?? clearings.first {
@@ -128,7 +170,7 @@ enum LandmarkPlanner {
             landmarks.append(Landmark(kind: .summit, name: "Toppen: \(seg.name)", position: ground(terrain, p),
                                       yaw: Float(atan2(s.heading.x, s.heading.y)), routeDistance: seg.endDistance))
         }
-        return (clearings, landmarks.sorted { $0.routeDistance < $1.routeDistance })
+        return (clearings.sorted { $0.routeDistance < $1.routeDistance }, landmarks.sorted { $0.routeDistance < $1.routeDistance })
     }
 
     static func ground(_ t: Terrain, _ p: Vec2) -> Float3 {
@@ -224,6 +266,118 @@ public enum LandmarkMeshes {
         m.with(.glow) { m in
             Primitives.blob(into: &m, center: Float3(0, 59.5, 0), radius: Float3(0.6, 0.6, 0.6), color: Float3(0.9, 0.15, 0.1))
         }
+        return m
+    }
+
+    /// Wooden observation tower (~24 m): four leaning legs, cross braces,
+    /// landings and a roofed lookout above the treetops.
+    static func tower() -> Mesh {
+        var m = Mesh()
+        let wood = Float3(0.46, 0.33, 0.21), dark = Float3(0.30, 0.21, 0.14), roof = Float3(0.22, 0.20, 0.19)
+        let h: Float = 21, b: Float = 3.4, t: Float = 2.0
+        func corner(_ i: Int, _ y: Float) -> Float3 {
+            let r = b + (t - b) * (y / h)
+            let sx: Float = i == 0 || i == 3 ? -1 : 1, sz: Float = i < 2 ? -1 : 1
+            return Float3(sx * r, y, sz * r)
+        }
+        for i in 0..<4 {
+            Primitives.tube(into: &m, from: corner(i, -1.5), to: corner(i, h + 1.2), radius: 0.22, sides: 6, color: wood)
+        }
+        // braces and landings every 5.25 m
+        let levels = 4
+        for l in 0...levels {
+            let y = Float(l) * h / Float(levels)
+            for i in 0..<4 {
+                let a = corner(i, y), c = corner((i + 1) % 4, y)
+                Primitives.tube(into: &m, from: a, to: c, radius: 0.12, sides: 4, color: dark)
+                if l < levels {
+                    let a2 = corner((i + 1) % 4, y + h / Float(levels))
+                    Primitives.tube(into: &m, from: a, to: a2, radius: 0.09, sides: 4, color: dark)
+                }
+            }
+            if l > 0 && l < levels {
+                let r = b + (t - b) * (y / h) - 0.2
+                Primitives.box(into: &m, min: Float3(-r, y - 0.15, -r), max: Float3(0, y, 0), color: wood, bottom: true)
+            }
+        }
+        // lookout: floor, railing and a pyramid roof
+        let top = h, r: Float = 2.6
+        Primitives.box(into: &m, min: Float3(-r, top - 0.25, -r), max: Float3(r, top, r), color: wood, bottom: true)
+        for (a, c) in [(Float3(-r, 0, -r), Float3(r, 0, -r)), (Float3(r, 0, -r), Float3(r, 0, r)),
+                       (Float3(r, 0, r), Float3(-r, 0, r)), (Float3(-r, 0, r), Float3(-r, 0, -r))] {
+            Primitives.tube(into: &m, from: a + Float3(0, top + 1.1, 0), to: c + Float3(0, top + 1.1, 0), radius: 0.07, sides: 4, color: dark)
+            Primitives.tube(into: &m, from: a + Float3(0, top, 0), to: a + Float3(0, top + 2.6, 0), radius: 0.1, sides: 4, color: dark)
+        }
+        Primitives.frustum(into: &m, center: Float3(0, top + 2.6, 0), bottomRadius: r * 1.55, topRadius: 0, height: 2.0, sides: 4, color: roof)
+        Primitives.frustum(into: &m, center: Float3(0, top + 2.6, 0), bottomRadius: r * 1.55, topRadius: 0, height: -0.01, sides: 4, color: roof)
+        return m
+    }
+
+    /// Tall guyed TV mast (~150 m), red and white, with antenna platforms,
+    /// a service building and warning lights that glow at night.
+    static func tvMast() -> Mesh {
+        var m = Mesh()
+        let grey = Float3(0.55, 0.55, 0.56), steel = Float3(0.62, 0.63, 0.65)
+        let sections = 10, sh: Float = 14
+        for i in 0..<sections {
+            let y0 = Float(i) * sh - 1
+            let r0 = 2.0 - Float(i) * 0.07, r1 = 2.0 - Float(i + 1) * 0.07
+            Primitives.frustum(into: &m, center: Float3(0, y0, 0), bottomRadius: r0, topRadius: r1, height: sh, sides: 3,
+                               color: i % 2 == 0 ? red : white)
+        }
+        let top = Float(sections) * sh - 1
+        // antenna platforms
+        for y in [Float(62), 104] {
+            Primitives.frustum(into: &m, center: Float3(0, y, 0), bottomRadius: 4.2, topRadius: 4.2, height: 1.2, sides: 8, color: steel, capTop: true)
+            Primitives.frustum(into: &m, center: Float3(0, y, 0), bottomRadius: 4.2, topRadius: 0, height: -0.01, sides: 8, color: steel)
+            for k in 0..<3 {
+                let a = Float(k) / 3 * 2 * .pi + 0.5
+                Primitives.box(into: &m, min: Float3(cos(a) * 3.6 - 0.5, y + 1.2, -sin(a) * 3.6 - 0.5),
+                               max: Float3(cos(a) * 3.6 + 0.5, y + 4.5, -sin(a) * 3.6 + 0.5), color: white)
+            }
+        }
+        // whip antenna on top
+        Primitives.frustum(into: &m, center: Float3(0, top, 0), bottomRadius: 0.6, topRadius: 0.25, height: 16, sides: 6, color: white)
+        // guy wires to three anchors, from three heights
+        for k in 0..<3 {
+            let a = Float(k) / 3 * 2 * .pi + .pi / 6
+            let anchor = Float3(cos(a) * 58, -1.5, -sin(a) * 58)
+            Primitives.box(into: &m, min: anchor + Float3(-1.2, 0, -1.2), max: anchor + Float3(1.2, 2.2, 1.2), color: grey)
+            for y in [Float(45), 90, 132] {
+                Primitives.tube(into: &m, from: anchor + Float3(0, 2, 0), to: Float3(cos(a) * 1.2, y, -sin(a) * 1.2), radius: 0.09, sides: 3, color: steel)
+            }
+        }
+        // service building
+        Primitives.box(into: &m, min: Float3(5, -1.5, -4), max: Float3(14, 3.6, 4), color: grey)
+        Primitives.box(into: &m, min: Float3(4.7, 3.6, -4.3), max: Float3(14.3, 4.0, 4.3), color: Float3(0.30, 0.30, 0.32), bottom: true)
+        m.with(.glow) { m in
+            for y in [Float(48), 90, top + 15.5] {
+                Primitives.blob(into: &m, center: Float3(0, y, 0), radius: Float3(0.9, 0.9, 0.9), color: Float3(0.9, 0.15, 0.1))
+            }
+        }
+        return m
+    }
+
+    /// Summer farm: three log cabins around a yard, with a fence.
+    static func fabod() -> Mesh {
+        var m = Mesh()
+        let log = Float3(0.40, 0.27, 0.18), roof = Float3(0.26, 0.30, 0.20) // turf roof
+        let cabin = Primitives.cottage(roofColor: roof)
+        var logCabin = cabin
+        for i in logCabin.colors.indices where logCabin.colors[i].x > 0.5 && logCabin.colors[i].y < 0.2 {
+            logCabin.colors[i] = log // red walls → weathered logs
+        }
+        m.append(cabin, transform: MeshTransform(translation: Float3(0, 0, -7), yaw: 0))
+        m.append(logCabin, transform: MeshTransform(translation: Float3(-11, 0, 3), yaw: .pi / 2, uniformScale: 0.8))
+        m.append(logCabin, transform: MeshTransform(translation: Float3(10, 0, 4), yaw: -.pi / 2, uniformScale: 0.7))
+        // gärdsgård-style fence along the front
+        let fence = Float3(0.52, 0.45, 0.36)
+        for k in 0..<9 {
+            let x = Float(k) * 3 - 12
+            Primitives.tube(into: &m, from: Float3(x, -0.5, 12), to: Float3(x + 1.2, 1.4, 12), radius: 0.07, sides: 4, color: fence)
+            Primitives.tube(into: &m, from: Float3(x + 1.2, -0.5, 12), to: Float3(x, 1.4, 12), radius: 0.07, sides: 4, color: fence)
+        }
+        Primitives.tube(into: &m, from: Float3(-12, 0.8, 12), to: Float3(15, 0.8, 12), radius: 0.06, sides: 4, color: fence)
         return m
     }
 

@@ -27,6 +27,25 @@ public struct RouteSegment: Codable, Sendable, Identifiable, Equatable {
     public var length: Double { endDistance - startDistance }
 }
 
+/// A landmark a route places itself (a tower at the top of its signature
+/// climb, a mast on the summit), resolved to a distance along the road.
+public struct RouteFeature: Sendable, Equatable {
+    public var kind: Landmark.Kind
+    public var name: String
+    public var routeDistance: Double
+    /// -1 left, +1 right of the direction of travel, 0 = the higher side.
+    public var side: Double
+    /// Metres from the road centre line.
+    public var offset: Double
+    public init(kind: Landmark.Kind, name: String, routeDistance: Double, side: Double, offset: Double) {
+        self.kind = kind
+        self.name = name
+        self.routeDistance = routeDistance
+        self.side = side
+        self.offset = offset
+    }
+}
+
 /// A position along a route.
 public struct RouteSample: Sendable, Equatable {
     /// World position of the road centre (x, y = elevation, z).
@@ -61,11 +80,17 @@ public struct Route: Sendable, Identifiable {
     /// Water surface height for scenery (nil = no lakes).
     public let waterLevel: Double?
     public let surface: RoadSurface
+    /// Landmarks the route places itself.
+    public let features: [RouteFeature]
+    /// Thins trees, bushes and ground cover on big worlds so they stay within
+    /// the memory budget (1 = normal).
+    public let sceneryDensity: Double
 
     public init(
         id: String, name: String, summary: String, theme: SceneryTheme, isLoop: Bool, seed: UInt64,
         spacing: Double, points: [Vec3], grades: [Double], headings: [Vec2], length: Double,
-        totalAscent: Double, segments: [RouteSegment], waterLevel: Double?, surface: RoadSurface = .asphalt
+        totalAscent: Double, segments: [RouteSegment], waterLevel: Double?, surface: RoadSurface = .asphalt,
+        features: [RouteFeature] = [], sceneryDensity: Double = 1
     ) {
         self.id = id
         self.name = name
@@ -82,6 +107,8 @@ public struct Route: Sendable, Identifiable {
         self.segments = segments
         self.waterLevel = waterLevel
         self.surface = surface
+        self.features = features
+        self.sceneryDensity = sceneryDensity
     }
 
     public var minElevation: Double { points.map(\.y).min() ?? 0 }

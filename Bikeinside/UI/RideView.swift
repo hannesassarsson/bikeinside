@@ -653,6 +653,9 @@ struct LandmarkChip: View {
         case .summit: return "flag.fill"
         case .village: return "house.fill"
         case .farmland: return "leaf.fill"
+        case .tower: return "binoculars.fill"
+        case .tvMast: return "antenna.radiowaves.left.and.right"
+        case .fabod: return "house.fill"
         }
     }
 }

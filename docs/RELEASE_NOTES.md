@@ -6,6 +6,12 @@ Första gången: Systeminställningar → Integritet och säkerhet → *Öppna �
 Kräver macOS 15 (Sequoia) eller senare och en smart trainer med Bluetooth (FTMS) – eller cykla med tangentbordet för att prova.
 
 ### Nytt
+- Fem nya världar med egna signaturbackar:
+  - Långbacken: 3,2 km snörrak stigning på 7 % med utsiktstornet i toppen
+  - Mastberget: spelets största klättring, nästan 350 höjdmeter i tre breda serpentiner upp till tv-masten
+  - Höga kusten: en hög klippö med branter över havet och tre riktiga backar
+  - Fäbodvägen: grusväg upp till fäboden på åsen
+  - Storsjöleden: tre mil runt en stor sjö, med Väggen – knappt en kilometer upp mot elva procent
 - Personlig coach under åkningen: säger till inför backar och spurter (och vilken växel), om kadensen, när du ligger under eller över målet, om ryttare runt dig, när du ska dricka och hur långt du kommit. Välj hur pratglad den är under Profil
 - Pedly uppdaterar sig själv: ett klick i sidomenyn när en ny version finns (stabila versioner eller testbyggen, välj under Profil)
 - Ny värld: Serpentinen – sju hårnålskurvor uppför en bergssida

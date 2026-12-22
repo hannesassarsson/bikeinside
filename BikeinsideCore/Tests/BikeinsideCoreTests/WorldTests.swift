@@ -87,10 +87,18 @@ import Testing
         #expect(!world.terrain.clearings.isEmpty, "no open zones")
         switch route.theme {
         case .coast: #expect(world.landmarks.contains { $0.kind == .lighthouse })
-        case .mountain: #expect(world.landmarks.contains { $0.kind == .mast })
+        case .mountain: #expect(world.landmarks.contains { $0.kind == .mast || $0.kind == .tvMast })
         case .forest, .lake:
             #expect(world.rotors.count >= 1)
             #expect(world.landmarks.contains { $0.kind == .church } || route.length < 3200)
+        }
+        // every landmark the route asks for is there, beside the road and clear of trees
+        for f in route.features {
+            let l = try #require(world.landmarks.first { $0.kind == f.kind && $0.name == f.name })
+            let s = route.sample(at: f.routeDistance)
+            let d = (Vec2(Double(l.position.x), Double(l.position.z)) - s.position.xz).length
+            #expect(abs(d - f.offset) < 1)
+            #expect(world.terrain.roadDistance(x: Double(l.position.x), z: Double(l.position.z), route: route) > Terrain.roadHalfWidth + 4)
         }
         // landmarks sit on the ground, in order along the route
         for l in world.landmarks {

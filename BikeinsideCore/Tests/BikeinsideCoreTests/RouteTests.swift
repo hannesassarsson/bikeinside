@@ -7,7 +7,7 @@ import Testing
         let bp = try #require(RouteLibrary.blueprint(id: id))
         let r = RouteBuilder.build(bp)
         print("[route] \(r.name): \(Int(r.length)) m, +\(Int(r.totalAscent)) m, maxGrade \(String(format: "%.1f", r.maxGrade * 100))%, minGrade \(String(format: "%.1f", (r.grades.min() ?? 0) * 100))%, segments \(r.segments.map { "\($0.name) \(Int($0.length))m \(String(format: "%.1f", r.averageGrade(from: $0.startDistance, to: $0.endDistance) * 100))%" })")
-        #expect(r.length > 5_000 && r.length < 25_000)
+        #expect(r.length > 5_000 && r.length < 32_000)
         #expect(abs(r.spacing - 2) < 0.05)
         #expect(r.maxGrade < 0.12)
         #expect((r.grades.min() ?? 0) > -0.12)
@@ -24,6 +24,62 @@ import Testing
         }
         if let w = r.waterLevel { #expect(r.minElevation >= w + 2 - 1e-9) }
         #expect(r.segments.contains { $0.kind == .climb })
+    }
+
+    /// The road never runs into itself: parts of the loop that are far apart
+    /// along the road are also far apart on the map (hairpin legs included).
+    @Test(arguments: RouteLibrary.all.map(\.id))
+    func roadNeverRunsIntoItself(id: String) throws {
+        let r = RouteBuilder.build(try #require(RouteLibrary.blueprint(id: id)))
+        let n = r.points.count, step = 4
+        let apart = Int(200 / r.spacing)
+        var closest = Double.infinity
+        for i in stride(from: 0, to: n, by: step) {
+            for j in stride(from: i + apart, to: n, by: step) where n - (j - i) > apart {
+                closest = min(closest, (r.points[i].xz - r.points[j].xz).length)
+            }
+        }
+        #expect(closest > 45, "\(r.name): two parts of the road only \(Int(closest)) m apart")
+    }
+
+    /// Signature landmarks sit at the top of the climb they belong to, both ways round.
+    @Test(arguments: ["langbacken", "mastberget", "fabodvagen", "hogakusten"])
+    func featuresSitAtTheTop(id: String) throws {
+        for routeId in [id, id + RouteLibrary.reversedSuffix] {
+            let r = RouteBuilder.build(try #require(RouteLibrary.blueprint(id: routeId)))
+            #expect(r.features.count == 1)
+            for f in r.features {
+                let e = r.sample(at: f.routeDistance).elevation
+                // the highest road within 500 m either side
+                var top = e
+                for d in stride(from: -500.0, through: 500, by: 10) { top = max(top, r.sample(at: f.routeDistance + d).elevation) }
+                #expect(top - e < 0.5, "\(routeId): \(f.name) is \(top - e) m below the top")
+                // and the end of a detected climb is close by (forwards), or the start (reversed)
+                let nearClimb = r.segments.contains { $0.kind == .climb && (abs($0.endDistance - f.routeDistance) < 400 || abs($0.startDistance - f.routeDistance) < 400) }
+                #expect(nearClimb || routeId.hasSuffix(RouteLibrary.reversedSuffix), "\(routeId): \(f.name) not at a climb")
+            }
+        }
+    }
+
+    @Test func signatureClimbsAreWhatTheySayTheyAre() throws {
+        func climb(_ route: String, _ name: String) throws -> (length: Double, grade: Double, gain: Double) {
+            let r = RouteBuilder.build(try #require(RouteLibrary.blueprint(id: route)))
+            let c = try #require(r.segments.first { $0.name == name })
+            let gain = r.sample(at: c.endDistance).elevation - r.sample(at: c.startDistance).elevation
+            return (c.length, gain / c.length, gain)
+        }
+        // Långbacken: the ramp is long and steady
+        let lb = try climb("langbacken", "Långbacken")
+        #expect(lb.length > 3_000 && lb.gain > 200 && lb.grade > 0.055)
+        // Mastberget: the biggest climb in the game
+        let mb = try climb("mastberget", "Mastbacken")
+        #expect(mb.gain > 320)
+        // Väggen: short and steep
+        let w = try climb("storsjoleden", "Väggen")
+        #expect(w.length < 1_100 && w.grade > 0.07)
+        let r = RouteBuilder.build(RouteLibrary.storsjoleden)
+        let steepest = r.grades.max() ?? 0
+        #expect(steepest > 0.10 && steepest < 0.12)
     }
 
     @Test func sampleWrapsOnLoop() {
