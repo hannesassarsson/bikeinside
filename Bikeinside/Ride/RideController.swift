@@ -319,7 +319,8 @@ final class RideController {
         brainClock += dt
         if brainClock >= 1, isLoaded {
             brainClock = 0
-            let lm = nextLandmark().map { RideCoach.Landmark(name: $0.name, meters: $0.meters) }
+            // summits are already announced by the climb lines ("Toppen om 250 meter")
+            let lm = nextLandmark().flatMap { $0.kind == .summit ? nil : RideCoach.Landmark(name: $0.name, meters: $0.meters) }
             if let line = brain.update(engine: engine, landmark: lm) { speak(line) }
         }
         for e in engine.drainEvents() {
