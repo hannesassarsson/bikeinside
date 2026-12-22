@@ -4,11 +4,11 @@ import Testing
 
 @Suite struct RideCoachTests {
     /// Rides a route with a simple rider model and returns what the coach said (time, line).
-    func ride(_ id: String, minutes: Double, workout: Workout? = nil, erg: Bool = false,
+    func ride(_ id: String, route given: Route? = nil, minutes: Double, workout: Workout? = nil, erg: Bool = false,
               cadence: @escaping (RideEngine) -> Double = { _ in 88 },
               power: @escaping (RideEngine) -> Double = { e in e.workoutStatus?.targetWatts ?? 200 },
               chattiness: RideCoach.Chattiness = .normal) -> [(Double, CoachLine)] {
-        let route = RouteBuilder.build(RouteLibrary.blueprint(id: id)!)
+        let route = given ?? RouteBuilder.build(RouteLibrary.blueprint(id: id)!)
         let mode: RideMode = workout.map { .workout($0) } ?? .freeRide
         let e = RideEngine(config: .init(route: route, rider: RiderProfile(weightKg: 75, ftp: 250, maxHeartRate: 190), mode: mode,
                                          ergEnabled: erg, bots: BotProfile.group(wattsPerKg: 2.7, count: 4, seed: 7)))
@@ -43,6 +43,20 @@ import Testing
         }
         // roughly one remark a minute or two, not a torrent
         #expect(lines.count > 8 && lines.count < 60)
+    }
+
+    @Test func coachesAClimbRiddenOnItsOwn() throws {
+        let r = try #require(RouteLibrary.climbChallenge(id: "backe-mastberget-climb-0"))
+        let lines = ride("", route: r, minutes: 32, power: { _ in 230 })
+        for (t, l) in lines { print(String(format: "[climb] %5.0fs %@ %@", t, l.topic.rawValue, l.text)) }
+        #expect(lines.first?.1.topic == .welcome)
+        #expect(lines.first?.1.text.contains("Mastbacken") == true)
+        #expect(lines.contains { $0.1.topic == .climbAhead && $0.1.text.contains("HC-backe") })
+        #expect(lines.contains { $0.1.topic == .climbPacing && $0.1.text.contains("220 watt") })
+        #expect(lines.contains { $0.1.topic == .climbSteep })
+        #expect(lines.contains { $0.1.topic == .climbTop })
+        // no "halfway round the loop" talk on a climb ride
+        #expect(!lines.contains { $0.1.topic == .halfway })
     }
 
     @Test func climbIsAnnouncedBeforeItStarts() {

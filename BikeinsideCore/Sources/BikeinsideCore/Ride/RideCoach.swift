@@ -3,7 +3,7 @@ import Foundation
 /// One thing the coach says.
 public struct CoachLine: Equatable, Sendable {
     public enum Topic: String, Sendable, CaseIterable {
-        case welcome, climbAhead, climbHalf, climbTop, climbCadence, crest, descentSpin
+        case welcome, climbAhead, climbHalf, climbTop, climbCadence, crest, descentSpin, climbPacing, climbSteep
         case sprintAhead, cadenceLow, cadenceHigh, overTarget, underTarget, intervalHalf
         case drafting, riderAhead, riderBehind, heartRate, drink, fuel
         case halfway, lastKilometer, milestone, landmark, encourage
@@ -63,6 +63,7 @@ public struct RideCoach: Sendable {
     private var wasOnClimb: String?
     private var gapHistory: [(t: Double, name: String, gap: Double)] = []
     private var grindCount: [String: Int] = [:]
+    private var steepCache: [String: (distance: Double, grade: Double)] = [:]
 
     public init(chattiness: Chattiness = .normal) {
         self.chattiness = chattiness
@@ -101,8 +102,17 @@ public struct RideCoach: Sendable {
         // Welcome
         if now > 3, fresh("welcome") {
             let km = CoachFormat.oneDecimal(route.length / 1000)
+            let challenge = route.finishDistance != nil ? route.segments.first { $0.kind == .climb } : nil
             if let w = ws?.workout {
                 add(.welcome, ["Välkommen! Dagens pass är \(w.name), \(Self.minutes(w.duration)). Jag säger till inför backar och spurter, och hjälper dig hålla målen."])
+            } else if let c = challenge {
+                let g = Int((route.averageGrade(from: c.startDistance, to: c.endDistance) * 100).rounded())
+                let len = c.length >= 1000 ? "\(CoachFormat.oneDecimal(c.length / 1000)) kilometer" : "\(Int((c.length / 50).rounded()) * 50) meter"
+                let to = max(50, Int(((c.startDistance - pos) / 50).rounded()) * 50)
+                add(.welcome, [
+                    "Välkommen till \(c.name)! \(len) uppför med \(g) procent i snitt. Backen börjar om \(to) meter, rulla lugnt dit.",
+                    "Dags för \(c.name): \(len) och \(g) procent. Värm upp benen de första \(to) metrarna, sen gäller det.",
+                ])
             } else {
                 add(.welcome, [
                     "Välkommen till \(route.name)! \(km) kilometer och \(Int(route.totalAscent)) höjdmeter. Börja lugnt så benen hinner bli varma.",
@@ -125,9 +135,12 @@ public struct RideCoach: Sendable {
                 let gearTip = erg
                     ? "ERG sköter motståndet, håll bara kadensen uppe."
                     : "Lägg dig i en lättare växel innan det blir brant, så håller du kadensen uppe."
+                let gain = route.sample(at: seg.endDistance).elevation - route.sample(at: seg.startDistance).elevation
+                let cat = ClimbCategory.of(gain: gain, averageGrade: gain / seg.length)
+                let big = cat <= .cat1 ? " Det är en \(cat.label)-backe, börja lugnare än du tror." : ""
                 add(.climbAhead, urgent: true, [
-                    "Om \(inM) börjar \(seg.name), \(len) på \(g) procent. \(gearTip)",
-                    "Backe snart: \(seg.name) om \(inM). \(len), \(g) procent i snitt. \(gearTip)",
+                    "Om \(inM) börjar \(seg.name), \(len) på \(g) procent.\(big) \(gearTip)",
+                    "Backe snart: \(seg.name) om \(inM). \(len), \(g) procent i snitt.\(big) \(gearTip)",
                 ])
             }
             if seg.kind == .sprint, ahead > 0, ahead <= 260, fresh("sprint-\(lap)-\(seg.id)") {
@@ -145,6 +158,23 @@ public struct RideCoach: Sendable {
         if let a = e.activeSegment, a.segment.kind == .climb {
             wasOnClimb = a.segment.id
             let left = (1 - a.progress) * a.segment.length
+            // a pace to hold on long climbs when riding freely
+            if ws == nil, a.segment.length > 1200, a.progress < 0.15, fresh("pace-\(lap)-\(a.segment.id)") {
+                let w = Int((e.config.rider.ftp * (a.segment.length > 3000 ? 0.88 : 0.95) / 5).rounded()) * 5
+                add(.climbPacing, [
+                    "Hitta en fart du orkar hela vägen upp. Runt \(w) watt är lagom för dig här.",
+                    "Lång backe. Lägg dig runt \(w) watt och spara krutet till sista biten.",
+                ])
+            }
+            // warn before the steepest part
+            let steep = steepest(of: a.segment, on: route)
+            let toSteep = steep.distance - pos
+            if steep.grade >= 0.085, toSteep > 50, toSteep < 200, fresh("steep-\(lap)-\(a.segment.id)") {
+                let pct = Int((steep.grade * 100).rounded())
+                add(.climbSteep, urgent: true, erg
+                    ? ["Brantaste biten kommer nu, upp mot \(pct) procent. Håll kadensen.", "Nu blir det brant, \(pct) procent. Korta, snabba tramptag."]
+                    : ["Brantaste biten kommer nu, upp mot \(pct) procent. Växla ner i tid.", "Nu blir det brant, \(pct) procent. Lättare växel innan det tar i."])
+            }
             if a.segment.length > 600, a.progress >= 0.5, a.progress < 0.6, fresh("climbhalf-\(lap)-\(a.segment.id)") {
                 add(.climbHalf, ["Halvvägs uppför \(a.segment.name). Fin rytm, fortsätt så.", "Halva \(a.segment.name) avklarad. Andas djupt och håll tempot."])
             }
@@ -249,7 +279,8 @@ public struct RideCoach: Sendable {
         let km = Int(e.distance / 1000)
         let goal = route.finishDistance ?? route.length
         if route.isLoop == false || route.finishDistance != nil || lap == 0 {
-            if e.distance >= goal / 2, goal > 4000, fresh("halfway") {
+            // a climb ride has its own halfway call on the climb
+            if e.distance >= goal / 2, goal > 4000, route.finishDistance == nil, fresh("halfway") {
                 add(.halfway, ["Halvvägs! \(CoachFormat.oneDecimal((goal - e.distance) / 1000)) kilometer kvar.", "Halva vägen avklarad. Snyggt!"])
             }
             if goal - e.distance <= 1000, goal - e.distance > 900, fresh("lastkm") {
@@ -275,6 +306,20 @@ public struct RideCoach: Sendable {
         }
 
         return choose(candidates, now: now)
+    }
+
+    /// Where a climb is steepest (cached per climb).
+    private mutating func steepest(of seg: RouteSegment, on route: Route) -> (distance: Double, grade: Double) {
+        if let c = steepCache[seg.id] { return c }
+        var best = (distance: seg.startDistance, grade: -1.0)
+        var d = seg.startDistance
+        while d <= seg.endDistance {
+            let g = route.sample(at: d).grade
+            if g > best.grade { best = (d, g) }
+            d += 10
+        }
+        steepCache[seg.id] = best
+        return best
     }
 
     // MARK: Pacing the talk
