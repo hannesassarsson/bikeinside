@@ -85,12 +85,14 @@ public struct Route: Sendable, Identifiable {
     /// Thins trees, bushes and ground cover on big worlds so they stay within
     /// the memory budget (1 = normal).
     public let sceneryDensity: Double
+    /// Where the ride ends on a loop (a climb ridden on its own); nil = ride on.
+    public let finishDistance: Double?
 
     public init(
         id: String, name: String, summary: String, theme: SceneryTheme, isLoop: Bool, seed: UInt64,
         spacing: Double, points: [Vec3], grades: [Double], headings: [Vec2], length: Double,
         totalAscent: Double, segments: [RouteSegment], waterLevel: Double?, surface: RoadSurface = .asphalt,
-        features: [RouteFeature] = [], sceneryDensity: Double = 1
+        features: [RouteFeature] = [], sceneryDensity: Double = 1, finishDistance: Double? = nil
     ) {
         self.id = id
         self.name = name
@@ -109,6 +111,7 @@ public struct Route: Sendable, Identifiable {
         self.surface = surface
         self.features = features
         self.sceneryDensity = sceneryDensity
+        self.finishDistance = finishDistance
     }
 
     public var minElevation: Double { points.map(\.y).min() ?? 0 }

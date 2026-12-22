@@ -387,8 +387,8 @@ public final class RideEngine {
         speed = CyclingPhysics.step(speed: speed, power: p, grade: grade, dt: dt, params: params, draftFactor: draftFactor)
         let previous = distance
         distance += speed * dt
-        if !route.isLoop && distance >= route.length {
-            distance = route.length
+        if let end = route.finishDistance ?? (route.isLoop ? nil : route.length), distance >= end {
+            distance = end
             speed = 0
             if !reachedEnd {
                 reachedEnd = true

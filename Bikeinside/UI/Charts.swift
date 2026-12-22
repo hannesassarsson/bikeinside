@@ -10,7 +10,12 @@ struct ElevationProfileView: View {
 
     var body: some View {
         Canvas { ctx, size in
-            let profile = route.elevationProfile(count: max(Int(size.width / 2), 20))
+            // a climb ridden on its own shows only foot to finish, not the whole loop
+            let span = route.finishDistance ?? route.length
+            let count = max(Int(size.width / 2), 20)
+            let profile = route.finishDistance == nil ? route.elevationProfile(count: count)
+                : (0..<count).map { route.sample(at: span * Double($0) / Double(count - 1)).elevation }
+            let scale = route.length / span // route fractions → chart fractions
             let lo = (profile.min() ?? 0), hi = (profile.max() ?? 1)
             let range = max(hi - lo, 30) // keep flat routes looking flat
             func pt(_ i: Int) -> CGPoint {
@@ -33,8 +38,8 @@ struct ElevationProfileView: View {
 
             // segments
             for seg in route.segments {
-                let x0 = seg.startDistance / route.length * size.width
-                let x1 = seg.endDistance / route.length * size.width
+                let x0 = min(seg.startDistance / span, 1) * size.width
+                let x1 = min(seg.endDistance / span, 1) * size.width
                 let c: Color = seg.kind == .climb ? Theme.accent : Theme.good
                 ctx.fill(Path(CGRect(x: x0, y: size.height - 3, width: max(x1 - x0, 2), height: 3)), with: .color(c))
             }
@@ -44,8 +49,8 @@ struct ElevationProfileView: View {
                 let p = pt(i)
                 ctx.fill(Path(ellipseIn: CGRect(x: p.x - r, y: p.y - r, width: 2 * r, height: 2 * r)), with: .color(c))
             }
-            for o in others { marker(o, .white.opacity(0.75), 3) }
-            if let f = fraction {
+            for o in others where o * scale <= 1 { marker(o * scale, .white.opacity(0.75), 3) }
+            if let f = fraction.map({ $0 * scale }) {
                 let i = Int((Interp.clamp(f, 0, 1) * Double(profile.count - 1)).rounded())
                 let p = pt(i)
                 ctx.stroke(Path { $0.move(to: CGPoint(x: p.x, y: 0)); $0.addLine(to: CGPoint(x: p.x, y: size.height)) },

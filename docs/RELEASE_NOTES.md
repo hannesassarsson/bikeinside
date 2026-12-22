@@ -6,6 +6,7 @@ Första gången: Systeminställningar → Integritet och säkerhet → *Öppna �
 Kräver macOS 15 (Sequoia) eller senare och en smart trainer med Bluetooth (FTMS) – eller cykla med tangentbordet för att prova.
 
 ### Nytt
+- Backar: alla 22 backar i spelet med kategori (Kat 4 till HC), profil, din bästa tid och ungefärlig tid i din fart. Cykla en backe på egen hand – start vid foten, mål på toppen, tiden räknas på backens topplista
 - Fem nya världar med egna signaturbackar:
   - Långbacken: 3,2 km snörrak stigning på 7 % med utsiktstornet i toppen
   - Mastberget: spelets största klättring, nästan 350 höjdmeter i tre breda serpentiner upp till tv-masten

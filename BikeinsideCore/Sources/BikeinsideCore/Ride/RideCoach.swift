@@ -247,11 +247,12 @@ public struct RideCoach: Sendable {
 
         // Distance milestones
         let km = Int(e.distance / 1000)
-        if route.isLoop == false || lap == 0 {
-            if e.distance >= route.length / 2, route.length > 4000, fresh("halfway") {
-                add(.halfway, ["Halvvägs! \(CoachFormat.oneDecimal((route.length - e.distance) / 1000)) kilometer kvar.", "Halva vägen avklarad. Snyggt!"])
+        let goal = route.finishDistance ?? route.length
+        if route.isLoop == false || route.finishDistance != nil || lap == 0 {
+            if e.distance >= goal / 2, goal > 4000, fresh("halfway") {
+                add(.halfway, ["Halvvägs! \(CoachFormat.oneDecimal((goal - e.distance) / 1000)) kilometer kvar.", "Halva vägen avklarad. Snyggt!"])
             }
-            if route.length - e.distance <= 1000, route.length - e.distance > 900, fresh("lastkm") {
+            if goal - e.distance <= 1000, goal - e.distance > 900, fresh("lastkm") {
                 add(.lastKilometer, urgent: true, ["Sista kilometern!", "En kilometer kvar. Ge det du har kvar!"])
             }
         }

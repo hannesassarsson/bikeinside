@@ -15,6 +15,7 @@ struct HomeView: View {
                     switch model.section {
                     case .ride: StartRideView()
                     case .workouts: WorkoutsView()
+                    case .climbs: ClimbsView()
                     case .history: HistoryView()
                     case .devices: DevicesView()
                     case .plan: PlanStatsView()

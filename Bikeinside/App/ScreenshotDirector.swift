@@ -68,7 +68,7 @@ final class ScreenshotDirector {
         }
         model.selectedRouteId = RouteLibrary.all[0].id
         model.screen = .home
-        for (name, section) in [("01-start", AppModel.Section.ride), ("02-pass", .workouts), ("03-enheter", .devices), ("04-profil", .profile)] {
+        for (name, section) in [("01-start", AppModel.Section.ride), ("02-pass", .workouts), ("02b-backar", .climbs), ("03-enheter", .devices), ("04-profil", .profile)] {
             model.section = section
             await wait(1.2)
             capture(name)
@@ -90,6 +90,7 @@ final class ScreenshotDirector {
             ("hogakusten", nil, .chase, true, .day, .summer),
             ("fabodvagen", nil, .chase, true, .day, .autumn),
             ("storsjoleden", nil, .chase, false, .day, .summer),
+            (ClimbCatalog.all.first { $0.name == "Högberget" }?.challengeRouteId ?? "hogakusten", nil, .chase, true, .day, .summer),
         ] + (gpxRouteId.map { [($0, nil, .chase, false, .day, .spring)] } ?? [])
         var lastController: RideController?
         for (i, tour) in tours.enumerated() {

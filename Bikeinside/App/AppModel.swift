@@ -13,13 +13,14 @@ final class AppModel {
     }
 
     enum Section: String, CaseIterable, Identifiable {
-        case ride, workouts, plan, leaderboards, history, devices, profile
+        case ride, workouts, climbs, plan, leaderboards, history, devices, profile
         var id: String { rawValue }
 
         var title: String {
             switch self {
             case .ride: return "Cykla"
             case .workouts: return "Träningspass"
+            case .climbs: return "Backar"
             case .history: return "Historik"
             case .devices: return "Enheter"
             case .plan: return "Plan & statistik"
@@ -32,6 +33,7 @@ final class AppModel {
             switch self {
             case .ride: return "bicycle"
             case .workouts: return "chart.bar.xaxis"
+            case .climbs: return "mountain.2"
             case .history: return "clock.arrow.circlepath"
             case .devices: return "antenna.radiowaves.left.and.right"
             case .plan: return "calendar"
@@ -107,6 +109,8 @@ final class AppModel {
         let r: Route
         if let imp = importedRoutes.first(where: { $0.id == id }), let built = try? GPXImport.buildRoute(imp) {
             r = built
+        } else if let climb = RouteLibrary.climbChallenge(id: id) {
+            r = climb
         } else {
             r = RouteBuilder.build(RouteLibrary.blueprint(id: id) ?? RouteLibrary.all[0])
         }
@@ -234,11 +238,18 @@ final class AppModel {
 
     func startRide() { startRide(settingsOverride: nil, event: nil) }
 
-    private func startRide(settingsOverride: AppSettings?, event: PedlyAccount.Event?, workout: Workout? = nil) {
+    /// Rides just one climb: starts at its foot in its world, finishes on the top.
+    /// Free riding (no workout), timed on the climb's own leaderboard.
+    func startClimb(_ climb: ClimbInfo) {
+        startRide(settingsOverride: nil, event: nil, routeOverride: route(id: climb.challengeRouteId), freeRide: true)
+    }
+
+    private func startRide(settingsOverride: AppSettings?, event: PedlyAccount.Event?, workout: Workout? = nil,
+                           routeOverride: Route? = nil, freeRide: Bool = false) {
         guard !isRiding else { return }
         let settings = settingsOverride ?? self.settings
-        let selectedWorkout = workout ?? self.selectedWorkout
-        let route = route(id: selectedRouteId + (reverseDirection && !isImported ? RouteLibrary.reversedSuffix : ""))
+        let selectedWorkout = freeRide ? nil : (workout ?? self.selectedWorkout)
+        let route = routeOverride ?? route(id: selectedRouteId + (reverseDirection && !isImported ? RouteLibrary.reversedSuffix : ""))
         profile = profile.sanitized()
         let mode: RideMode = selectedWorkout.map { .workout($0) } ?? .freeRide
         let bots = settings.paceGroup == .none ? [] : BotProfile.group(
