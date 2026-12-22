@@ -241,7 +241,9 @@ final class RideController {
         if case .workout(let w) = engine.config.mode {
             push(Banner(symbol: "figure.indoor.cycle", title: w.name, subtitle: "Börja trampa så startar passet", color: Theme.accent))
         } else {
-            push(Banner(symbol: "flag.checkered", title: route.name, subtitle: "\(Format.km(route.length)) km · \(Int(route.totalAscent)) höjdmeter per varv", color: Theme.accentSecondary))
+            let subtitle = route.finishDistance.map { "\(Format.km($0)) km till toppen · \(Int(route.totalAscent)) höjdmeter" }
+                ?? "\(Format.km(route.length)) km · \(Int(route.totalAscent)) höjdmeter per varv"
+            push(Banner(symbol: "flag.checkered", title: route.name, subtitle: subtitle, color: Theme.accentSecondary))
         }
     }
 
