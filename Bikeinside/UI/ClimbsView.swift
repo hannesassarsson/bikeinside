@@ -198,6 +198,7 @@ struct ClimbProfileChart: View {
 /// This week's featured climb, on the start page.
 struct WeeklyClimbCard: View {
     @Environment(AppModel.self) private var model
+    @State private var leaders: [LeaderboardService.Entry] = []
 
     var body: some View {
         let c = ClimbCatalog.climbOfTheWeek(for: .now)
@@ -216,6 +217,17 @@ struct WeeklyClimbCard: View {
                         .monospacedDigit()
                     Text(best.map { "Ditt bästa: \(Format.duration($0)). Slå det i veckan!" } ?? "Ny backe varje måndag. Hur snabbt tar du dig upp?")
                         .font(.system(size: 12)).foregroundStyle(Theme.textSecondary)
+                    if !leaders.isEmpty {
+                        HStack(spacing: 12) {
+                            ForEach(leaders.prefix(3)) { l in
+                                Text("\(l.rank). \(l.name) \(Format.duration(l.seconds))")
+                                    .font(.system(size: 11, weight: l.is_me ? .bold : .semibold))
+                                    .foregroundStyle(l.is_me ? Theme.accent : .white.opacity(0.85))
+                                    .monospacedDigit()
+                                    .lineLimit(1)
+                            }
+                        }
+                    }
                 }
                 .frame(minWidth: 220, alignment: .leading)
                 ClimbProfileChart(profile: c.profile, length: c.length)
@@ -229,5 +241,6 @@ struct WeeklyClimbCard: View {
                 }
             }
         }
+        .task(id: c.id) { leaders = await LeaderboardService.top(segmentId: c.id, club: nil, limit: 3) }
     }
 }
