@@ -148,6 +148,16 @@ final class ScreenshotDirector {
         // Summary of the last ride (fast-forward a bit more so there's data)
         if let c = lastController {
             for _ in 0..<6000 { c.frame(dt: 0.1) }
+            // a photo taken in the ride, as a rider would with P
+            await wait(2.0)
+            c.takePhoto()
+            c.frame(dt: 0.1)
+            await wait(2.5)
+            let photos = RidePhotos.photos(startDate: c.startDate, routeName: c.engine.route.name)
+            log("ride photos: \(photos.count) in \(c.photoFolder.path) · permission \(RidePhotos.hasPermission)")
+            if let last = photos.last {
+                try? FileManager.default.copyItem(at: last, to: dir.appendingPathComponent("10a-bild-under-turen.jpg"))
+            }
             c.finish(save: true)
             await wait(1.5)
             capture("10-sammanfattning")

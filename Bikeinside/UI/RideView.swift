@@ -47,6 +47,11 @@ struct RideView: View {
                     .zIndex(1)
             }
 
+            // camera flash after a photo you took yourself
+            PhotoFlash(trigger: controller.photoFlash)
+                .allowsHitTesting(false)
+                .zIndex(3)
+
             if controller.showEndConfirm {
                 EndRideDialog(controller: controller)
                     .transition(.opacity.combined(with: .scale(scale: 0.94)))
@@ -96,6 +101,7 @@ struct RideView: View {
         case "h", "?": controller.showHelp.toggle()
         case "j": controller.sendCheer(Cheer.presets[0])
         case "a": controller.autoPedal.toggle()
+        case "p": controller.takePhoto()
         case ".": controller.adjustStep(5)
         case ",": controller.adjustStep(-5)
         default: return .ignored
@@ -433,6 +439,16 @@ struct TopRightControls: View {
                     .contentTransition(.interpolate)
             }
             .help("Byt kamera (C eller 1–5)")
+            Button { controller.takePhoto() } label: {
+                HStack(spacing: 4) {
+                    Image(systemName: "camera.fill")
+                    if controller.photoCount > 0 {
+                        Text("\(controller.photoCount)").monospacedDigit().contentTransition(.numericText())
+                    }
+                }
+            }
+            .animation(Motion.snappy, value: controller.photoCount)
+            .help("Ta en bild (P). Bilderna sparas i Bilder → Pedly.")
             Button { controller.togglePause() } label: {
                 Image(systemName: controller.isPaused ? "play.fill" : "pause.fill")
             }
@@ -1243,7 +1259,7 @@ struct HelpPanel: View {
         let keys: [(String, String)] = [
             ("↑ / ↓", "Simulerad effekt ±10 W (shift ±50)"), ("← / →", "Virtuell växel lättare / tyngre"), ("Mellanslag", "Pausa / fortsätt"),
             ("C, 1–5", "Kameravinklar"), ("E", "ERG på/av"), ("+ / −", "Passintensitet ±5 %"),
-            ("N", "Hoppa till nästa steg"), ("J", "Skicka \"Heja!\" (online)"), ("A", "Autotramp av/på (test)"), (", .", "Bara detta intervall −/+ 5 W"), ("Esc", "Avsluta åkningen"), ("H", "Visa/dölj hjälp"),
+            ("N", "Hoppa till nästa steg"), ("J", "Skicka \"Heja!\" (online)"), ("A", "Autotramp av/på (test)"), ("P", "Ta en bild"), (", .", "Bara detta intervall −/+ 5 W"), ("Esc", "Avsluta åkningen"), ("H", "Visa/dölj hjälp"),
         ]
         LazyVGrid(columns: [GridItem(.fixed(110), alignment: .trailing), GridItem(.flexible(), alignment: .leading)], spacing: 6) {
             ForEach(keys.indices, id: \.self) { i in
@@ -1387,5 +1403,20 @@ struct WorkoutTimeline: View {
     private var stepCount: String {
         guard let i = status.stepIndex else { return "PASS" }
         return "STEG \(i + 1)/\(status.workout.steps.count)"
+    }
+}
+
+/// A brief white flash, like a camera shutter.
+struct PhotoFlash: View {
+    let trigger: Int
+    @State private var opacity = 0.0
+
+    var body: some View {
+        Color.white.opacity(opacity)
+            .ignoresSafeArea()
+            .onChange(of: trigger) {
+                opacity = 0.55
+                withAnimation(.easeOut(duration: 0.45)) { opacity = 0 }
+            }
     }
 }

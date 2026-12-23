@@ -34,8 +34,8 @@ enum TokenKeychain {
     }
 }
 
-/// Uploads FIT files to intervals.icu (free), which can forward to Garmin
-/// Connect, TrainingPeaks and others.
+/// Uploads FIT files to intervals.icu (free). Garmin Connect only takes files
+/// imported by hand or from Garmin partners.
 enum IntervalsUploader {
     enum UploadError: LocalizedError {
         case noKey

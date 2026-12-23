@@ -85,6 +85,7 @@ struct ProfileView: View {
                         .help("Hur ofta coachen kommenterar kadens, växlar, backar, spurter, mål och annat under åkningen.")
                         Toggle("Visa coachens repliker som text", isOn: $model.settings.coachCaptions)
                         Toggle("Ljudeffekter och vindljud", isOn: $model.settings.soundEffects)
+                        Toggle("Ta bilder automatiskt under åkningen (sparas i Bilder → Pedly)", isOn: $model.settings.ridePhotos)
                         Toggle("Tävla mot spöket (ditt snabbaste varv)", isOn: $model.settings.ghostEnabled)
                         Picker("Standardkamera", selection: $model.settings.cameraMode) {
                             ForEach(CameraMode.allCases) { Text($0.title).tag($0) }
@@ -213,7 +214,7 @@ struct AchievementsGrid: View {
     }
 }
 
-/// Free alternative to Strava's API: intervals.icu, which forwards to Garmin etc.
+/// Automatic upload to intervals.icu (free); from there it can be sent on to Strava.
 struct IntervalsCard: View {
     @Environment(AppModel.self) private var model
     @State private var keyInput = ""

@@ -27,6 +27,8 @@ struct AppSettings: Codable, Equatable {
     var weather: WeatherChoice = .auto
     var season: SeasonChoice = .auto
     var intervalsAutoUpload: Bool = false
+    /// Take photos automatically at the big moments of a ride.
+    var ridePhotos: Bool = true
     var graphicsQuality: WorldQuality = AppSettings.defaultQuality
     var showFPS: Bool = false
     /// Step graphics quality down after slow rides (and back up after smooth ones).
@@ -72,6 +74,7 @@ struct AppSettings: Codable, Equatable {
         weather = try c.decodeIfPresent(WeatherChoice.self, forKey: .weather) ?? d.weather
         season = try c.decodeIfPresent(SeasonChoice.self, forKey: .season) ?? d.season
         intervalsAutoUpload = try c.decodeIfPresent(Bool.self, forKey: .intervalsAutoUpload) ?? d.intervalsAutoUpload
+        ridePhotos = try c.decodeIfPresent(Bool.self, forKey: .ridePhotos) ?? d.ridePhotos
         graphicsQuality = try c.decodeIfPresent(WorldQuality.self, forKey: .graphicsQuality) ?? d.graphicsQuality
         showFPS = try c.decodeIfPresent(Bool.self, forKey: .showFPS) ?? d.showFPS
         autoQuality = try c.decodeIfPresent(Bool.self, forKey: .autoQuality) ?? d.autoQuality

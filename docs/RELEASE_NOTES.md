@@ -6,6 +6,7 @@ Första gången: Systeminställningar → Integritet och säkerhet → *Öppna �
 Kräver macOS 15 (Sequoia) eller senare och en smart trainer med Bluetooth (FTMS) – eller cykla med tangentbordet för att prova.
 
 ### Nytt
+- Bilder under turen: Pedly tar bilder automatiskt efter backar, spurter och personbästan (och var tolfte minut på lugna sträckor). Tryck P eller kameraknappen för egna bilder. De sparas i Bilder → Pedly och visas i sammanfattningen med Visa i Finder och Dela (AirDrop till telefonen). Första gången frågar macOS om skärminspelning
 - Veckans backe på startsidan: en ny backe varje måndag, samma för alla
 - Nya utmärkelser: Första backen, Hors catégorie, Bergsget och Backkungen
 - Backar: alla 22 backar i spelet med kategori (Kat 4 till HC), profil, din bästa tid och ungefärlig tid i din fart. Cykla en backe på egen hand – start vid foten, mål på toppen, tiden räknas på backens topplista

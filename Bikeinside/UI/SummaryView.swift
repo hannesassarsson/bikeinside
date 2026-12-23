@@ -199,6 +199,8 @@ struct SummaryView: View {
                         }
                     }
                 }
+
+                RidePhotosSection(record: record)
             }
             .padding(32)
             .frame(maxWidth: 1100)
@@ -349,6 +351,66 @@ struct ProgressionCard: View {
                     }
                 }
             }
+        }
+    }
+}
+
+/// Photos taken during the ride, with Finder and share buttons.
+struct RidePhotosSection: View {
+    let record: RideRecord
+    @State private var photos: [URL] = []
+    @State private var thumbs: [URL: NSImage] = [:]
+
+    var body: some View {
+        Group {
+            if !photos.isEmpty {
+                VStack(alignment: .leading, spacing: 12) {
+                    HStack {
+                        SectionTitle("Bilder från turen (\(photos.count))")
+                        Spacer()
+                        Button {
+                            NSWorkspace.shared.activateFileViewerSelecting(photos)
+                        } label: {
+                            Label("Visa i Finder", systemImage: "folder")
+                        }
+                        .buttonStyle(SecondaryButtonStyle())
+                        ShareLink(items: photos) {
+                            Label("Dela…", systemImage: "square.and.arrow.up")
+                        }
+                        .buttonStyle(SecondaryButtonStyle())
+                        .help("AirDrop till telefonen, Meddelanden, Bilder …")
+                    }
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 10) {
+                            ForEach(photos, id: \.self) { url in
+                                Button { NSWorkspace.shared.open(url) } label: {
+                                    ZStack {
+                                        RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Theme.cardFill)
+                                        if let img = thumbs[url] {
+                                            Image(nsImage: img).resizable().aspectRatio(contentMode: .fill)
+                                        } else {
+                                            ProgressView().controlSize(.small)
+                                        }
+                                    }
+                                    .frame(width: 240, height: 135)
+                                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                                }
+                                .buttonStyle(.plain)
+                                .hoverLift()
+                                .help(url.lastPathComponent)
+                                .task(id: url) {
+                                    if thumbs[url] == nil { thumbs[url] = await RidePhotos.thumbnail(url) }
+                                }
+                            }
+                        }
+                    }
+                    Text("Bilderna ligger i Bilder → Pedly. intervals.icu och Strava tar inte emot bilder från andra appar, så lägg till dem själv – enklast med AirDrop till telefonen och sedan i Strava-appen.")
+                        .font(.system(size: 11)).foregroundStyle(Theme.textSecondary)
+                }
+            }
+        }
+        .task(id: record.id) {
+            photos = RidePhotos.photos(startDate: record.startDate, routeName: record.routeName)
         }
     }
 }

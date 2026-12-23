@@ -1,3 +1,4 @@
+import AppKit
 import BikeinsideCore
 import Foundation
 import Observation
@@ -128,6 +129,13 @@ final class RideController {
     var averageFPS: Double? { fpsSamples.count >= 10 ? fpsSamples.reduce(0, +) / Double(fpsSamples.count) : nil }
     @ObservationIgnored private var lastCountdownTick: Int?
     @ObservationIgnored private var autoPedalPower = 0.0
+    @ObservationIgnored private var photoPlanner: RidePhotoPlanner
+    @ObservationIgnored private var photoPermissionWarned = false
+    @ObservationIgnored private var photoBusy = false
+    /// Photos saved this ride, and a counter that ticks on each manual one (for the flash).
+    private(set) var photoCount = 0
+    private(set) var photoFlash = 0
+    var photoFolder: URL { RidePhotos.folder(startDate: startDate, routeName: engine.route.name) }
     var ergEnabled: Bool {
         didSet { engine.setErgEnabled(ergEnabled) }
     }
@@ -189,6 +197,7 @@ final class RideController {
         coach = CoachAudio(voice: settings.voiceCoach, sounds: settings.soundEffects)
         brain = RideCoach(chattiness: settings.coachChattiness)
         showCoachCaptions = settings.coachCaptions
+        photoPlanner = RidePhotoPlanner(maxAutomatic: settings.ridePhotos ? 10 : 0)
         bluetooth.onControllerButton = { [weak self] b in self?.handleControllerButton(b) }
         multiplayer?.start()
         multiplayer?.onCheer = { [weak self] c in
@@ -329,6 +338,7 @@ final class RideController {
             handle(e)
             coach.handle(e, route: engine.route)
         }
+        if isLoaded { checkPhotos() }
 
         hudAccumulator += dt
         if hudAccumulator >= 0.1 {
@@ -400,6 +410,7 @@ final class RideController {
                 subtitle: s.kind == .climb ? "\(Format.km(s.length, decimals: 1)) km · \(Format.percent(grade)) snitt" : "\(Int(s.length)) m – ge allt!",
                 color: s.kind == .climb ? Theme.accent : Theme.good))
         case .segmentFinished(let r):
+            photoPlanner.note(.segmentFinished(personalBest: r.isPersonalBest), at: engine.elapsed)
             let moment = celebrateSegment(r)
             if publishTimes, !autoPedalUsed, let seg = engine.route.segments.first(where: { $0.id == r.segmentId }) {
                 let name = engine.config.rider.name, weight = engine.config.rider.weightKg, c = club
@@ -684,6 +695,41 @@ final class RideController {
     }
 
     func cycleCamera() { cameraMode = cameraMode.next }
+
+    /// Takes a photo right away (P or the camera button).
+    func takePhoto() {
+        photoPlanner.note(.manual, at: engine.elapsed)
+        pendingManualFlash = true
+    }
+
+    private func checkPhotos() {
+        let riding = !isPaused && engine.speed > 1
+        guard !photoBusy, photoPlanner.shouldCapture(at: engine.elapsed, riding: riding) else { return }
+        guard Motion.isScreenshotRun || RidePhotos.hasPermission else {
+            if !photoPermissionWarned {
+                photoPermissionWarned = true
+                RidePhotos.requestPermission()
+                push(Banner(symbol: "camera.fill", title: "Bilder behöver skärminspelning",
+                            subtitle: "Tillåt Pedly i Systeminställningar → Integritet och säkerhet → Skärm- och ljudinspelning",
+                            color: Theme.warn))
+            }
+            return
+        }
+        guard let window = NSApp.windows.first(where: { $0.isVisible && $0.isMainWindow }) ?? NSApp.mainWindow ?? NSApp.keyWindow
+        else { return }
+        let manualBefore = photoFlash
+        photoBusy = true
+        let folder = photoFolder, number = window.windowNumber
+        Task { [weak self] in
+            let url = await RidePhotos.capture(windowNumber: number, into: folder)
+            guard let self else { return }
+            self.photoBusy = false
+            guard url != nil else { return }
+            self.photoCount += 1
+            if self.pendingManualFlash { self.pendingManualFlash = false; self.photoFlash = manualBefore + 1; self.coach.play("Tink") }
+        }
+    }
+    @ObservationIgnored private var pendingManualFlash = false
 
     /// Current virtual gear (mirrors the engine so SwiftUI updates).
     private(set) var gear = RideEngine.neutralGear
