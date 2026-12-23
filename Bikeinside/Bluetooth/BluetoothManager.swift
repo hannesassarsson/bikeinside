@@ -67,6 +67,8 @@ final class BluetoothManager: NSObject {
     private(set) var links: [SensorRole: DeviceLink] = [:]
     /// Connected handlebar controllers by peripheral id.
     private(set) var controllers: [UUID: ControllerLink] = [:]
+    /// A Zwift Click v2 is paired (its left half is locked to Zwift, see ControllerMapping).
+    var hasClickV2: Bool { controllers.values.contains { $0.kind == .clickLeft || $0.kind == .clickRight } }
     /// Last button pressed on any controller (for the "test your buttons" view).
     private(set) var lastControllerButton: (button: ZwiftController.Button, at: Date)?
     /// Called on the main actor for every button press (edge, not hold).

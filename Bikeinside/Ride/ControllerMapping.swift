@@ -3,6 +3,18 @@ import BikeinsideCore
 /// What each handlebar-controller button does during a ride. Shown in the
 /// devices view so the mapping is never a mystery.
 enum ControllerMapping {
+    /// Zwift locks the left half of a Click v2 to Zwift (it stops sending after about a
+    /// minute unless Zwift unlocked it the last day), so with a Click v2 the right half's
+    /// Z button also shifts to a lighter gear: both directions on the half that always works.
+    static func rows(clickV2: Bool) -> [(buttons: [ZwiftController.Button], label: String, action: String)] {
+        guard clickV2 else { return rows }
+        return rows.map { r in
+            r.buttons == [.z, .powerUp]
+                ? ([.z], "Z (höger kontroll på Click v2)", "Lättare växel")
+                : r
+        }
+    }
+
     static let rows: [(buttons: [ZwiftController.Button], label: String, action: String)] = [
         ([.shiftUp], "Växla upp (höger växlingsknapp/paddel, + på Click)", "Tyngre växel"),
         ([.shiftDown], "Växla ner (vänster växlingsknapp/paddel, − på Click)", "Lättare växel"),
@@ -49,6 +61,7 @@ extension RideController {
         case .y: togglePause()
         case .a: sendCheer(Cheer.presets[0])
         case .b: if engine.workoutStatus != nil { ergEnabled.toggle() }
+        case .z where bluetooth.hasClickV2: shiftGear(-1)
         case .z, .powerUp: sendCheer(Cheer.presets[1])
         case .onOff: break
         }

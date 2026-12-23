@@ -237,12 +237,17 @@ private struct ControllersSection: View {
                     }
                     Divider().opacity(0.3)
                     Grid(alignment: .leading, horizontalSpacing: 18, verticalSpacing: 5) {
-                        ForEach(ControllerMapping.rows, id: \.label) { r in
+                        ForEach(ControllerMapping.rows(clickV2: bt.hasClickV2), id: \.label) { r in
                             GridRow {
                                 Text(r.label).font(.system(size: 12)).foregroundStyle(Theme.textSecondary)
                                 Text(r.action).font(.system(size: 12, weight: .semibold))
                             }
                         }
+                    }
+                    if bt.hasClickV2 {
+                        Text("Zwift Click v2: Zwift låser den vänstra kontrollen (−, styrkorset) så att den slutar skicka knapptryck efter ungefär en minut. Den högra fungerar alltid, därför växlar + tyngre och Z lättare. Vill du använda − också: öppna Zwift-appen (gratiskonto räcker), anslut Click v2 i 10–30 sekunder, stäng Zwift helt och anslut i Pedly. Då fungerar båda sidor ungefär ett dygn.")
+                            .font(.system(size: 11)).foregroundStyle(Theme.warn)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
                     Text("Med Zwift Cog: växla med kontrollerna – Pedly räknar om motståndet som en riktig utväxling (24 växlar). Fungerar i fri cykling; i ERG-pass styr passet effekten.")
                         .font(.system(size: 11)).foregroundStyle(Theme.textSecondary)
