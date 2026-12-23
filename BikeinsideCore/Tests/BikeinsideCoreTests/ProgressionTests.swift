@@ -14,6 +14,39 @@ import Testing
                           elapsedSeconds: minutes * 60, stats: s, segments: seg, ftpEstimate: ftp, samples: [])
     }
 
+    func climbRide(_ climbs: [ClimbInfo]) -> RideRecord {
+        var r = ride(km: 5)
+        r.segments = climbs.map { SegmentResult(segmentId: $0.id, name: $0.name, kind: .climb, seconds: 600, averagePower: 230, isPersonalBest: true) }
+        return r
+    }
+
+    @Test func climbAchievements() throws {
+        var p = Progression()
+        let ids = ["mastberget"]
+        // a timed segment that isn't a catalogued climb doesn't count
+        #expect(!p.apply(ride(km: 5, pb: true), workoutCompleted: false, allRouteIds: ids).newAchievements.contains("climb-first"))
+        let easy = try #require(ClimbCatalog.all.last)
+        #expect(p.apply(climbRide([easy]), workoutCompleted: false, allRouteIds: ids).newAchievements.contains("climb-first"))
+        #expect(!p.achievements.contains("climb-hc"))
+        let big = ClimbCatalog.all.filter { $0.category <= .cat1 }
+        #expect(big.count >= 2 && big.first?.category == .hc)
+        let u = p.apply(climbRide(big), workoutCompleted: false, allRouteIds: ids)
+        #expect(u.newAchievements.contains("climb-hc") && u.newAchievements.contains("climb-big"))
+        #expect(!p.achievements.contains("climb-all"))
+        #expect(p.apply(climbRide(ClimbCatalog.all), workoutCompleted: false, allRouteIds: ids).newAchievements == ["climb-all"])
+    }
+
+    @Test func oldSavedProgressionStillLoads() throws {
+        let old = #"{"xp":1234,"achievements":["first-ride"],"totalDistance":5000,"totalAscent":80,"totalSeconds":900,"rides":2,"workouts":0,"routesRidden":["sjorundan"]}"#
+        var p = try JSONDecoder().decode(Progression.self, from: Data(old.utf8))
+        #expect(p.xp == 1234 && p.rides == 2 && p.climbsDone.isEmpty)
+        let climb = try #require(ClimbCatalog.all.first)
+        p.backfillClimbs(from: [climbRide([climb])])
+        #expect(p.climbsDone == [climb.id])
+        let again = try JSONDecoder().decode(Progression.self, from: JSONEncoder().encode(p))
+        #expect(again == p)
+    }
+
     @Test func levelCurve() {
         #expect(Progression.level(forXP: 0) == 1)
         #expect(Progression.level(forXP: 399) == 1)

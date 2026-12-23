@@ -94,8 +94,10 @@ final class AppModel {
         hasCompletedOnboarding = UserDefaults.standard.bool(forKey: "onboarded")
         activePlanId = UserDefaults.standard.string(forKey: "planId")
         planStart = UserDefaults.standard.object(forKey: "planStart") as? Date
-        progression = store.load(Progression.self, from: "progression.json")
+        var p = store.load(Progression.self, from: "progression.json")
             ?? Progression.rebuild(from: rides, allRouteIds: RouteLibrary.all.map(\.id))
+        p.backfillClimbs(from: rides)
+        progression = p
     }
 
     var allWorkouts: [Workout] { WorkoutLibrary.all + importedWorkouts }

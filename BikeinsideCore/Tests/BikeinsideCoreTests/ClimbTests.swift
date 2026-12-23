@@ -133,3 +133,21 @@ import Testing
         #expect(RouteBuilder.build(RouteLibrary.sjorundan).hardestClimb == .cat4)
     }
 }
+
+@Suite struct ClimbOfTheWeekTests {
+    @Test func changesWeeklyAndCoversEveryClimb() {
+        var cal = Calendar(identifier: .iso8601)
+        cal.timeZone = TimeZone(identifier: "Europe/Stockholm")!
+        let monday = cal.date(from: DateComponents(year: 2027, month: 1, day: 4, hour: 8))!
+        let a = ClimbCatalog.climbOfTheWeek(for: monday)
+        // same all week
+        #expect(ClimbCatalog.climbOfTheWeek(for: monday.addingTimeInterval(6 * 86400 + 3600 * 10)).id == a.id)
+        // different next week
+        let next = ClimbCatalog.climbOfTheWeek(for: monday.addingTimeInterval(7 * 86400))
+        #expect(next.id != a.id)
+        // every climb comes round within as many weeks as there are climbs
+        let n = ClimbCatalog.all.count
+        let seen = Set((0..<n).map { ClimbCatalog.climbOfTheWeek(for: monday.addingTimeInterval(Double($0) * 7 * 86400)).id })
+        #expect(seen.count == n)
+    }
+}

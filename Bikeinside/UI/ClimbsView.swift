@@ -29,7 +29,7 @@ struct ClimbsView: View {
     }
 
     private var climbs: [ClimbInfo] { ClimbCatalog.all.filter { filter.includes($0.category) } }
-    private var ridden: Int { ClimbCatalog.all.filter { model.personalBests[$0.id] != nil }.count }
+    private var ridden: Int { ClimbCatalog.all.filter { model.progression.climbsDone.contains($0.id) }.count }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 22) {
@@ -57,7 +57,8 @@ struct ClimbsView: View {
 
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 320), spacing: 14)], spacing: 14) {
                 ForEach(climbs) { c in
-                    ClimbCard(climb: c, best: model.personalBests[c.id], rider: model.profile) {
+                    ClimbCard(climb: c, best: model.personalBests[c.id], done: model.progression.climbsDone.contains(c.id),
+                              weekly: c.id == ClimbCatalog.climbOfTheWeek(for: .now).id, rider: model.profile) {
                         model.startClimb(c)
                     }
                     .hoverLift(1.012)
@@ -71,6 +72,8 @@ struct ClimbsView: View {
 struct ClimbCard: View {
     let climb: ClimbInfo
     let best: Double?
+    var done = false
+    var weekly = false
     let rider: RiderProfile
     let onRide: () -> Void
 
@@ -87,7 +90,12 @@ struct ClimbCard: View {
                         .foregroundStyle(Theme.textSecondary)
                         .lineLimit(1)
                     Spacer()
-                    if best != nil {
+                    if weekly {
+                        Text("VECKANS BACKE").font(.system(size: 10, weight: .heavy))
+                            .padding(.horizontal, 7).padding(.vertical, 3)
+                            .background(Theme.accent, in: Capsule()).foregroundStyle(.black)
+                    }
+                    if done {
                         Image(systemName: "checkmark.seal.fill").foregroundStyle(Theme.good)
                             .help("Du har cyklat den här backen")
                     }
@@ -184,5 +192,42 @@ struct ClimbProfileChart: View {
             ctx.stroke(line, with: .color(.white.opacity(0.85)), lineWidth: 1.5)
         }
         .accessibilityLabel("Höjdprofil")
+    }
+}
+
+/// This week's featured climb, on the start page.
+struct WeeklyClimbCard: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        let c = ClimbCatalog.climbOfTheWeek(for: .now)
+        let best = model.personalBests[c.id]
+        Card(padding: 16) {
+            HStack(alignment: .center, spacing: 18) {
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack(spacing: 8) {
+                        Text("VECKANS BACKE").font(.system(size: 11, weight: .heavy)).tracking(1)
+                            .foregroundStyle(Theme.accent)
+                        CategoryBadge(category: c.category)
+                    }
+                    Text(c.name).font(.system(size: 24, weight: .heavy, design: .rounded))
+                    Text("\(c.routeName) · \(Format.km(c.length)) km · \(Int(c.gain.rounded())) m · \(Format.number(c.averageGrade * 100)) % snitt")
+                        .font(.system(size: 12, weight: .semibold)).foregroundStyle(Theme.textSecondary)
+                        .monospacedDigit()
+                    Text(best.map { "Ditt bästa: \(Format.duration($0)). Slå det i veckan!" } ?? "Ny backe varje måndag. Hur snabbt tar du dig upp?")
+                        .font(.system(size: 12)).foregroundStyle(Theme.textSecondary)
+                }
+                .frame(minWidth: 220, alignment: .leading)
+                ClimbProfileChart(profile: c.profile, length: c.length)
+                    .frame(height: 70)
+                    .frame(maxWidth: .infinity)
+                VStack(alignment: .trailing, spacing: 8) {
+                    Button { model.startClimb(c) } label: { Label("Cykla backen", systemImage: "play.fill") }
+                        .buttonStyle(PrimaryButtonStyle())
+                    Button("Alla backar") { model.section = .climbs }
+                        .buttonStyle(SecondaryButtonStyle())
+                }
+            }
+        }
     }
 }

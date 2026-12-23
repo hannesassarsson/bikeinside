@@ -165,3 +165,20 @@ extension Route {
     /// The hardest climb on the route, if any.
     public var hardestClimb: ClimbCategory? { ClimbCatalog.climbs(in: self).map(\.category).min() }
 }
+
+extension ClimbCatalog {
+    /// The week's featured climb: the same for everyone in a given ISO week, and a
+    /// different one each week, cycling through every climb before repeating.
+    public static func climbOfTheWeek(for date: Date) -> ClimbInfo {
+        var cal = Calendar(identifier: .iso8601)
+        cal.timeZone = TimeZone(identifier: "Europe/Stockholm") ?? .current
+        let c = cal.dateComponents([.yearForWeekOfYear, .weekOfYear], from: date)
+        let week = (c.yearForWeekOfYear ?? 2026) * 53 + (c.weekOfYear ?? 1)
+        // a fixed shuffle so hard and easy weeks alternate rather than run in catalogue order
+        let n = all.count
+        let step = (1...n).reversed().first { $0 > n / 3 && gcd($0, n) == 1 } ?? 1
+        return all[(week * step) % n]
+    }
+
+    private static func gcd(_ a: Int, _ b: Int) -> Int { b == 0 ? a : gcd(b, a % b) }
+}

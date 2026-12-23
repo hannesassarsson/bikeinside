@@ -190,6 +190,9 @@ struct StartRideView: View {
             StartHero()
                 .appear(delay: 0.05)
 
+            WeeklyClimbCard()
+                .appear(delay: 0.07)
+
             HStack(alignment: .center) {
                 SectionTitle("Välj värld")
                 Spacer()
