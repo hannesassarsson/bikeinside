@@ -20,6 +20,12 @@ import Testing
         #expect(up?.pressed == [.shiftUp])
         let aAndLeft = ZwiftController.parse([0x23, 0x08] + varint(0xFFFF_FFFF & ~UInt64(0x0011)))
         #expect(aAndLeft?.pressed == [.a, .left])
+        // Click v2: "−" is the left shift button (0x100) and must shift down, "+" (0x1000) up
+        #expect(ZwiftController.parse([0x23, 0x08] + varint(0xFFFF_FFFF & ~UInt64(0x0100)))?.pressed == [.shiftDown])
+        #expect(ZwiftController.parse([0x23, 0x08] + varint(0xFFFF_FFFF & ~UInt64(0x0200)))?.pressed == [.shiftDown])
+        #expect(ZwiftController.parse([0x23, 0x08] + varint(0xFFFF_FFFF & ~UInt64(0x2000)))?.pressed == [.shiftUp])
+        #expect(ZwiftController.handshake(for: .clickRight) == Array("RideOn".utf8) + [0x02, 0x03])
+        #expect(ZwiftController.handshake(for: .rideLeft) == Array("RideOn".utf8))
         // analog paddle: field 3 { location 1 (right), value zigzag(-60) = 119 }
         let paddle = ZwiftController.parse([0x23, 0x08] + varint(0xFFFF_FFFF) + [0x1A, 0x04, 0x08, 0x01, 0x10, 0x77])
         #expect(paddle?.pressed == [.shiftUp])

@@ -32,8 +32,11 @@ final class CoachAudio {
         wind.stop()
     }
 
+    /// The spoken voice is paused for now; the coach still shows its lines as text.
+    static let speechPaused = true
+
     func say(_ text: String, priority: Bool = false) {
-        guard voiceEnabled else { return }
+        guard voiceEnabled, !Self.speechPaused else { return }
         if synth.isSpeaking {
             guard priority else { return }
             synth.stopSpeaking(at: .word)

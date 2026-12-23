@@ -4,8 +4,8 @@ import BikeinsideCore
 /// devices view so the mapping is never a mystery.
 enum ControllerMapping {
     static let rows: [(buttons: [ZwiftController.Button], label: String, action: String)] = [
-        ([.shiftUp], "Växla upp (höger växlingsknapp/paddel)", "Tyngre växel"),
-        ([.shiftDown], "Växla ner (vänster växlingsknapp/paddel)", "Lättare växel"),
+        ([.shiftUp], "Växla upp (höger växlingsknapp/paddel, + på Click)", "Tyngre växel"),
+        ([.shiftDown], "Växla ner (vänster växlingsknapp/paddel, − på Click)", "Lättare växel"),
         ([.left, .right], "Styrkors vänster / höger", "Byt kameravinkel"),
         ([.up, .down], "Styrkors upp / ner", "Intervallet +5 / −5 W (i pass)"),
         ([.y], "Y", "Paus / fortsätt"),

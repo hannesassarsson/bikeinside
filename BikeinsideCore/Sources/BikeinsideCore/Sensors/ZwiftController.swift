@@ -14,6 +14,14 @@ public enum ZwiftController {
     /// Written to the control characteristic to start the button stream.
     public static let handshake: [UInt8] = Array("RideOn".utf8)
 
+    /// The start command for a controller: Click v2 wants two more bytes after "RideOn".
+    public static func handshake(for kind: Kind) -> [UInt8] {
+        switch kind {
+        case .clickLeft, .clickRight: return handshake + [0x02, 0x03]
+        default: return handshake
+        }
+    }
+
     public enum Kind: Sendable, Equatable {
         case playLeft, playRight, play, rideLeft, rideRight, click, clickLeft, clickRight, unknown(UInt8)
 
@@ -77,6 +85,9 @@ public enum ZwiftController {
 
     /// Ride protocol (Play fw 2.x, Ride, Click v2): field 1 is a bitmap where a CLEARED bit
     /// means pressed; field 3 (field 2 on some firmware) holds analog paddles.
+    /// The shift buttons are named per side (left up/down 0x100/0x200, right 0x1000/0x2000);
+    /// as in Zwift the left side makes it easier and the right side harder. On a Click v2
+    /// "−" is the left one (0x100) and "+" the right one (0x1000).
     static func rideKeyPad(_ body: [UInt8]) -> Set<Button> {
         let fields = Protobuf.fields(body)
         var out = Set<Button>()
@@ -84,8 +95,8 @@ public enum ZwiftController {
             let bits: [(UInt64, Button)] = [
                 (0x0001, .left), (0x0002, .up), (0x0004, .right), (0x0008, .down),
                 (0x0010, .a), (0x0020, .b), (0x0040, .y), (0x0080, .z),
-                (0x0100, .shiftUp), (0x0200, .shiftDown), (0x0400, .powerUp), (0x0800, .onOff),
-                (0x1000, .shiftUp), (0x2000, .shiftDown), (0x4000, .powerUp), (0x8000, .onOff),
+                (0x0100, .shiftDown), (0x0200, .shiftDown), (0x0400, .powerUp), (0x0800, .onOff),
+                (0x1000, .shiftUp), (0x2000, .shiftUp), (0x4000, .powerUp), (0x8000, .onOff),
             ]
             for (bit, button) in bits where map & bit == 0 { out.insert(button) }
         }

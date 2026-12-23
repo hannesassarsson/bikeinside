@@ -78,7 +78,8 @@ struct ProfileView: View {
                             Label(note, systemImage: "wand.and.stars").font(.system(size: 12)).foregroundStyle(Theme.textSecondary)
                         }
                         Toggle("Visa bildfrekvens (FPS) under åkning", isOn: $model.settings.showFPS)
-                        Toggle("Röstcoach (svenska)", isOn: $model.settings.voiceCoach)
+                        Toggle("Röstcoach (pausad tills vidare – coachen visas som text)", isOn: CoachAudio.speechPaused ? .constant(false) : $model.settings.voiceCoach)
+                            .disabled(CoachAudio.speechPaused)
                         Picker("Coachen pratar", selection: $model.settings.coachChattiness) {
                             ForEach(RideCoach.Chattiness.allCases, id: \.self) { Text($0.title).tag($0) }
                         }

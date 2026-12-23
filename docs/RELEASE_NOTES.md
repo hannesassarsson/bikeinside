@@ -6,6 +6,8 @@ Första gången: Systeminställningar → Integritet och säkerhet → *Öppna �
 Kräver macOS 15 (Sequoia) eller senare och en smart trainer med Bluetooth (FTMS) – eller cykla med tangentbordet för att prova.
 
 ### Nytt
+- Rättat: växlingsknapparna på Zwift Click v2 och Zwift Ride växlade bara upp. Nu gör vänster sida (− på Click) lättare och höger sida (+) tyngre
+- Rösten är pausad tills vidare. Coachen syns fortfarande som text
 - Bilder under turen: Pedly tar bilder automatiskt efter backar, spurter och personbästan (och var tolfte minut på lugna sträckor). Tryck P eller kameraknappen för egna bilder. De sparas i Bilder → Pedly och visas i sammanfattningen med Visa i Finder och Dela (AirDrop till telefonen). Första gången frågar macOS om skärminspelning
 - Veckans backe på startsidan: en ny backe varje måndag, samma för alla
 - Nya utmärkelser: Första backen, Hors catégorie, Bergsget och Backkungen

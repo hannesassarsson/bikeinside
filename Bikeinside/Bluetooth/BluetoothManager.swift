@@ -606,7 +606,8 @@ extension BluetoothManager {
             .first { $0.uuid == CBUUID(string: ZwiftController.measurementUUID) }?.isNotifying ?? false
         guard notifying else { return }
         let type: CBCharacteristicWriteType = control.properties.contains(.writeWithoutResponse) ? .withoutResponse : .withResponse
-        p.writeValue(Data(ZwiftController.handshake), for: control, type: type)
+        let kind = controllers[p.identifier]?.kind ?? .unknown(0)
+        p.writeValue(Data(ZwiftController.handshake(for: kind)), for: control, type: type)
     }
 }
 
