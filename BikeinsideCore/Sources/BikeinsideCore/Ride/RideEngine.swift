@@ -393,6 +393,11 @@ public final class RideEngine {
             if !reachedEnd {
                 reachedEnd = true
                 events.append(.routeFinished)
+                // a climb ride (a loop with a finish line) is raced as one "lap" to the finish
+                if route.finishDistance != nil, lapCount == 0 {
+                    completedLaps.append(GhostTrack(routeId: route.id, lapSeconds: timerTime - lapStartTimer,
+                                                    step: trace.step, times: trace.times))
+                }
             }
         }
         kilojoules += p * dt / 1000

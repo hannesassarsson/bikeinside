@@ -161,3 +161,28 @@ import Testing
         #expect(mast.vam(seconds: 0) == 0)
     }
 }
+
+@Suite struct ClimbGhostTests {
+    @Test func aClimbRideLeavesAGhostToRaceNextTime() throws {
+        let r = try #require(RouteLibrary.climbChallenge(id: "backe-hogakusten-climb-2"))
+        let rider = RiderProfile(weightKg: 75, ftp: 250)
+        func ride(_ watts: Double, ghost: GhostTrack?) -> RideEngine {
+            let e = RideEngine(config: .init(route: r, rider: rider, personalBests: [:], ghost: ghost))
+            var n = 0
+            while !e.reachedEnd && n < 40_000 { e.tick(dt: 0.25, inputs: RideInputs(power: watts)); n += 1 }
+            return e
+        }
+        let first = ride(220, ghost: nil)
+        let ghost = try #require(first.bestLap(beating: nil))
+        #expect(ghost.routeId == r.id)
+        #expect(abs(ghost.lapSeconds - first.timerTime) < 1)
+        // racing it a bit harder: ahead of the ghost on the way up, and a new best at the top
+        let e = RideEngine(config: .init(route: r, rider: rider, personalBests: [:], ghost: ghost))
+        for _ in 0..<1200 { e.tick(dt: 0.25, inputs: RideInputs(power: 260)) }
+        #expect((e.ghostGapSeconds ?? 0) > 0)
+        while !e.reachedEnd { e.tick(dt: 0.25, inputs: RideInputs(power: 260)) }
+        #expect(e.bestLap(beating: ghost) != nil)
+        // and a slower ride doesn't replace it
+        #expect(ride(180, ghost: ghost).bestLap(beating: ghost) == nil)
+    }
+}

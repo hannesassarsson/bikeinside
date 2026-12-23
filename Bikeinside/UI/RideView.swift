@@ -194,7 +194,7 @@ struct HUDOverlay: View {
                         RacePanel(controller: controller)
                     }
                     if let gap = hud.ghostGap {
-                        GhostPanel(gap: gap, lapSeconds: hud.ghostLapSeconds)
+                        GhostPanel(gap: gap, lapSeconds: hud.ghostLapSeconds, toFinish: controller.engine.route.finishDistance != nil)
                     }
                     // fewer banners when panels already fill the column, so nothing is pushed off screen
                     BannerStack(banners: Array(controller.banners.suffix(bannerLimit)))
@@ -877,6 +877,8 @@ struct GearControl: View {
 struct GhostPanel: View {
     let gap: Double
     let lapSeconds: Double?
+    /// A climb ride: the ghost is your best time to the top, not a lap.
+    var toFinish = false
 
     var body: some View {
         HStack(spacing: 10) {
@@ -884,7 +886,7 @@ struct GhostPanel: View {
                 .font(.system(size: 18, weight: .bold))
                 .foregroundStyle(.white.opacity(0.7))
             VStack(alignment: .leading, spacing: 1) {
-                Text("Spöket" + (lapSeconds.map { " · bästa varv \(Format.duration($0))" } ?? ""))
+                Text("Spöket" + (lapSeconds.map { (toFinish ? " · bästa tid " : " · bästa varv ") + Format.duration($0) } ?? ""))
                     .font(.system(size: 11, weight: .semibold)).foregroundStyle(Theme.textSecondary)
                 Text(gap >= 0 ? "\(Format.number(gap, decimals: 1)) s före" : "\(Format.number(-gap, decimals: 1)) s efter")
                     .font(.system(size: 18, weight: .heavy, design: .rounded))
