@@ -151,3 +151,13 @@ import Testing
         #expect(seen.count == n)
     }
 }
+
+@Suite struct ClimbLookupTests {
+    @Test func lookupAndVAM() throws {
+        let mast = try #require(ClimbCatalog.all.first)
+        #expect(ClimbCatalog.info(id: mast.id)?.name == mast.name)
+        #expect(ClimbCatalog.info(id: "nope") == nil)
+        #expect(abs(mast.vam(seconds: 3600) - mast.gain) < 1e-9)
+        #expect(mast.vam(seconds: 0) == 0)
+    }
+}

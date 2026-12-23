@@ -181,7 +181,13 @@ struct SummaryView: View {
                                 HStack {
                                     Image(systemName: r.kind == .climb ? "mountain.2.fill" : "bolt.fill")
                                         .foregroundStyle(r.kind == .climb ? Theme.accent : Theme.good)
-                                    Text(r.name).font(.system(size: 14, weight: .semibold))
+                                    VStack(alignment: .leading, spacing: 1) {
+                                        Text(r.name).font(.system(size: 14, weight: .semibold))
+                                        if r.kind == .climb, let c = ClimbCatalog.info(id: r.segmentId) {
+                                            Text("\(c.category.label) · VAM \(Int(c.vam(seconds: r.seconds).rounded())) m/h · \(Format.number(r.averagePower / record.riderWeightKg, decimals: 1)) W/kg")
+                                                .font(.system(size: 11)).foregroundStyle(Theme.textSecondary).monospacedDigit()
+                                        }
+                                    }
                                     if r.isPersonalBest {
                                         Label("PB", systemImage: "trophy.fill").font(.system(size: 11, weight: .bold)).foregroundStyle(Theme.warn)
                                     }

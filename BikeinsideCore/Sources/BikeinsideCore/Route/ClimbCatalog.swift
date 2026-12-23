@@ -182,3 +182,14 @@ extension ClimbCatalog {
 
     private static func gcd(_ a: Int, _ b: Int) -> Int { b == 0 ? a : gcd(b, a % b) }
 }
+
+extension ClimbCatalog {
+    private static let byId: [String: ClimbInfo] = Dictionary(uniqueKeysWithValues: all.map { ($0.id, $0) })
+    /// The catalogued climb with this segment id, if any.
+    public static func info(id: String) -> ClimbInfo? { byId[id] }
+}
+
+extension ClimbInfo {
+    /// Climbing speed in vertical metres per hour (VAM) for a time up this climb.
+    public func vam(seconds: Double) -> Double { seconds > 0 ? gain / seconds * 3600 : 0 }
+}
