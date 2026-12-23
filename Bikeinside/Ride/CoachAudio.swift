@@ -23,8 +23,16 @@ final class CoachAudio {
     init(voice: Bool, sounds: Bool) {
         voiceEnabled = voice
         soundsEnabled = sounds
-        self.voice = AVSpeechSynthesisVoice(language: "sv-SE")
+        self.voice = Self.bestSwedishVoice()
         if sounds { wind.start() }
+    }
+
+    /// The most natural Swedish voice installed: Premium, then Enhanced, then the default.
+    /// (Premium voices such as Alva are downloaded under System Settings → Accessibility →
+    /// Spoken Content → System voice → Manage Voices.)
+    static func bestSwedishVoice() -> AVSpeechSynthesisVoice? {
+        let swedish = AVSpeechSynthesisVoice.speechVoices().filter { $0.language == "sv-SE" }
+        return swedish.max { $0.quality.rawValue < $1.quality.rawValue } ?? AVSpeechSynthesisVoice(language: "sv-SE")
     }
 
     func stop() {
