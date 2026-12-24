@@ -6,6 +6,9 @@ Första gången: Systeminställningar → Integritet och säkerhet → *Öppna �
 Kräver macOS 15 (Sequoia) eller senare och en smart trainer med Bluetooth (FTMS) – eller cykla med tangentbordet för att prova.
 
 ### Nytt
+- Dagens pass från intervals.icu: pass du planerar i intervals.icu-kalendern visas på startsidan med intervallprofil och startas med ett klick i världen du valt. Watt-steg (% av FTP, watt eller zon), upprepningar och ramper följer med; steg med bara puls- eller tempomål körs fritt
+- Större publik: fler som hejar, i två led längs de sista 80 metrarna upp mot varje topp och vid målet
+- Publikljud: jubel och applåder som växer när du närmar dig toppen, spurtlinjen eller målet (stängs av med ljudeffekterna)
 - Liv i världarna: fågelflockar som cirklar och flyger över vägen (måsar vid vatten, kråkor i skogen), en örn över fjällen, rådjur och harar på gärdena, en älg i skogsbrynet, varmluftsballonger högt upp och segelbåtar på sjön. Ibland springer ett rådjur över vägen framför dig
 - Publik som hejar: folk står och viftar och hoppar vid målet, på toppen av varje backe och vid spurtlinjerna
 - Vägskyltar: varning för brant backe, orange skyltar på väg upp mot toppen, skyltar inför spurter, ortsskyltar vid byarna, älgvarning i skogen och pilar i skarpa kurvor

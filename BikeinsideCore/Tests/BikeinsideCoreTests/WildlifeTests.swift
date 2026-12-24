@@ -95,6 +95,21 @@ import Testing
         }
     }
 
+    @Test func theCrowdIsLoudAtTheTopAndQuietBetween() {
+        let r = RouteBuilder.build(RouteLibrary.langbacken)
+        let spots = Wildlife.crowdSpots(route: r)
+        let top = r.segments.first { $0.kind == .climb }!.endDistance
+        #expect(Wildlife.crowdLevel(at: top, spots: spots, route: r) > 0.9)
+        #expect(Wildlife.crowdLevel(at: top - 40, spots: spots, route: r) > 0.9)
+        let approaching = Wildlife.crowdLevel(at: top - 150, spots: spots, route: r)
+        #expect(approaching > 0 && approaching < 0.9)
+        // somewhere with no crowd within 300 m is silent
+        let quiet = stride(from: 0.0, to: r.length, by: 50).first { d in
+            spots.allSatisfy { abs($0.distance - d) > 300 && abs($0.distance - d) < r.length - 300 }
+        }
+        if let q = quiet { #expect(Wildlife.crowdLevel(at: q, spots: spots, route: r) == 0) }
+    }
+
     @Test func meshesAndSignsAreBuilt() {
         var all: [Mesh] = [WildlifeMeshes.hare(), WildlifeMeshes.balloon(variant: 1), WildlifeMeshes.sailboat(variant: 2),
                            WildlifeMeshes.spectator(variant: 9), WildlifeMeshes.arm(variant: 4, flag: true)]

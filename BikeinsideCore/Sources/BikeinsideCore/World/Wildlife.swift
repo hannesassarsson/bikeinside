@@ -368,19 +368,59 @@ public enum Wildlife {
         return out
     }
 
-    /// Small crowds at the top of every climb, at sprint lines and at the start/finish.
+    /// A place where fans gather: the route distance of the line and how big the crowd is.
+    public struct CrowdSpot: Equatable, Sendable {
+        public var distance: Double
+        /// Number of fans.
+        public var size: Int
+        /// How far before the line the crowd spreads (metres).
+        public var spread: Double
+    }
+
+    /// Crowds at the start/finish, the top of every climb and every sprint line.
+    public static func crowdSpots(route: Route) -> [CrowdSpot] {
+        var spots = [CrowdSpot(distance: route.isLoop ? 0 : route.length - 1, size: 26, spread: 45)]
+        if let f = route.finishDistance, abs(f - spots[0].distance) > 50 { spots.append(CrowdSpot(distance: f, size: 26, spread: 45)) }
+        for seg in route.segments {
+            spots.append(seg.kind == .climb ? CrowdSpot(distance: seg.endDistance, size: 24, spread: 80)
+                                            : CrowdSpot(distance: seg.endDistance, size: 12, spread: 35))
+        }
+        return spots
+    }
+
+    /// How loud the crowd is at a route distance: 0 (nobody near) to 1 (in the middle of a big crowd).
+    /// Rises over the last ~120 m before a crowd and fades out ~40 m after it.
+    public static func crowdLevel(at distance: Double, spots: [CrowdSpot], route: Route) -> Double {
+        var level = 0.0
+        for s in spots {
+            var d = distance - s.distance // < 0 before the line
+            if route.isLoop {
+                d = d.truncatingRemainder(dividingBy: route.length)
+                if d > route.length / 2 { d -= route.length }
+                if d < -route.length / 2 { d += route.length }
+            }
+            let near: Double
+            if d < -s.spread - 120 || d > 60 { continue }
+            if d < -s.spread { near = 1 - (-s.spread - d) / 120 } // approaching
+            else if d <= 10 { near = 1 } // inside the crowd
+            else { near = 1 - (d - 10) / 50 } // past it
+            level = max(level, near * min(1, Double(s.size) / 24))
+        }
+        return max(0, min(1, level))
+    }
+
+    /// Fans along the road at each crowd spot, in two loose rows on both sides.
     static func spectators(route: Route, terrain: Terrain, rng: inout SeededRandom) -> [WildlifeActor] {
-        var spots: [(distance: Double, count: Int)] = [(route.isLoop ? 0 : route.length - 1, 12)]
-        if let f = route.finishDistance { spots.append((f, 12)) }
-        for seg in route.segments { spots.append((seg.endDistance, seg.kind == .climb ? 10 : 7)) }
         var out: [WildlifeActor] = []
-        for (d, count) in spots {
-            for k in 0..<count {
-                let along = rng.range(-28, 12)
-                let s = route.sample(at: d + along)
+        for spot in crowdSpots(route: route) {
+            for k in 0..<spot.size {
+                // denser close to the line
+                let along = -spot.spread * pow(rng.unit(), 1.6) + rng.range(-2, 12)
+                let s = route.sample(at: spot.distance + along)
                 let right = Vec2(-s.heading.y, s.heading.x)
                 let side: Double = k % 2 == 0 ? 1 : -1
-                let p = s.position.xz + right * (side * (Terrain.roadHalfWidth + rng.range(1.6, 3.2)))
+                let back = k % 3 == 2 ? rng.range(3.4, 4.8) : rng.range(1.5, 2.9) // second row
+                let p = s.position.xz + right * (side * (Terrain.roadHalfWidth + back))
                 guard terrain.contains(x: p.x, z: p.y) else { continue }
                 if let w = terrain.waterLevel, terrain.height(x: p.x, z: p.y) < w + 0.5 { continue }
                 // not on another leg of the road (hairpins)
@@ -388,7 +428,7 @@ public enum Wildlife {
                 // face the road (and a bit towards the riders coming up it)
                 let toRoad = (s.position.xz - p).normalized - s.heading * 0.6
                 out.append(WildlifeActor(kind: .spectator, motion: .cheer(at: p, facing: atan2(toRoad.x, toRoad.y)),
-                                         phase: rng.unit() * 20, scale: Float(rng.range(0.92, 1.06)), variant: Int(rng.range(0, 64))))
+                                         phase: rng.unit() * 20, scale: Float(rng.range(0.92, 1.08)), variant: Int(rng.range(0, 64))))
             }
         }
         return out

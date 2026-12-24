@@ -168,6 +168,75 @@ struct EventsStrip: View {
     }
 }
 
+/// Today's workouts planned in intervals.icu, ready to ride in the selected world.
+struct IntervalsTodayStrip: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        Group {
+            if model.intervalsKey != nil && (!model.intervalsToday.isEmpty || model.intervalsPlanError != nil) {
+                VStack(alignment: .leading, spacing: 10) {
+                    HStack {
+                        SectionTitle("Dagens pass från intervals.icu")
+                        Spacer()
+                        Button { Task { await model.refreshIntervalsPlan() } } label: { Image(systemName: "arrow.clockwise") }
+                            .buttonStyle(.borderless)
+                            .help("Hämta igen")
+                    }
+                    if let err = model.intervalsPlanError {
+                        Text(err).font(.system(size: 12)).foregroundStyle(Theme.warn)
+                    }
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 12) {
+                            ForEach(model.intervalsToday) { card($0) }
+                        }
+                        .padding(.vertical, 4)
+                    }
+                }
+            }
+        }
+        .task(id: model.intervalsKey) { await model.refreshIntervalsPlan() }
+    }
+
+    private func card(_ p: IntervalsPlan.Planned) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                Text("INTERVALS.ICU")
+                    .font(.system(size: 10, weight: .heavy))
+                    .padding(.horizontal, 7).padding(.vertical, 3)
+                    .background(Theme.accentSecondary, in: Capsule())
+                    .foregroundStyle(.black)
+                Spacer()
+                if let w = p.workout {
+                    Text(Format.duration(w.duration)).font(.system(size: 12, weight: .bold, design: .rounded)).monospacedDigit()
+                }
+            }
+            Text(p.name).font(.system(size: 14, weight: .bold)).lineLimit(1)
+            if let w = p.workout {
+                WorkoutChart(workout: w, ftp: model.profile.ftp)
+                    .frame(height: 38)
+            } else {
+                Text("Passet har inga watt-steg som Pedly kan köra – kör fritt eller lägg in steg i intervals.icu.")
+                    .font(.system(size: 11)).foregroundStyle(Theme.textSecondary).lineLimit(2)
+            }
+            HStack {
+                Text("i \(model.route(id: model.selectedRouteId).name)")
+                    .font(.system(size: 11)).foregroundStyle(Theme.textSecondary).lineLimit(1)
+                Spacer()
+                Button("Kör passet") { model.startIntervals(p) }
+                    .buttonStyle(PrimaryButtonStyle(color: Theme.accentSecondary))
+                    .controlSize(.small)
+                    .disabled(p.workout == nil)
+            }
+        }
+        .padding(10)
+        .frame(width: 290)
+        .background(Theme.cardFill, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Theme.cardStroke))
+        .hoverLift(1.015)
+    }
+}
+
 /// Race chat in the ride HUD (messages from the web and other Pedly riders).
 struct EventChatPanel: View {
     let controller: RideController

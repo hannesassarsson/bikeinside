@@ -75,4 +75,21 @@ enum IntervalsUploader {
             throw UploadError.http(code, String(data: data, encoding: .utf8) ?? "")
         }
     }
+
+    /// Today's planned rides from the intervals.icu calendar.
+    static func todaysPlan(key: String, today: Date = Date()) async throws -> [IntervalsPlan.Planned] {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.dateFormat = "yyyy-MM-dd"
+        let day = f.string(from: today)
+        var comps = URLComponents(string: "https://intervals.icu/api/v1/athlete/0/events")!
+        comps.queryItems = [URLQueryItem(name: "oldest", value: day), URLQueryItem(name: "newest", value: day)]
+        var req = URLRequest(url: comps.url!)
+        req.setValue("Basic \(Data("API_KEY:\(key)".utf8).base64EncodedString())", forHTTPHeaderField: "Authorization")
+        req.setValue("application/json", forHTTPHeaderField: "Accept")
+        let (data, resp) = try await URLSession.shared.data(for: req)
+        let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
+        guard (200..<300).contains(code) else { throw UploadError.http(code, String(data: data, encoding: .utf8) ?? "") }
+        return try IntervalsPlan.parseEvents(data)
+    }
 }

@@ -187,6 +187,9 @@ struct StartRideView: View {
             EventsStrip()
                 .appear(delay: 0.03)
 
+            IntervalsTodayStrip()
+                .appear(delay: 0.04)
+
             StartHero()
                 .appear(delay: 0.05)
 

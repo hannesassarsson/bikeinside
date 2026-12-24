@@ -66,6 +66,10 @@ final class AppModel {
     /// intervals.icu upload status per ride id.
     var uploadStatus: [UUID: String] = [:]
     var intervalsKey: String? = IntervalsKeychain.load()
+    /// Today's planned rides from the intervals.icu calendar.
+    var intervalsToday: [IntervalsPlan.Planned] = []
+    /// Why today's intervals.icu plan couldn't be loaded, if it couldn't.
+    var intervalsPlanError: String?
 
     var selectedRouteId: String = RouteLibrary.all[0].id
     /// Ride the selected route in the opposite direction.
@@ -239,6 +243,23 @@ final class AppModel {
     }
 
     func startRide() { startRide(settingsOverride: nil, event: nil) }
+
+    /// Rides a workout planned in intervals.icu in the selected world.
+    func startIntervals(_ p: IntervalsPlan.Planned) {
+        guard let w = p.workout else { return }
+        startRide(settingsOverride: nil, event: nil, workout: w)
+    }
+
+    func refreshIntervalsPlan() async {
+        guard let key = intervalsKey else { intervalsToday = []; return }
+        guard ProcessInfo.processInfo.environment["BIKEINSIDE_SCREENSHOTS"] == nil else { return }
+        do {
+            intervalsToday = try await IntervalsUploader.todaysPlan(key: key)
+            intervalsPlanError = nil
+        } catch {
+            intervalsPlanError = (error as? LocalizedError)?.errorDescription ?? "Kunde inte hämta dagens pass"
+        }
+    }
 
     /// Rides just one climb: starts at its foot in its world, finishes on the top.
     /// Free riding (no workout), timed on the climb's own leaderboard.

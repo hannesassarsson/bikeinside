@@ -8,7 +8,7 @@ import BikeinsideCore
 final class CoachAudio {
     var voiceEnabled: Bool
     var soundsEnabled: Bool {
-        didSet { if !soundsEnabled { wind.setLevel(0) } }
+        didSet { if !soundsEnabled { wind.setLevel(0); wind.setCrowd(0) } }
     }
 
     private let synth = AVSpeechSynthesizer()
@@ -19,6 +19,7 @@ final class CoachAudio {
     private var spokeHalfMinute = false
     private var lastStep: Int?
     private var lastGhostKm = 0
+    private var crowdSpots: [Wildlife.CrowdSpot]?
 
     init(voice: Bool, sounds: Bool) {
         voiceEnabled = voice
@@ -68,6 +69,10 @@ final class CoachAudio {
             // wind grows with the square of speed; silent when stopped or paused
             let v = paused ? 0 : engine.speed
             wind.setLevel(Float(min(pow(v / 14, 2), 1)) * 0.22)
+            // fans cheering as you ride up to them
+            if crowdSpots == nil { crowdSpots = Wildlife.crowdSpots(route: engine.route) }
+            let crowd = paused ? 0 : Wildlife.crowdLevel(at: engine.distance, spots: crowdSpots ?? [], route: engine.route)
+            wind.setCrowd(Float(crowd) * 0.5)
         }
         guard !paused else { return }
 
@@ -144,7 +149,8 @@ final class CoachAudio {
     }
 }
 
-/// Soft filtered noise that sounds like air rushing past.
+/// Soft filtered noise that sounds like air rushing past, plus the applause and
+/// cheering of a roadside crowd (clap bursts over a band-passed murmur).
 final class WindNoise: @unchecked Sendable {
     private let engine = AVAudioEngine()
     private var source: AVAudioSourceNode?
@@ -153,14 +159,22 @@ final class WindNoise: @unchecked Sendable {
     private var level: Float = 0
     private var lowpass: Float = 0
     private var seed: UInt32 = 22222
+    // crowd layer
+    private var crowdTarget: Float = 0
+    private var crowd: Float = 0
+    private var murmurLow: Float = 0, murmurHigh: Float = 0
+    private var swell: Float = 0.5, swellGoal: Float = 0.5, swellCountdown = 0
+    private var claps: [(left: Int, gain: Float, low: Float)] = []
 
     func start() {
+        claps.reserveCapacity(128) // the audio thread shouldn't allocate
         let format = engine.outputNode.inputFormat(forBus: 0)
         let sr = Float(format.sampleRate > 0 ? format.sampleRate : 44100)
         let node = AVAudioSourceNode { [weak self] _, _, frameCount, abl -> OSStatus in
             guard let self else { return noErr }
             self.lock.lock()
             let goal = self.target
+            let crowdGoal = self.crowdTarget
             self.lock.unlock()
             let buffers = UnsafeMutableAudioBufferListPointer(abl)
             let alpha: Float = 1 - exp(-2 * .pi * 600 / sr) // ~600 Hz low-pass
@@ -169,7 +183,9 @@ final class WindNoise: @unchecked Sendable {
                 self.seed = self.seed &* 1_664_525 &+ 1_013_904_223
                 let white = Float(Int32(bitPattern: self.seed)) / Float(Int32.max)
                 self.lowpass += alpha * (white - self.lowpass)
-                let sample = self.lowpass * self.level
+                var sample = self.lowpass * self.level
+                self.crowd += (crowdGoal - self.crowd) * 0.00008
+                if self.crowd > 0.002 { sample += self.crowdSample(white: white, sr: sr) * self.crowd }
                 for b in buffers {
                     b.mData?.assumingMemoryBound(to: Float.self)[frame] = sample
                 }
@@ -181,6 +197,48 @@ final class WindNoise: @unchecked Sendable {
         engine.attach(node)
         engine.connect(node, to: engine.mainMixerNode, format: mono)
         try? engine.start()
+    }
+
+    private func nextRandom() -> Float {
+        seed = seed &* 1_664_525 &+ 1_013_904_223
+        return Float(seed >> 8) / Float(1 << 24) // 0..<1
+    }
+
+    /// One sample of crowd noise: a voice-band murmur that swells and fades, with claps on top.
+    private func crowdSample(white: Float, sr: Float) -> Float {
+        // murmur: noise band-passed to roughly 300–2500 Hz
+        murmurLow += (1 - exp(-2 * .pi * 2500 / sr)) * (white - murmurLow)
+        murmurHigh += (1 - exp(-2 * .pi * 300 / sr)) * (murmurLow - murmurHigh)
+        let murmur = murmurLow - murmurHigh
+        // the crowd swells and dips every second or so (cheers)
+        swellCountdown -= 1
+        if swellCountdown <= 0 {
+            swellGoal = 0.35 + nextRandom() * 0.65
+            swellCountdown = Int(sr * (0.4 + nextRandom() * 1.1))
+        }
+        swell += (swellGoal - swell) * 0.0004
+        // claps: short decaying noise bursts, ~25 a second from the whole crowd
+        if nextRandom() < 25 / sr {
+            claps.append((left: Int(sr * 0.035), gain: 0.4 + nextRandom() * 0.6, low: 0))
+        }
+        var clapSum: Float = 0
+        var i = 0
+        while i < claps.count {
+            var c = claps[i]
+            let env = Float(c.left) / (sr * 0.035)
+            let n = nextRandom() * 2 - 1
+            c.low += 0.5 * (n - c.low) // takes the harsh top off
+            clapSum += c.low * env * env * c.gain
+            c.left -= 1
+            if c.left <= 0 { claps.swapAt(i, claps.count - 1); claps.removeLast() } else { claps[i] = c; i += 1 }
+        }
+        return murmur * 1.6 * swell + clapSum * 0.55
+    }
+
+    func setCrowd(_ v: Float) {
+        lock.lock()
+        crowdTarget = v
+        lock.unlock()
     }
 
     func setLevel(_ v: Float) {

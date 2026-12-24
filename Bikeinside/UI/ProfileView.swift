@@ -235,7 +235,7 @@ struct IntervalsCard: View {
         Card {
             VStack(alignment: .leading, spacing: 10) {
                 SectionTitle("intervals.icu (gratis)")
-                Text("Skapa ett gratis konto på intervals.icu, gå till Settings → Developer Settings och kopiera din API-nyckel. Nyckeln sparas i macOS-nyckelringen.")
+                Text("Skapa ett gratis konto på intervals.icu, gå till Settings → Developer Settings och kopiera din API-nyckel. Nyckeln sparas i macOS-nyckelringen. Pass du planerar i intervals.icu-kalendern dyker upp som \"Dagens pass\" på startsidan.")
                     .font(.system(size: 12)).foregroundStyle(Theme.textSecondary)
                 if model.intervalsKey == nil {
                     HStack {
