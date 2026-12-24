@@ -180,7 +180,8 @@ struct HUDOverlay: View {
     var body: some View {
         // Drawn at 1/scale size and scaled up, so "Stor" makes everything bigger but still fits.
         GeometryReader { geo in
-            let s = layout.size.scale
+            // never so big that the three columns no longer fit side by side (they need ~1380 pt)
+            let s = max(min(layout.size.scale, geo.size.width / 1380), min(1, layout.size.scale))
             content
                 .frame(width: geo.size.width / s, height: geo.size.height / s)
                 .scaleEffect(s, anchor: .topLeading)
