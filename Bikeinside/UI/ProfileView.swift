@@ -54,13 +54,15 @@ struct ProfileView: View {
                         SectionTitle("Åkning").padding(.top, 8)
                         Toggle("ERG-läge i träningspass", isOn: $model.settings.ergEnabled)
                         Toggle("ERG-skydd (mjukstart och sänkt effekt vid låg kadens)", isOn: $model.settings.ergProtection)
-                        Picker("Utjämning av watt", selection: $model.settings.powerSmoothing) {
-                            Text("1 s").tag(1.0)
-                            Text("3 s").tag(3.0)
-                            Text("5 s").tag(5.0)
+                        VStack(alignment: .leading, spacing: 4) {
+                            Picker("Antal växlar", selection: $model.settings.gearCount) {
+                                ForEach(RideEngine.allowedGearCounts, id: \.self) { Text("\($0)").tag($0) }
+                            }
+                            .pickerStyle(.segmented)
+                            .frame(width: 280)
+                            Text("Samma spann från lättast till tyngst – färre växlar ger ett större, tydligare steg per växling. Gäller från nästa tur.")
+                                .font(.system(size: 11)).foregroundStyle(Theme.textSecondary)
                         }
-                        .pickerStyle(.segmented)
-                        .frame(width: 280)
                         Toggle("Autopaus när du slutar trampa", isOn: $model.settings.autoPause)
                         Toggle("Visa namn ovanför medcyklister", isOn: $model.settings.showRiderNames)
                         Picker("Grafik", selection: $model.settings.graphicsQuality) {
@@ -77,14 +79,12 @@ struct ProfileView: View {
                         if let note = model.qualityNote {
                             Label(note, systemImage: "wand.and.stars").font(.system(size: 12)).foregroundStyle(Theme.textSecondary)
                         }
-                        Toggle("Visa bildfrekvens (FPS) under åkning", isOn: $model.settings.showFPS)
                         Toggle("Röstcoach (pausad tills vidare – coachen visas som text)", isOn: CoachAudio.speechPaused ? .constant(false) : $model.settings.voiceCoach)
                             .disabled(CoachAudio.speechPaused)
                         Picker("Coachen pratar", selection: $model.settings.coachChattiness) {
                             ForEach(RideCoach.Chattiness.allCases, id: \.self) { Text($0.title).tag($0) }
                         }
                         .help("Hur ofta coachen kommenterar kadens, växlar, backar, spurter, mål och annat under åkningen.")
-                        Toggle("Visa coachens repliker som text", isOn: $model.settings.coachCaptions)
                         Toggle("Ljudeffekter och vindljud", isOn: $model.settings.soundEffects)
                         Toggle("Ta bilder automatiskt under åkningen (sparas i Bilder → Pedly)", isOn: $model.settings.ridePhotos)
                         Toggle("Tävla mot spöket (ditt snabbaste varv)", isOn: $model.settings.ghostEnabled)
@@ -104,6 +104,16 @@ struct ProfileView: View {
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
+            }
+
+            Card {
+                VStack(alignment: .leading, spacing: 10) {
+                    SectionTitle("Visning under turen")
+                    Text("Välj vilka siffror och paneler som syns medan du cyklar. Går också att ändra under turen med reglage-knappen uppe till höger.")
+                        .font(.system(size: 12)).foregroundStyle(Theme.textSecondary)
+                    HUDSettingsForm()
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
 
             Card {

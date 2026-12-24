@@ -165,8 +165,10 @@ struct LoadingView: View {
 
 struct HUDOverlay: View {
     let controller: RideController
+    @Environment(AppModel.self) private var model
 
     var hud: HUDState { controller.hud }
+    var layout: HUDLayout { model.settings.hud }
     var ftp: Double { controller.ftp }
     /// Landmark chip only when no workout countdown needs the space.
     var bannerLimit: Int {
@@ -176,6 +178,17 @@ struct HUDOverlay: View {
     var showLandmark: Bool { (hud.workout?.remainingInStep ?? 99) > 10 || hud.workout?.isFinished == true }
 
     var body: some View {
+        // Drawn at 1/scale size and scaled up, so "Stor" makes everything bigger but still fits.
+        GeometryReader { geo in
+            let s = layout.size.scale
+            content
+                .frame(width: geo.size.width / s, height: geo.size.height / s)
+                .scaleEffect(s, anchor: .topLeading)
+        }
+        .onChange(of: model.settings.powerAverageSeconds, initial: true) { _, v in controller.engine.setPowerSmoothing(v) }
+    }
+
+    private var content: some View {
         VStack(spacing: 0) {
             HStack(alignment: .top, spacing: 14) {
                 VStack(alignment: .leading, spacing: 12) {
@@ -193,13 +206,14 @@ struct HUDOverlay: View {
                     if controller.racePhase != .idle {
                         RacePanel(controller: controller)
                     }
-                    if let gap = hud.ghostGap {
+                    if let gap = hud.ghostGap, layout.showGhost {
                         GhostPanel(gap: gap, lapSeconds: hud.ghostLapSeconds, toFinish: controller.engine.route.finishDistance != nil)
                     }
                     // fewer banners when panels already fill the column, so nothing is pushed off screen
                     BannerStack(banners: Array(controller.banners.suffix(bannerLimit)))
                 }
                 .frame(width: 330, alignment: .leading)
+                .opacity(layout.dimPanels ? 0.78 : 1)
                 .animation(Motion.smooth, value: hud.segment?.segment.id)
                 .animation(Motion.smooth, value: controller.racePhase)
                 .animation(Motion.smooth, value: hud.ghostGap == nil)
@@ -207,12 +221,12 @@ struct HUDOverlay: View {
 
                 Spacer(minLength: 0)
                 VStack(spacing: 22) {
-                    MainMetrics(hud: hud, ftp: ftp)
+                    MainMetrics(hud: hud, ftp: ftp, layout: layout)
                         .appear(delay: 0.3, from: .top, distance: 30)
                     if let up = hud.upcomingSegment, controller.summit == nil {
                         UpcomingSegmentChip(segment: up.segment, meters: up.meters, record: up.record, best: up.best)
                             .transition(.move(edge: .top).combined(with: .opacity))
-                    } else if let lm = hud.nextLandmark, controller.summit == nil, showLandmark {
+                    } else if let lm = hud.nextLandmark, controller.summit == nil, showLandmark, layout.showLandmarks {
                         LandmarkChip(name: lm.name, kind: lm.kind, meters: lm.meters)
                             .transition(.move(edge: .top).combined(with: .opacity))
                     }
@@ -234,12 +248,13 @@ struct HUDOverlay: View {
                     if controller.event != nil {
                         EventChatPanel(controller: controller)
                     }
-                    if hud.leaderboard.count > 1 {
+                    if hud.leaderboard.count > 1, layout.showRiders {
                         RidersPanel(rows: hud.leaderboard)
                             .transition(.move(edge: .trailing).combined(with: .opacity))
                     }
                 }
                 .frame(width: 330, alignment: .trailing)
+                .opacity(layout.dimPanels ? 0.78 : 1)
                 .animation(Motion.smooth, value: hud.leaderboard.count > 1)
                 .appear(delay: 0.45, from: .trailing, distance: 40)
             }
@@ -251,6 +266,7 @@ struct HUDOverlay: View {
             HStack(alignment: .bottom, spacing: 14) {
                 StatusPanel(controller: controller)
                     .frame(width: 330, alignment: .leading)
+                    .opacity(layout.dimPanels ? 0.78 : 1)
                 VStack(spacing: 8) {
                     if let c = controller.coachCaption {
                         CoachCaptionView(caption: c)
@@ -261,12 +277,19 @@ struct HUDOverlay: View {
                         WorkoutTimeline(status: ws, ftp: ftp)
                             .transition(.move(edge: .bottom).combined(with: .opacity))
                     }
-                    ElevationStrip(route: controller.engine.route, fraction: hud.routeFraction, others: hud.botRouteFractions, grade: hud.grade, elevation: hud.elevation)
+                    if layout.showElevation {
+                        ElevationStrip(route: controller.engine.route, fraction: hud.routeFraction, others: hud.botRouteFractions, grade: hud.grade, elevation: hud.elevation)
+                    }
                 }
                 .frame(maxWidth: 720)
                 .frame(maxWidth: .infinity)
-                MiniMap(route: controller.engine.route, player: hud.routeFraction, others: hud.botRouteFractions)
-                    .frame(width: 330, height: 190)
+                if layout.showMiniMap {
+                    MiniMap(route: controller.engine.route, player: hud.routeFraction, others: hud.botRouteFractions)
+                        .frame(width: 330, height: 190)
+                        .opacity(layout.dimPanels ? 0.78 : 1)
+                } else {
+                    Color.clear.frame(width: 330, height: 1)
+                }
             }
             .padding(18)
             .appear(delay: 0.6, from: .bottom, distance: 30)
@@ -338,22 +361,25 @@ private func ergNote(_ e: RideEngine) -> String? {
 struct MainMetrics: View {
     let hud: HUDState
     let ftp: Double
+    var layout = HUDLayout()
 
     var body: some View {
         let zone = PowerZone.zone(power: hud.power3s, ftp: ftp)
+        let watts = layout.shownPower(hud.power3s)
+        let big = layout.bigNumber == .watts ? "\(watts)" : Format.number(hud.wattsPerKg, decimals: 1)
         HStack(spacing: 0) {
-            metric("km/h", Format.number(hud.speedKmh, decimals: 1))
+            slot(layout.left1)
             divider
-            metric("km", Format.km(hud.distance, decimals: 2))
+            slot(layout.left2)
             divider
             VStack(spacing: 2) {
                 HStack(alignment: .firstTextBaseline, spacing: 4) {
-                    Text("\(Int(hud.power3s.rounded()))")
+                    Text(big)
                         .font(.system(size: 64, weight: .heavy, design: .rounded))
                         .monospacedDigit()
-                        .contentTransition(.numericText(value: hud.power3s))
-                        .animation(Motion.snappy, value: Int(hud.power3s.rounded()))
-                    Text("W").font(.system(size: 20, weight: .bold, design: .rounded)).foregroundStyle(Theme.textSecondary)
+                        .contentTransition(.numericText(value: Double(watts)))
+                        .animation(Motion.snappy, value: big)
+                    Text(layout.bigNumber == .watts ? "W" : "W/kg").font(.system(size: 20, weight: .bold, design: .rounded)).foregroundStyle(Theme.textSecondary)
                 }
                 if let target = workoutTarget {
                     TargetLine(target: target, power: hud.power3s, ftp: ftp)
@@ -361,7 +387,7 @@ struct MainMetrics: View {
                     HStack(spacing: 6) {
                         Capsule().fill(Theme.zoneColor(zone)).frame(width: 34, height: 6)
                             .animation(Motion.smooth, value: zone)
-                        Text("Z\(zone.rawValue) · \(Format.number(hud.wattsPerKg, decimals: 1)) W/kg")
+                        Text(layout.bigNumber == .watts ? "Z\(zone.rawValue) · \(Format.number(hud.wattsPerKg, decimals: 1)) W/kg" : "Z\(zone.rawValue) · \(watts) W")
                             .font(.system(size: 12, weight: .semibold))
                             .foregroundStyle(Theme.textSecondary)
                     }
@@ -369,7 +395,8 @@ struct MainMetrics: View {
             }
             .frame(width: 210)
             divider
-            metric("tid", Format.duration(hud.timerTime))
+            slot(layout.right1)
+            if layout.showHeartCadence {
             divider
             VStack(spacing: 6) {
                 HStack(spacing: 5) {
@@ -382,6 +409,7 @@ struct MainMetrics: View {
                 }
             }
             .frame(width: 96)
+            }
         }
         .padding(.vertical, 12)
         .padding(.horizontal, 10)
@@ -409,6 +437,11 @@ struct MainMetrics: View {
         Rectangle().fill(.white.opacity(0.1)).frame(width: 1, height: 48)
     }
 
+    private func slot(_ m: HUDMetric) -> some View {
+        let d = m.display(hud)
+        return metric(d.unit, d.value)
+    }
+
     private func metric(_ unit: String, _ value: String) -> some View {
         VStack(spacing: 2) {
             Text(value)
@@ -424,6 +457,7 @@ struct MainMetrics: View {
 
 struct TopRightControls: View {
     let controller: RideController
+    @State private var showDisplay = false
 
     var body: some View {
         HStack(spacing: 6) {
@@ -457,6 +491,20 @@ struct TopRightControls: View {
                 Image(systemName: "stop.fill")
             }
             .help("Avsluta (Esc)")
+            Button { showDisplay.toggle() } label: {
+                Image(systemName: "slider.horizontal.3")
+            }
+            .help("Visning: välj siffror, paneler och storlek")
+            .popover(isPresented: $showDisplay, arrowEdge: .bottom) {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text("Visning").font(.system(size: 15, weight: .bold))
+                        HUDSettingsForm(compact: true)
+                    }
+                    .padding(18)
+                }
+                .frame(width: 500, height: 560)
+            }
             Button { controller.showHelp.toggle() } label: {
                 Image(systemName: "keyboard")
             }
@@ -672,6 +720,10 @@ struct LandmarkChip: View {
         case .tower: return "binoculars.fill"
         case .tvMast: return "antenna.radiowaves.left.and.right"
         case .fabod: return "house.fill"
+        case .headframe: return "hammer.fill"
+        case .castle: return "building.columns.fill"
+        case .windmill: return "fanblades.fill"
+        case .seaStacks: return "mountain.2.fill"
         }
     }
 }
@@ -859,17 +911,18 @@ struct GearControl: View {
                 .buttonStyle(.borderless)
                 .help("Lättare växel (←)")
             HStack(alignment: .bottom, spacing: 1.5) {
-                ForEach(1...RideEngine.gearCount, id: \.self) { g in
+                let n = controller.engine.gearCount
+                ForEach(1...n, id: \.self) { g in
                     RoundedRectangle(cornerRadius: 1)
                         .fill(g == gear ? Theme.accent : (g < gear ? Color.white.opacity(0.45) : Color.white.opacity(0.15)))
-                        .frame(width: 3.5, height: CGFloat(5) + CGFloat(g) * 0.6)
+                        .frame(width: 84 / CGFloat(n) - 1.5, height: CGFloat(5) + CGFloat(g) * 14 / CGFloat(n))
                 }
             }
             .animation(Motion.snappy, value: gear)
             Button { controller.shiftGear(+1) } label: { Image(systemName: "plus") }
                 .buttonStyle(.borderless)
                 .help("Tyngre växel (→)")
-            Text("Växel \(gear)").font(.system(size: 12, weight: .bold, design: .rounded)).monospacedDigit()
+            Text("Växel \(gear)/\(controller.engine.gearCount)").font(.system(size: 12, weight: .bold, design: .rounded)).monospacedDigit()
         }
     }
 }
@@ -1172,7 +1225,7 @@ struct StatusPanel: View {
                     .font(.system(size: 12, weight: .semibold))
                     .foregroundStyle(mp.status == .online ? Theme.accentSecondary : Theme.warn)
             }
-            if !hud.trainerMode.hasPrefix("ERG") {
+            if !hud.trainerMode.hasPrefix("ERG"), model.settings.hud.showGears {
                 GearControl(controller: controller)
             }
             HStack(spacing: 14) {

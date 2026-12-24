@@ -79,13 +79,17 @@ public final class RideEngine {
         public var gearBaseRatio: Double
         /// In ERG workouts, let go of ERG on the route's sprint segments so you can race them.
         public var releaseErgOnSprints: Bool
+        /// Number of virtual gears (12, 18 or 24). They always span the same range of ratios,
+        /// so fewer gears means a bigger, more noticeable step per shift.
+        public var gearCount: Int
 
         public init(
             route: Route, rider: RiderProfile, mode: RideMode = .freeRide, trainerDifficulty: Double = 0.5,
             ergEnabled: Bool = true, bots: [BotProfile] = [], personalBests: [String: Double] = [:], autoPause: Bool = true,
             powerSmoothing: Double = 3, ergProtection: Bool = true, ghost: GhostTrack? = nil,
-            gearBaseRatio: Double = 1, releaseErgOnSprints: Bool = true
+            gearBaseRatio: Double = 1, releaseErgOnSprints: Bool = true, gearCount: Int = RideEngine.defaultGearCount
         ) {
+            self.gearCount = RideEngine.allowedGearCounts.contains(gearCount) ? gearCount : RideEngine.defaultGearCount
             self.gearBaseRatio = gearBaseRatio
             self.releaseErgOnSprints = releaseErgOnSprints
             self.route = route
@@ -189,20 +193,34 @@ public final class RideEngine {
     public private(set) var segmentResults: [SegmentResult] = []
     public private(set) var lapCount = 0
 
-    /// Virtual gear 1 (lightest) … `gearCount` (heaviest), like Zwift's 24 virtual gears.
-    /// Neutral gear feels like the real road with the bike's physical gear (e.g. a Zwift Cog).
-    public static let gearCount = 24
-    public static let neutralGear = 12
-    /// Each gear is this much "taller" than the one below (≈0.55× … 1.9× of neutral).
-    public static let ratioStep = 1.055
-    public private(set) var gear = RideEngine.neutralGear
+    /// Virtual gears: 1 (lightest) … `gearCount` (heaviest). Whatever the count, the lightest
+    /// gear is ≈0.55× and the heaviest ≈1.9× the neutral gear, which feels like the real road
+    /// with the bike's physical gear (e.g. a Zwift Cog).
+    public static let allowedGearCounts = [12, 18, 24]
+    public static let defaultGearCount = 18
+    static let lightestRatio = 0.55
+    static let heaviestRatio = 1.9
 
+    /// Each gear is this much "taller" than the one below.
+    public static func ratioStep(gearCount n: Int) -> Double {
+        exp(log(heaviestRatio / lightestRatio) / Double(max(n, 2) - 1))
+    }
+    /// The gear closest to ratio 1 (where you start).
+    public static func neutralGear(gearCount n: Int) -> Int {
+        1 + Int((log(1 / lightestRatio) / log(ratioStep(gearCount: n))).rounded())
+    }
     /// Gear ratio relative to the neutral gear.
-    public static func gearRatio(_ g: Int) -> Double { pow(ratioStep, Double(g - neutralGear)) }
+    public static func gearRatio(_ g: Int, gearCount n: Int) -> Double {
+        pow(ratioStep(gearCount: n), Double(g - neutralGear(gearCount: n)))
+    }
+
+    public var gearCount: Int { config.gearCount }
+    public var neutralGear: Int { Self.neutralGear(gearCount: config.gearCount) }
+    public private(set) lazy var gear = neutralGear
 
     @discardableResult
     public func shift(_ delta: Int) -> Int {
-        gear = min(max(gear + delta, 1), Self.gearCount)
+        gear = min(max(gear + delta, 1), gearCount)
         return gear
     }
 
@@ -329,7 +347,7 @@ public final class RideEngine {
         // Virtual shifting as a real gear ratio k: at the same cadence the rider would go
         // k times faster, so the trainer must resist with k·F(k·v). With FTMS's force model
         // F = m·g·(grade + crr) + cw·v² that is grade' = k·(grade + crr) − crr and cw' = k³·cw.
-        let k = Self.gearRatio(gear) * config.gearBaseRatio
+        let k = Self.gearRatio(gear, gearCount: gearCount) * config.gearBaseRatio
         // after a stop the resistance fades back in over a few seconds
         let soft = 0.35 + 0.65 * resumeRamp
         let g = (k * (slope + params.crr) - params.crr) * 100 * soft

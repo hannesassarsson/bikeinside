@@ -6,6 +6,7 @@ public enum RouteLibrary {
     public static let all: [RouteBlueprint] = [
         skogsslingan, sjorundan, fjallvagen, serpentinen, langbacken, mastberget,
         skargardsvagen, hogakusten, grusvagen, fabodvagen, milrundan, storsjoleden,
+        gruvbyn, slottsrundan, kalfjallsvagen, raukkusten,
     ]
 
     /// Suffix marking the reversed version of a route.

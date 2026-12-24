@@ -9,8 +9,13 @@ struct AppSettings: Codable, Equatable {
     var paceGroup: PaceGroup = .tempo
     var cameraMode: CameraMode = .chase
     var showRiderNames: Bool = true
-    /// Seconds of power averaging in the HUD.
-    var powerSmoothing: Double = 3
+    /// Seconds of power averaging in the HUD (stored under a new key, so everyone gets the
+    /// calmer 5 s default once; the old 3 s default felt jumpy).
+    var powerAverageSeconds: Double = 5
+    /// Number of virtual gears (12, 18 or 24).
+    var gearCount: Int = RideEngine.defaultGearCount
+    /// What the ride overlay shows, and how.
+    var hud = HUDLayout()
     /// ERG soft start, gentle ramps and low-cadence back-off.
     var ergProtection: Bool = true
     /// Ride online with other Bikeinside users on the same route.
@@ -62,7 +67,9 @@ struct AppSettings: Codable, Equatable {
         paceGroup = try c.decodeIfPresent(PaceGroup.self, forKey: .paceGroup) ?? d.paceGroup
         cameraMode = try c.decodeIfPresent(CameraMode.self, forKey: .cameraMode) ?? d.cameraMode
         showRiderNames = try c.decodeIfPresent(Bool.self, forKey: .showRiderNames) ?? d.showRiderNames
-        powerSmoothing = try c.decodeIfPresent(Double.self, forKey: .powerSmoothing) ?? d.powerSmoothing
+        powerAverageSeconds = try c.decodeIfPresent(Double.self, forKey: .powerAverageSeconds) ?? d.powerAverageSeconds
+        gearCount = try c.decodeIfPresent(Int.self, forKey: .gearCount) ?? d.gearCount
+        hud = (try? c.decodeIfPresent(HUDLayout.self, forKey: .hud)) ?? d.hud
         ergProtection = try c.decodeIfPresent(Bool.self, forKey: .ergProtection) ?? d.ergProtection
         multiplayerEnabled = try c.decodeIfPresent(Bool.self, forKey: .multiplayerEnabled) ?? d.multiplayerEnabled
         multiplayerRoom = try c.decodeIfPresent(String.self, forKey: .multiplayerRoom) ?? d.multiplayerRoom

@@ -414,17 +414,27 @@ enum MiniFITReader {
         func wind() -> Double { if case .simulation(_, _, let w) = e.trainerTarget { return w }; return .nan }
         let w0 = wind()
         e.shift(+3)
-        let k = pow(RideEngine.ratioStep, 3)
+        let k = pow(RideEngine.ratioStep(gearCount: e.gearCount), 3)
         #expect(simGrade() > 0, "a heavier gear adds rolling/grade force")
         #expect(abs(wind() / w0 - k * k * k) < 1e-6, "aero force scales with k³")
-        #expect(e.shift(+100) == RideEngine.gearCount)
+        #expect(e.shift(+100) == e.gearCount)
         #expect(e.shift(-100) == 1)
         #expect(simGrade() < 0, "light gear eases resistance")
         #expect(wind() < w0)
         // on a climb the effect is proportional: 5 % in a gear 1.2× taller feels like ~6 %
         let climb = RideEngine(config: .init(route: route, rider: .default, trainerDifficulty: 1))
         climb.tick(dt: 0.1, inputs: RideInputs(power: 150))
-        #expect(RideEngine.gearRatio(1) > 0.5 && RideEngine.gearRatio(RideEngine.gearCount) < 2.1)
+        for n in RideEngine.allowedGearCounts {
+            #expect(RideEngine.gearRatio(1, gearCount: n) > 0.5 && RideEngine.gearRatio(n, gearCount: n) < 2.1)
+            #expect(abs(RideEngine.gearRatio(RideEngine.neutralGear(gearCount: n), gearCount: n) - 1) < 1e-9)
+        }
+        #expect(RideEngine.neutralGear(gearCount: 24) == 12)
+        #expect(RideEngine.neutralGear(gearCount: 18) == 9)
+        #expect(e.gearCount == 18, "18 gears by default")
+        let g24 = RideEngine(config: .init(route: route, rider: .default, gearCount: 24))
+        #expect(g24.gear == 12 && g24.shift(+100) == 24)
+        let odd = RideEngine(config: .init(route: route, rider: .default, gearCount: 7))
+        #expect(odd.gearCount == 18, "unknown counts fall back to the default")
         // ERG ignores gears
         let w = Workout(id: "w", name: "w", summary: "", category: .custom, steps: [WorkoutStep(kind: .work, duration: 600, start: .watts(200), label: "x")])
         let erg = RideEngine(config: .init(route: route, rider: .default, mode: .workout(w), ergProtection: false))
@@ -499,5 +509,29 @@ enum MiniFITReader {
         let resp = FTMSControlResponse.parse([0x80, 0x13, 0x01, 0xC4, 0x09, 0x10, 0x0E])
         #expect(resp?.spinDownSpeedWindow?.low == 25 && resp?.spinDownSpeedWindow?.high == 36)
         #expect(FitnessMachineStatus.parse([0x14, 0x02]) == .spinDown(.success))
+    }
+}
+
+@Suite struct TrainerShiftLatencyTests {
+    @Test func aShiftOnTheFlatIsSentAtOnce() {
+        let route = RouteBuilder.build(RouteLibrary.sjorundan)
+        let e = RideEngine(config: .init(route: route, rider: .default, trainerDifficulty: 0))
+        e.tick(dt: 0.1, inputs: RideInputs(power: 180))
+        var c = TrainerControlState()
+        c.connect()
+        var now = 0.0
+        func step() -> FTMSCommand? {
+            let cmd = c.nextCommand(now: now)
+            if let cmd { c.handle(FTMSControlResponse(requestOpcode: cmd.opcode, result: .success), now: now) }
+            return cmd
+        }
+        _ = step(); _ = step()            // request control, start
+        c.setTarget(e.trainerTarget)
+        #expect(step() != nil)             // first setpoint
+        now += 1
+        #expect(step() == nil, "nothing changed, nothing sent")
+        e.shift(+1)
+        c.setTarget(e.trainerTarget)
+        #expect(step() != nil, "one gear heavier on the flat is sent within the same tick")
     }
 }

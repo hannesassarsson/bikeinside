@@ -11,6 +11,14 @@ public struct Landmark: Sendable, Equatable {
         case tvMast
         /// Summer farm: a few log cabins in a meadow.
         case fabod
+        /// Red timber mine headframe (gruvlave) with its winding wheel.
+        case headframe
+        /// White lakeside castle with round, copper-roofed corner towers.
+        case castle
+        /// Wooden post windmill with four sails.
+        case windmill
+        /// A cluster of weathered limestone sea stacks at the shore.
+        case seaStacks
 
         /// Radius kept free of trees and rocks around it.
         public var footprint: Double {
@@ -21,6 +29,10 @@ public struct Landmark: Sendable, Equatable {
             case .tower: return 9
             case .tvMast: return 16
             case .fabod: return 26
+            case .headframe: return 16
+            case .castle: return 30
+            case .windmill: return 6
+            case .seaStacks: return 12
             case .windTurbines, .summit, .village, .farmland: return 0
             }
         }
@@ -87,7 +99,9 @@ enum LandmarkPlanner {
             var side = f.side
             if side == 0 {
                 let a = s.position.xz + right * f.offset, b = s.position.xz - right * f.offset
-                side = terrain.height(x: a.x, z: a.y) >= terrain.height(x: b.x, z: b.y) ? 1 : -1
+                let higher: Double = terrain.height(x: a.x, z: a.y) >= terrain.height(x: b.x, z: b.y) ? 1 : -1
+                // sea stacks stand down at the water; everything else up on the high side
+                side = f.kind == .seaStacks ? -higher : higher
             }
             let p = s.position.xz + right * (side * f.offset)
             guard terrain.contains(x: p.x, z: p.y) else { continue }
@@ -354,6 +368,161 @@ public enum LandmarkMeshes {
             for y in [Float(48), 90, top + 15.5] {
                 Primitives.blob(into: &m, center: Float3(0, y, 0), radius: Float3(0.9, 0.9, 0.9), color: Float3(0.9, 0.15, 0.1))
             }
+        }
+        return m
+    }
+
+    /// Red timber mine headframe (~30 m): a tapering tower, a gabled hood with the
+    /// winding wheel, an inclined ore conveyor down to a long red engine house.
+    static func headframe() -> Mesh {
+        var m = Mesh()
+        let falu = Float3(0.58, 0.15, 0.11), dark = Float3(0.16, 0.14, 0.13), roof = Float3(0.18, 0.18, 0.19)
+        let trim = Float3(0.88, 0.85, 0.78)
+        // tower: a tall red box tapering towards the top, built from two stacked frusta
+        Primitives.frustum(into: &m, center: Float3(0, -1, 0), bottomRadius: 6.2, topRadius: 4.6, height: 15, sides: 4, color: falu)
+        Primitives.frustum(into: &m, center: Float3(0, 14, 0), bottomRadius: 4.6, topRadius: 3.6, height: 10, sides: 4, color: falu)
+        // white corner boards
+        for k in 0..<4 {
+            let a = Float(k) / 4 * 2 * .pi
+            Primitives.tube(into: &m, from: Float3(cos(a) * 6.2, -1, -sin(a) * 6.2), to: Float3(cos(a) * 3.6, 24, -sin(a) * 3.6),
+                            radius: 0.14, sides: 4, color: trim)
+        }
+        // gabled hood on top
+        Primitives.box(into: &m, min: Float3(-2.6, 24, -3.2), max: Float3(2.6, 28, 3.2), color: falu)
+        m.addQuad(Float3(-3.0, 27.8, 3.6), Float3(0, 30.6, 3.6), Float3(0, 30.6, -3.6), Float3(-3.0, 27.8, -3.6), color: roof)
+        m.addQuad(Float3(0, 30.6, 3.6), Float3(3.0, 27.8, 3.6), Float3(3.0, 27.8, -3.6), Float3(0, 30.6, -3.6), color: roof)
+        m.addTriangle(Float3(-2.6, 28, 3.2), Float3(2.6, 28, 3.2), Float3(0, 30.4, 3.2), color: falu)
+        m.addTriangle(Float3(2.6, 28, -3.2), Float3(-2.6, 28, -3.2), Float3(0, 30.4, -3.2), color: falu)
+        // the winding wheel in an opening facing the road (+Z)
+        Primitives.tube(into: &m, from: Float3(0, 26, 3.25), to: Float3(0, 26, 3.6), radius: 1.9, sides: 14, color: dark)
+        Primitives.tube(into: &m, from: Float3(0, 26, 3.6), to: Float3(0, 26, 3.75), radius: 0.4, sides: 8, color: trim)
+        // a few small windows
+        for y in [Float(6), 12, 18] {
+            Primitives.box(into: &m, min: Float3(-0.6, y, 5.0 - y * 0.06), max: Float3(0.6, y + 1.4, 5.25 - y * 0.06), color: trim)
+        }
+        // engine house beside it
+        Primitives.box(into: &m, min: Float3(9, -1, -5), max: Float3(26, 7, 5), color: falu)
+        m.addQuad(Float3(8.6, 6.8, 5.5), Float3(8.6, 10.5, 0), Float3(26.4, 10.5, 0), Float3(26.4, 6.8, 5.5), color: roof)
+        m.addQuad(Float3(8.6, 10.5, 0), Float3(8.6, 6.8, -5.5), Float3(26.4, 6.8, -5.5), Float3(26.4, 10.5, 0), color: roof)
+        m.addTriangle(Float3(9, 7, 5), Float3(9, 7, -5), Float3(9, 10.4, 0), color: falu)
+        m.addTriangle(Float3(26, 7, -5), Float3(26, 7, 5), Float3(26, 10.4, 0), color: falu)
+        // brick chimney
+        Primitives.frustum(into: &m, center: Float3(22, 9, -2), bottomRadius: 0.9, topRadius: 0.7, height: 9, sides: 6, color: Float3(0.50, 0.24, 0.18), capTop: true)
+        // inclined conveyor from the hood down to the house
+        Primitives.tube(into: &m, from: Float3(2.5, 21, 0), to: Float3(12, 8, 0), radius: 0.9, sides: 4, color: falu)
+        // dark spoil heap behind
+        Primitives.blob(into: &m, center: Float3(-8, 0, -14), radius: Float3(11, 5, 8), color: Float3(0.24, 0.22, 0.21), jitter: 0.25, seed: 41)
+        return m
+    }
+
+    /// White castle (~26 m): a long main block with a dark hip roof and four round
+    /// corner towers under copper-green cones.
+    static func castle() -> Mesh {
+        var m = Mesh()
+        let wall = Float3(0.92, 0.89, 0.82), roof = Float3(0.22, 0.22, 0.25), copper = Float3(0.35, 0.60, 0.50)
+        let window = Float3(0.20, 0.24, 0.30), gold = Float3(0.85, 0.70, 0.25)
+        let hw: Float = 13, hd: Float = 7, h: Float = 13
+        Primitives.box(into: &m, min: Float3(-hw, -1, -hd), max: Float3(hw, h, hd), color: wall)
+        // hip roof
+        let ridge: Float = h + 6
+        m.addQuad(Float3(-hw - 0.5, h, hd + 0.5), Float3(hw + 0.5, h, hd + 0.5), Float3(hw - 5, ridge, 0), Float3(-hw + 5, ridge, 0), color: roof)
+        m.addQuad(Float3(hw + 0.5, h, -hd - 0.5), Float3(-hw - 0.5, h, -hd - 0.5), Float3(-hw + 5, ridge, 0), Float3(hw - 5, ridge, 0), color: roof)
+        m.addTriangle(Float3(-hw - 0.5, h, -hd - 0.5), Float3(-hw - 0.5, h, hd + 0.5), Float3(-hw + 5, ridge, 0), color: roof)
+        m.addTriangle(Float3(hw + 0.5, h, hd + 0.5), Float3(hw + 0.5, h, -hd - 0.5), Float3(hw - 5, ridge, 0), color: roof)
+        // rows of windows on the road side
+        for row in [Float(2.5), 7.5] {
+            for k in -5...5 {
+                let x = Float(k) * 2.2
+                Primitives.box(into: &m, min: Float3(x - 0.5, row, hd), max: Float3(x + 0.5, row + 2.2, hd + 0.08), color: window)
+            }
+        }
+        // entrance with a small pediment
+        Primitives.box(into: &m, min: Float3(-1.6, -1, hd), max: Float3(1.6, 3.6, hd + 0.1), color: Float3(0.30, 0.20, 0.14))
+        m.addTriangle(Float3(-3, h, hd + 0.2), Float3(3, h, hd + 0.2), Float3(0, h + 3, hd + 0.2), color: wall)
+        // four corner towers
+        for (x, z) in [(-hw, -hd), (hw, -hd), (-hw, hd), (hw, hd)] {
+            Primitives.frustum(into: &m, center: Float3(x, -1, z), bottomRadius: 3.6, topRadius: 3.4, height: h + 5, sides: 12, color: wall)
+            Primitives.frustum(into: &m, center: Float3(x, h + 4, z), bottomRadius: 4.0, topRadius: 0, height: 8, sides: 12, color: copper)
+            Primitives.frustum(into: &m, center: Float3(x, h + 4, z), bottomRadius: 4.0, topRadius: 0, height: -0.01, sides: 12, color: copper)
+            Primitives.tube(into: &m, from: Float3(x, h + 12, z), to: Float3(x, h + 14, z), radius: 0.12, sides: 4, color: gold)
+            for y in [Float(4), 10] {
+                let len = (x * x + z * z).squareRoot()
+                let n = Float3(x / len, 0, z / len)
+                Primitives.box(into: &m, min: Float3(x + n.x * 3.4 - 0.4, y, z + n.z * 3.4 - 0.4),
+                               max: Float3(x + n.x * 3.4 + 0.4, y + 1.8, z + n.z * 3.4 + 0.4), color: window)
+            }
+        }
+        // a flag on the roof ridge
+        Primitives.tube(into: &m, from: Float3(0, ridge, 0), to: Float3(0, ridge + 6, 0), radius: 0.1, sides: 4, color: wall)
+        let base = m.vertexCount
+        m.addDoubleTriangle(Float3(0, ridge + 6, 0), Float3(0, ridge + 4.6, 0), Float3(2.4, ridge + 5.3, 0), color: Float3(0.15, 0.40, 0.75))
+        for k in base..<m.vertexCount {
+            let f = min(1, max(0, m.positions[k].x / 2.4))
+            m.tags[k] = SurfaceKind.tag(.generic, sway: UInt8((f * 31).rounded()))
+        }
+        return m
+    }
+
+    /// Wooden post windmill (~12 m): the mill house on a trestle, a gable roof and
+    /// four lattice sails facing the road.
+    static func windmill() -> Mesh {
+        var m = Mesh()
+        let wood = Float3(0.48, 0.34, 0.22), dark = Float3(0.26, 0.20, 0.15), sail = Float3(0.86, 0.83, 0.74)
+        // trestle and post
+        for (x, z) in [(Float(-2.2), Float(-2.2)), (2.2, -2.2), (-2.2, 2.2), (2.2, 2.2)] {
+            Primitives.tube(into: &m, from: Float3(x, -0.5, z), to: Float3(0, 2.6, 0), radius: 0.16, sides: 4, color: dark)
+        }
+        Primitives.tube(into: &m, from: Float3(0, -0.5, 0), to: Float3(0, 3.2, 0), radius: 0.3, sides: 6, color: dark)
+        // mill house
+        Primitives.box(into: &m, min: Float3(-2, 3, -2.6), max: Float3(2, 8.5, 2.2), color: wood, bottom: true)
+        m.addQuad(Float3(-2.3, 8.3, 2.5), Float3(0, 10.4, 2.5), Float3(0, 10.4, -2.9), Float3(-2.3, 8.3, -2.9), color: dark)
+        m.addQuad(Float3(0, 10.4, 2.5), Float3(2.3, 8.3, 2.5), Float3(2.3, 8.3, -2.9), Float3(0, 10.4, -2.9), color: dark)
+        m.addTriangle(Float3(-2, 8.5, 2.2), Float3(2, 8.5, 2.2), Float3(0, 10.3, 2.2), color: wood)
+        m.addTriangle(Float3(2, 8.5, -2.6), Float3(-2, 8.5, -2.6), Float3(0, 10.3, -2.6), color: wood)
+        // tail pole and steps at the back
+        Primitives.tube(into: &m, from: Float3(0, 4, -2.6), to: Float3(0, 0, -8), radius: 0.12, sides: 4, color: dark)
+        // hub and four sails in an X, facing +Z
+        let hub = Float3(0, 8.2, 2.6)
+        Primitives.tube(into: &m, from: Float3(0, 8.2, 1.8), to: hub + Float3(0, 0, 0.4), radius: 0.28, sides: 6, color: dark)
+        for k in 0..<4 {
+            let a = Float(k) * .pi / 2 + .pi / 4
+            let dir = Float3(cos(a), sin(a), 0), side = Float3(-sin(a), cos(a), 0)
+            let tip = hub + dir * 7.2
+            Primitives.tube(into: &m, from: hub, to: tip, radius: 0.1, sides: 4, color: dark)
+            // the cloth panel beside each stock
+            let p0 = hub + dir * 1.6 + Float3(0, 0, 0.12), p1 = tip + Float3(0, 0, 0.12)
+            m.addDoubleTriangle(p0, p1, p1 + side * 1.3, color: sail)
+            m.addDoubleTriangle(p0, p1 + side * 1.3, p0 + side * 1.3, color: sail)
+        }
+        return m
+    }
+
+    /// Weathered limestone sea stacks: five to seven pillars of stacked, eroded rock.
+    static func seaStacks() -> Mesh {
+        var m = Mesh()
+        let lime = Float3(0.70, 0.68, 0.62)
+        var rng = SeededRandom(seed: 0x4A0C)
+        let spots: [(Float, Float, Float)] = [(0, 0, 9), (7, -5, 6.5), (-8, -3, 7.5), (13, 4, 4.5), (-14, 5, 5.5), (4, 9, 3.5), (-3, -11, 5)]
+        for (i, (x, z, h)) in spots.enumerated() {
+            var y: Float = -1.5
+            var r = 1.6 + Float(rng.unit()) * 0.8
+            // stacked lumps, a wider "head" near the top like an eroded mushroom
+            while y < h {
+                let step = 1.4 + Float(rng.unit()) * 0.8
+                let headBulge: Float = y > h - 2.5 ? 1.35 : 1
+                let tint = 0.9 + Float(rng.unit()) * 0.15
+                Primitives.blob(into: &m, center: Float3(x + Float(rng.unit() - 0.5) * 0.6, y + step / 2, z + Float(rng.unit() - 0.5) * 0.6),
+                                radius: Float3(r * headBulge, step * 0.62, r * headBulge * 0.9), color: lime * tint,
+                                jitter: 0.22, seed: UInt64(i * 31 + Int(y * 10) + 100))
+                y += step * 0.8
+                r = max(0.9, r * (0.86 + Float(rng.unit()) * 0.12))
+            }
+        }
+        // fallen blocks around the feet
+        for k in 0..<8 {
+            let a = Float(k) / 8 * 2 * .pi
+            Primitives.blob(into: &m, center: Float3(cos(a) * 11, -0.6, sin(a) * 9), radius: Float3(1.3, 0.7, 1.1), color: lime * 0.92,
+                            jitter: 0.3, seed: UInt64(200 + k))
         }
         return m
     }

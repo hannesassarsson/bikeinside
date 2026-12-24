@@ -17,6 +17,9 @@ struct HUDState {
     var grade: Double = 0
     var elevation: Double = 0
     var ascent: Double = 0
+    var kilojoules: Double = 0
+    /// Metres left to the finish, on routes that have one.
+    var remainingMeters: Double?
     var draftFactor: Double = 1
     var lap = 0
     var routeFraction: Double = 0
@@ -179,6 +182,7 @@ final class RideController {
 
     init(config: RideEngine.Configuration, bluetooth: BluetoothManager, settings: AppSettings) {
         engine = RideEngine(config: config)
+        gear = engine.gear
         self.bluetooth = bluetooth
         ftp = config.rider.ftp
         riderWeight = config.rider.weightKg
@@ -371,6 +375,10 @@ final class RideController {
         h.grade = engine.grade
         h.elevation = engine.routeSample.elevation
         h.ascent = engine.ascent
+        h.kilojoules = engine.kilojoules
+        if let end = engine.route.finishDistance ?? (engine.route.isLoop ? nil : engine.route.length) {
+            h.remainingMeters = max(0, end - engine.distance)
+        }
         h.draftFactor = engine.draftFactor
         h.lap = engine.lapCount
         h.routeFraction = engine.route.normalize(engine.distance) / engine.route.length
@@ -732,7 +740,7 @@ final class RideController {
     @ObservationIgnored private var pendingManualFlash = false
 
     /// Current virtual gear (mirrors the engine so SwiftUI updates).
-    private(set) var gear = RideEngine.neutralGear
+    private(set) var gear = RideEngine.neutralGear(gearCount: RideEngine.defaultGearCount)
 
     func shiftGear(_ delta: Int) {
         // In ERG the trainer holds a power target, so the shifters nudge that target.

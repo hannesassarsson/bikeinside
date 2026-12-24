@@ -43,7 +43,7 @@ import Testing
     }
 
     /// Signature landmarks sit at the top of the climb they belong to, both ways round.
-    @Test(arguments: ["langbacken", "mastberget", "fabodvagen", "hogakusten"])
+    @Test(arguments: ["langbacken", "mastberget", "fabodvagen", "hogakusten", "gruvbyn", "slottsrundan", "kalfjallsvagen"])
     func featuresSitAtTheTop(id: String) throws {
         for routeId in [id, id + RouteLibrary.reversedSuffix] {
             let r = RouteBuilder.build(try #require(RouteLibrary.blueprint(id: routeId)))
@@ -130,5 +130,37 @@ import Testing
         }
         // the big climb becomes a descent: reversed route has its climb elsewhere
         #expect(rev.segments.contains { $0.kind == .climb })
+    }
+}
+
+@Suite struct LandmarkWorldTests {
+    @Test func newWorldsHaveTheirLandmarksAndClimbs() throws {
+        let expect: [(String, Landmark.Kind, String)] = [
+            ("gruvbyn", .headframe, "Lavbacken"), ("slottsrundan", .castle, "Slottsbacken"),
+            ("kalfjallsvagen", .fabod, "Kalfjällsbacken"), ("raukkusten", .seaStacks, "Klintbacken"),
+        ]
+        for (id, kind, climb) in expect {
+            let r = RouteBuilder.build(try #require(RouteLibrary.blueprint(id: id)))
+            #expect(r.features.contains { $0.kind == kind }, "\(id)")
+            #expect(r.segments.contains { $0.kind == .climb && $0.name == climb }, "\(id): \(r.segments.map(\.name))")
+            #expect((r.grades.max() ?? 0) < 0.12)
+        }
+        // Kalfjällsvägen: the longest climb in the game, but Mastbacken stays the biggest
+        let all = ClimbCatalog.all
+        let kalf = try #require(all.first { $0.name == "Kalfjällsbacken" })
+        #expect(kalf.length >= all.map(\.length).max()! - 1)
+        #expect(kalf.length > 5_000)
+        // Raukkusten is gravel with three groups of sea stacks and two windmills
+        let rauk = RouteBuilder.build(RouteLibrary.raukkusten)
+        #expect(rauk.surface == .gravel)
+        #expect(rauk.features.filter { $0.kind == .seaStacks }.count == 3)
+        #expect(rauk.features.filter { $0.kind == .windmill }.count == 2)
+    }
+
+    @Test func newLandmarkMeshesAreBuilt() {
+        for m in [LandmarkMeshes.headframe(), LandmarkMeshes.castle(), LandmarkMeshes.windmill(), LandmarkMeshes.seaStacks()] {
+            #expect(m.vertexCount > 100)
+            #expect(m.positions.allSatisfy { $0.x.isFinite && $0.y.isFinite && $0.z.isFinite })
+        }
     }
 }

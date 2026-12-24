@@ -501,6 +501,11 @@ public enum WorldBuilder {
             let church = LandmarkMeshes.church(), turbine = LandmarkMeshes.turbineTower(), lighthouse = LandmarkMeshes.lighthouse()
             let mast = LandmarkMeshes.mast(), summit = LandmarkMeshes.summit()
             let tower = LandmarkMeshes.tower(), tvMast = LandmarkMeshes.tvMast(), fabod = LandmarkMeshes.fabod()
+            let kinds = Set(landmarks.map(\.kind))
+            let headframe = kinds.contains(.headframe) ? LandmarkMeshes.headframe() : Mesh()
+            let castle = kinds.contains(.castle) ? LandmarkMeshes.castle() : Mesh()
+            let windmill = kinds.contains(.windmill) ? LandmarkMeshes.windmill() : Mesh()
+            let seaStacks = kinds.contains(.seaStacks) ? LandmarkMeshes.seaStacks() : Mesh()
             for l in landmarks {
                 let proto: Mesh
                 switch l.kind {
@@ -509,6 +514,10 @@ public enum WorldBuilder {
                 case .tower: proto = tower
                 case .tvMast: proto = tvMast
                 case .fabod: proto = fabod
+                case .headframe: proto = headframe
+                case .castle: proto = castle
+                case .windmill: proto = windmill
+                case .seaStacks: proto = seaStacks
                 case .lighthouse: proto = lighthouse
                 case .mast: proto = mast
                 case .summit: proto = summit

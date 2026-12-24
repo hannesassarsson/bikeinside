@@ -260,9 +260,10 @@ final class AppModel {
         let config = RideEngine.Configuration(
             route: route, rider: profile, mode: mode, trainerDifficulty: settings.trainerDifficulty,
             ergEnabled: settings.ergEnabled, bots: bots, personalBests: personalBests, autoPause: settings.autoPause,
-            powerSmoothing: settings.powerSmoothing, ergProtection: settings.ergProtection,
+            powerSmoothing: settings.powerAverageSeconds, ergProtection: settings.ergProtection,
             ghost: settings.ghostEnabled ? ghosts[route.id] : nil,
-            gearBaseRatio: settings.gearBaseRatio, releaseErgOnSprints: settings.releaseErgOnSprints)
+            gearBaseRatio: settings.gearBaseRatio, releaseErgOnSprints: settings.releaseErgOnSprints,
+            gearCount: settings.gearCount)
         let controller = RideController(config: config, bluetooth: bluetooth, settings: settings)
         if let event { controller.attach(event: event, account: account) }
         controller.onFinish = { [weak self] record in self?.finishRide(record) }

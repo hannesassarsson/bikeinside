@@ -179,7 +179,10 @@ public struct TrainerControlState: Sendable {
     private func significantlyDifferent(_ a: TrainerTarget, _ b: TrainerTarget) -> Bool {
         switch (a, b) {
         case (.none, .none): return false
-        case (.simulation(let g1, _, _), .simulation(let g2, _, _)): return abs(g1 - g2) >= 0.1
+        case (.simulation(let g1, let c1, let w1), .simulation(let g2, let c2, let w2)):
+            // On the flat a virtual shift mostly changes the wind term (the grade moves by only
+            // a few hundredths of a percent), so that must be sent straight away too.
+            return abs(g1 - g2) >= 0.1 || abs(c1 - c2) >= 0.0005 || abs(w1 - w2) >= max(0.01, 0.02 * max(w1, w2))
         case (.erg(let w1), .erg(let w2)): return abs(w1 - w2) >= 1
         default: return true
         }

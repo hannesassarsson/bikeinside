@@ -90,6 +90,10 @@ final class ScreenshotDirector {
             ("hogakusten", nil, .chase, true, .day, .summer),
             ("fabodvagen", nil, .chase, true, .day, .autumn),
             ("storsjoleden", nil, .chase, false, .day, .summer),
+            ("gruvbyn", nil, .chase, true, .day, .summer),
+            ("slottsrundan", nil, .chase, true, .evening, .summer),
+            ("kalfjallsvagen", nil, .chase, true, .day, .autumn),
+            ("raukkusten", nil, .chase, false, .day, .summer),
             (ClimbCatalog.all.first { $0.name == "Högberget" }?.challengeRouteId ?? "hogakusten", nil, .chase, true, .day, .summer),
         ] + (gpxRouteId.map { [($0, nil, .chase, false, .day, .spring)] } ?? [])
         var lastController: RideController?
@@ -99,6 +103,15 @@ final class ScreenshotDirector {
             model.settings.cameraMode = tour.camera
             model.settings.weather = tour.weather
             model.settings.season = tour.season
+            // show off the display settings on one ride: big overlay, W/kg and distance to go
+            if tour.route == "kalfjallsvagen" {
+                model.settings.hud.size = .large
+                model.settings.hud.bigNumber = .wattsPerKg
+                model.settings.hud.left2 = .ascent
+                model.settings.hud.showMiniMap = false
+            } else {
+                model.settings.hud = HUDLayout()
+            }
             model.startRide()
             guard case .ride(let c) = model.screen else { continue }
             var waited = 0.0
@@ -119,6 +132,8 @@ final class ScreenshotDirector {
                 if Double(steps) * 0.1 > 60, tour.untilClimb, c.engine.activeSegment?.segment.kind == .climb,
                    c.engine.activeSegment!.progress > 0.75 { break }
                 if !tour.untilClimb, Double(steps) * 0.1 >= target { break }
+                // stop just before the biggest group of sea stacks
+                if tour.route == "raukkusten", c.engine.distance > c.engine.route.length * 0.32 { break }
             }
             if tour.route == "milrundan" {
                 c.startRace(distance: 5000)

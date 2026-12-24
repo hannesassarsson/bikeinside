@@ -6,6 +6,15 @@ Första gången: Systeminställningar → Integritet och säkerhet → *Öppna �
 Kräver macOS 15 (Sequoia) eller senare och en smart trainer med Bluetooth (FTMS) – eller cykla med tangentbordet för att prova.
 
 ### Nytt
+- Växlarna svarar direkt: på platt väg skickades en växling inte till trainern förrän efter flera sekunder. Nu går den iväg med en gång
+- 18 virtuella växlar som standard (välj 12, 18 eller 24 under Profil). Samma spann från lättast till tyngst, så varje växling känns tydligare
+- Lugnare wattsiffra: 5 sekunders snitt som standard, och du kan välja Direkt, 3, 5 eller 10 s och avrunda till närmaste 5 W
+- Välj själv vad som visas under turen: vilka siffror som står bredvid watten, watt eller W/kg som stora siffran, storlek på allt (Liten till Extra stor) och om karta, höjdprofil, medcyklister, spöket, platser, växlar och coachens text ska synas. Ändra under Profil eller med reglageknappen under turen
+- Fyra nya världar:
+  - Gruvbyn: genom en gammal gruvby, med Lavbacken upp till det röda gruvlavet
+  - Slottsrundan: snabb runda runt slottssjön med det vita slottet på kullen
+  - Kalfjällsvägen: spelets längsta backe, över sex kilometer förbi trädgränsen upp till fjällstugan
+  - Raukkusten: grusväg längs en kalkstenskust med raukar i vattnet och väderkvarnar
 - Spöke i backarna: när du cyklat en backe på egen hand tävlar du mot din bästa tid upp nästa gång
 - Zwift Click v2: Z på den högra kontrollen växlar till lättare växel, eftersom Zwift låser den vänstra kontrollen efter ungefär en minut
 - Rättat: växlingsknapparna på Zwift Click v2 och Zwift Ride växlade bara upp. Nu gör vänster sida (− på Click) lättare och höger sida (+) tyngre
@@ -13,7 +22,7 @@ Kräver macOS 15 (Sequoia) eller senare och en smart trainer med Bluetooth (FTMS
 - Bilder under turen: Pedly tar bilder automatiskt efter backar, spurter och personbästan (och var tolfte minut på lugna sträckor). Tryck P eller kameraknappen för egna bilder. De sparas i Bilder → Pedly och visas i sammanfattningen med Visa i Finder och Dela (AirDrop till telefonen). Första gången frågar macOS om skärminspelning
 - Veckans backe på startsidan: en ny backe varje måndag, samma för alla
 - Nya utmärkelser: Första backen, Hors catégorie, Bergsget och Backkungen
-- Backar: alla 22 backar i spelet med kategori (Kat 4 till HC), profil, din bästa tid och ungefärlig tid i din fart. Cykla en backe på egen hand – start vid foten, mål på toppen, tiden räknas på backens topplista
+- Backar: alla backar i spelet med kategori (Kat 4 till HC), profil, din bästa tid och ungefärlig tid i din fart. Cykla en backe på egen hand – start vid foten, mål på toppen, tiden räknas på backens topplista
 - Fem nya världar med egna signaturbackar:
   - Långbacken: 3,2 km snörrak stigning på 7 % med utsiktstornet i toppen
   - Mastberget: spelets största klättring, nästan 350 höjdmeter i tre breda serpentiner upp till tv-masten
