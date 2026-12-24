@@ -41,7 +41,7 @@ struct IntervalsPlanTests {
         #expect(w.steps[8].start == .watts(300) && w.steps[8].label == "Hårt!")
         #expect(w.steps[9].isFree, "heart-rate only steps are ridden free")
         #expect(w.steps[10].kind == .cooldown)
-        let expected: Double = 600 + 3 * 720 + 300 + 120 + 180 + 300
+        let expected = 3660.0 // 600 + 3 × 720 + 300 + 120 + 180 + 300
         #expect(w.duration == expected)
         // an event without structured steps has no workout
         #expect(plans[1].workout == nil)
