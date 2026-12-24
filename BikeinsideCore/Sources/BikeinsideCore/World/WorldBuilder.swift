@@ -119,6 +119,7 @@ public enum WorldBuilder {
         SeasonPainter.apply(season, to: &cuttings)
         var furniture = buildFurniture(route: route, terrain: terrain, railed: roadside.railed)
         furniture.append(roadside.rails)
+        furniture.append(RoadSigns.build(route: route, terrain: terrain))
         SeasonPainter.apply(season, to: &backdrop)
         SeasonPainter.apply(season, to: &furniture)
         let rotors = plan.landmarks.filter { $0.kind == .windTurbines }.enumerated().map { i, l in

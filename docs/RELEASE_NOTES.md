@@ -6,6 +6,9 @@ Första gången: Systeminställningar → Integritet och säkerhet → *Öppna �
 Kräver macOS 15 (Sequoia) eller senare och en smart trainer med Bluetooth (FTMS) – eller cykla med tangentbordet för att prova.
 
 ### Nytt
+- Liv i världarna: fågelflockar som cirklar och flyger över vägen (måsar vid vatten, kråkor i skogen), en örn över fjällen, rådjur och harar på gärdena, en älg i skogsbrynet, varmluftsballonger högt upp och segelbåtar på sjön. Ibland springer ett rådjur över vägen framför dig
+- Publik som hejar: folk står och viftar och hoppar vid målet, på toppen av varje backe och vid spurtlinjerna
+- Vägskyltar: varning för brant backe, orange skyltar på väg upp mot toppen, skyltar inför spurter, ortsskyltar vid byarna, älgvarning i skogen och pilar i skarpa kurvor
 - Växlarna svarar direkt: på platt väg skickades en växling inte till trainern förrän efter flera sekunder. Nu går den iväg med en gång
 - 18 virtuella växlar som standard (välj 12, 18 eller 24 under Profil). Samma spann från lättast till tyngst, så varje växling känns tydligare
 - Lugnare wattsiffra: 5 sekunders snitt som standard, och du kan välja Direkt, 3, 5 eller 10 s och avrunda till närmaste 5 W

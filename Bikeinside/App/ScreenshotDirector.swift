@@ -130,7 +130,7 @@ final class ScreenshotDirector {
                 c.frame(dt: 0.1)
                 steps += 1
                 if Double(steps) * 0.1 > 60, tour.untilClimb, c.engine.activeSegment?.segment.kind == .climb,
-                   c.engine.activeSegment!.progress > 0.75 { break }
+                   c.engine.activeSegment!.progress > (tour.route == "langbacken" ? 0.97 : 0.75) { break }
                 if !tour.untilClimb, Double(steps) * 0.1 >= target { break }
                 // stop just before the biggest group of sea stacks
                 if tour.route == "raukkusten", c.engine.distance > c.engine.route.length * 0.32 { break }

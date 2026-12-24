@@ -27,6 +27,8 @@ final class WorldScene {
     /// Spinning wind-turbine rotors (entity, facing yaw, current angle).
     private var rotorEntities: [(entity: Entity, yaw: Float, angle: Float)] = []
     private var confetti: Entity?
+    /// Birds, animals, balloons, boats and roadside fans.
+    private var wildlife: WildlifeLayer?
     private let route: Route
     private let terrain: Terrain
     private let atmosphere: Atmosphere
@@ -161,6 +163,13 @@ final class WorldScene {
         sharedMeshes = shared
         riderMaterial = materials.ground
         iblEntity = ibl
+
+        // Life in the world: birds and balloons only by day, boats and balloons only when it's calm.
+        let calm = !(atmosphere.rain || atmosphere.snow) && weather != .fog
+        let actors = Wildlife.plan(route: route, terrain: geometry.terrain, season: geometry.season,
+                                   daylight: !atmosphere.isNight, calm: calm)
+        wildlife = try WildlifeLayer(actors: actors, route: route, terrain: geometry.terrain, material: materials.ground,
+                                     parent: root, ibl: ibl)
 
         if atmosphere.showsSun {
             let disc = Self.makeSunDisc(color: atmosphere.sunColor, moon: atmosphere.isNight)
@@ -361,6 +370,7 @@ final class WorldScene {
                      cadence: engine.cadence ?? 0, power: engine.power, mode: cameraMode, dt: dt)
         player.isHidden = cameraMode == .firstPerson
         sky.position = camPos
+        wildlife?.update(dt: dt, riderDistance: engine.distance, camera: camPos)
         // turbines turn at ~14 rpm, a bit faster in wet (windy) weather
         let spin = Float(dt) * (atmosphere.rain || atmosphere.snow ? 2.1 : 1.45)
         for i in rotorEntities.indices {
