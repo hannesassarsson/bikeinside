@@ -70,7 +70,7 @@ enum HUDSize: String, Codable, CaseIterable, Identifiable {
 }
 
 /// What the big number in the middle shows.
-enum BigNumber: String, Codable, CaseIterable, Identifiable {
+enum HUDBigNumber: String, Codable, CaseIterable, Identifiable {
     case watts, wattsPerKg
     var id: String { rawValue }
     var title: String { self == .watts ? "Watt" : "W/kg" }
@@ -82,7 +82,7 @@ struct HUDLayout: Codable, Equatable {
     var left1: HUDMetric = .speed
     var left2: HUDMetric = .distance
     var right1: HUDMetric = .time
-    var bigNumber: BigNumber = .watts
+    var bigNumber: HUDBigNumber = .watts
     /// Round the shown power to the nearest 5 W so it doesn't flicker.
     var roundPower = false
     var size: HUDSize = .normal
@@ -104,7 +104,7 @@ struct HUDLayout: Codable, Equatable {
         left1 = (try? c.decodeIfPresent(HUDMetric.self, forKey: .left1)) ?? d.left1
         left2 = (try? c.decodeIfPresent(HUDMetric.self, forKey: .left2)) ?? d.left2
         right1 = (try? c.decodeIfPresent(HUDMetric.self, forKey: .right1)) ?? d.right1
-        bigNumber = (try? c.decodeIfPresent(BigNumber.self, forKey: .bigNumber)) ?? d.bigNumber
+        bigNumber = (try? c.decodeIfPresent(HUDBigNumber.self, forKey: .bigNumber)) ?? d.bigNumber
         roundPower = (try? c.decodeIfPresent(Bool.self, forKey: .roundPower)) ?? d.roundPower
         size = (try? c.decodeIfPresent(HUDSize.self, forKey: .size)) ?? d.size
         showHeartCadence = (try? c.decodeIfPresent(Bool.self, forKey: .showHeartCadence)) ?? d.showHeartCadence
@@ -149,7 +149,7 @@ struct HUDSettingsForm: View {
             HStack(spacing: 12) {
                 Text("Stora siffran").frame(width: 120, alignment: .leading)
                 Picker("", selection: $model.settings.hud.bigNumber) {
-                    ForEach(BigNumber.allCases) { Text($0.title).tag($0) }
+                    ForEach(HUDBigNumber.allCases) { Text($0.title).tag($0) }
                 }
                 .pickerStyle(.segmented)
                 .labelsHidden()
