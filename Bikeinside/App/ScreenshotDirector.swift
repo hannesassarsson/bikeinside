@@ -153,6 +153,13 @@ final class ScreenshotDirector {
                 capture("09b-cykla-nara", scene: c)
                 c.cameraMode = .chase
             }
+            // the crowd at the top of Långbacken, and life on the lake, from the drone camera
+            if tour.route == "langbacken" || tour.route == "sjorundan" || tour.route == "skogsslingan" && i == 0 {
+                c.cameraMode = .drone
+                await wait(6.0) // the sprint/summit banner fades first
+                capture(String(format: "%02d", 5 + i) + "b-liv-\(tour.route)", scene: c)
+                c.cameraMode = tour.camera
+            }
             lastController = c
             if i < tours.count - 1 {
                 c.finish(save: false)
