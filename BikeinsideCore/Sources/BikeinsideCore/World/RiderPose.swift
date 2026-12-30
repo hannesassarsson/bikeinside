@@ -205,7 +205,7 @@ extension AvatarGeometry {
         let a = (u * u - l * l + dist * dist) / (2 * dist)
         let h = max(u * u - a * a, 0).squareRoot()
         // pole: elbows point out and back-down
-        let pole = Mesh.normalize(Float3(-0.35, -0.55, side * (0.75 + 0.3 * tuck)))
+        let pole = Mesh.normalize(Float3(-0.45, -0.7, side * (0.38 + 0.2 * tuck)))
         var perp = pole - dir * (pole * dir).sum()
         let pl = (perp * perp).sum().squareRoot()
         perp = pl > 1e-5 ? perp / pl : Float3(0, -1, 0)

@@ -154,7 +154,7 @@ final class ScreenshotDirector {
                 // a sprint out of the saddle, from the side and from behind
                 c.autoPedalBurst = 1000
                 c.cameraMode = .side
-                await wait(1.4)
+                await wait(3.0)
                 capture("09c-spurt-sidovy", scene: c)
                 c.cameraMode = .close
                 await wait(0.8)
