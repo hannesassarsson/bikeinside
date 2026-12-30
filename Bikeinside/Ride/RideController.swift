@@ -102,6 +102,8 @@ final class RideController {
         }
     }
     private(set) var autoPedalUsed = false
+    /// Screenshot runs only: a short burst of autotramp power (e.g. a sprint).
+    @ObservationIgnored var autoPedalBurst: Double?
 
     /// Big full-screen cue when a workout step changes (shown for ~2.5 s).
     struct StepFlash: Equatable, Identifiable {
@@ -283,8 +285,8 @@ final class RideController {
         var inputs = bluetooth.inputs()
         if autoPedal {
             // Steady endurance pace, or the workout target, with a little natural wobble.
-            let target = engine.workoutStatus?.targetWatts ?? (ftp * 0.72).rounded()
-            autoPedalPower += (target - autoPedalPower) * Interp.damp(rate: 1.5, dt: dt)
+            let target = autoPedalBurst ?? engine.workoutStatus?.targetWatts ?? (ftp * 0.72).rounded()
+            autoPedalPower += (target - autoPedalPower) * Interp.damp(rate: autoPedalBurst == nil ? 1.5 : 6, dt: dt)
             inputs.power = isPaused ? 0 : max(0, autoPedalPower + sin(engine.elapsed * 0.7) * 6)
             inputs.cadence = isPaused ? 0 : 88 + sin(engine.elapsed * 0.4) * 3
         }

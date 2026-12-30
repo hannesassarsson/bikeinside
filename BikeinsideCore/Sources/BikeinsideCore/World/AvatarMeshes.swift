@@ -12,19 +12,36 @@ public struct AvatarGeometry: Sendable {
     public static let legOffset: Float = 0.1
     /// Where the hands rest on the hoods; the upper body pivots around it when standing.
     public static let hands = Float3(0.56, 0.86, 0)
+    /// Hands in the drops (descending) and on the tops (easy climbing).
+    public static let drops = Float3(0.575, 0.735, 0)
+    public static let tops = Float3(0.45, 0.855, 0)
+    /// Half the distance between the hands on the hoods.
+    public static let handHalfWidth: Float = 0.2
 
     public let hip: Float3
     public let shoulder: Float3
+    /// Top of the neck, where the head pivots.
+    public let neck: Float3
+    public let shoulderHalfWidth: Float
     public let thighLength: Float
     public let shinLength: Float
+    public let upperArmLength: Float
+    public let forearmLength: Float
+    /// Overall body scale (1 = 180 cm, clamped to 0.9…1.1 for the upper body).
+    public let scale: Float
 
     public init(heightCm: Double) {
         let s = Float(heightCm / 180)
         let sc = min(max(s, 0.9), 1.1)
+        scale = sc
         hip = Float3(-0.16, 0.90 * sc, 0)
-        shoulder = Float3(0.27, 1.30 * sc, 0)
+        shoulder = Float3(0.27, 1.29 * sc, 0)
+        neck = shoulder + Float3(0.085, 0.095, 0) * sc
+        shoulderHalfWidth = 0.185 * sc
         thighLength = 0.45 * s
         shinLength = 0.44 * s
+        upperArmLength = 0.32 * sc
+        forearmLength = 0.30 * sc
     }
 
     /// Ankle position for a crank angle (radians; forward pedalling decreases it).
@@ -78,18 +95,18 @@ public enum AvatarMeshes {
         let headTop = Float3(0.40, 0.78, 0)
         let headBottom = Float3(0.44, 0.60, 0)
         // main triangle: aero down tube, slim top tube, accent paint with a white decal band
-        Primitives.smoothTube(into: &m, from: bb, to: headBottom, radius: 0.026, endRadius: 0.022, sides: 14, color: accent)
+        Primitives.smoothTube(into: &m, from: bb, to: headBottom, radius: 0.032, endRadius: 0.027, sides: 14, color: accent)
         let mid = bb + (headBottom - bb) * 0.55
-        Primitives.smoothTube(into: &m, from: mid, to: bb + (headBottom - bb) * 0.75, radius: 0.0265, endRadius: 0.0245, sides: 14, color: white)
-        Primitives.smoothTube(into: &m, from: bb, to: seatTop, radius: 0.021, endRadius: 0.018, sides: 12, color: accent)
-        Primitives.smoothTube(into: &m, from: seatTop, to: headTop, radius: 0.017, sides: 12, color: accent)
-        Primitives.smoothTube(into: &m, from: headBottom + Float3(0.01, -0.03, 0), to: headTop + Float3(-0.005, 0.03, 0), radius: 0.024, sides: 12, color: frameDark)
+        Primitives.smoothTube(into: &m, from: mid, to: bb + (headBottom - bb) * 0.75, radius: 0.0325, endRadius: 0.0295, sides: 14, color: white)
+        Primitives.smoothTube(into: &m, from: bb, to: seatTop, radius: 0.026, endRadius: 0.022, sides: 12, color: accent)
+        Primitives.smoothTube(into: &m, from: seatTop, to: headTop, radius: 0.021, endRadius: 0.023, sides: 12, color: accent)
+        Primitives.smoothTube(into: &m, from: headBottom + Float3(0.01, -0.03, 0), to: headTop + Float3(-0.005, 0.03, 0), radius: 0.029, sides: 12, color: frameDark)
         Primitives.smoothSphere(into: &m, center: bb, radius: 0.035, color: frameDark)
         for z: Float in [-0.05, 0.05] {
             let o = Float3(0, 0, z)
-            Primitives.smoothTube(into: &m, from: bb + o * 0.6, to: rear + o, radius: 0.012, endRadius: 0.009, sides: 8, color: accent)
-            Primitives.smoothTube(into: &m, from: seatTop + o * 0.3, to: rear + o, radius: 0.011, endRadius: 0.008, sides: 8, color: accent)
-            Primitives.smoothTube(into: &m, from: headBottom + o * 0.4, to: front + o, radius: 0.016, endRadius: 0.010, sides: 8, color: frameDark)
+            Primitives.smoothTube(into: &m, from: bb + o * 0.6, to: rear + o, radius: 0.015, endRadius: 0.01, sides: 8, color: accent)
+            Primitives.smoothTube(into: &m, from: seatTop + o * 0.3, to: rear + o, radius: 0.013, endRadius: 0.009, sides: 8, color: accent)
+            Primitives.smoothTube(into: &m, from: headBottom + o * 0.4, to: front + o, radius: 0.019, endRadius: 0.011, sides: 8, color: frameDark)
         }
         // seatpost + shaped saddle
         let saddle = Float3(-0.18, 0.865, 0)
@@ -108,12 +125,24 @@ public enum AvatarMeshes {
         }
         // drivetrain (right side): chainring, cassette, chain, derailleur
         let z: Float = 0.065
-        for k in 0..<24 {
-            let a0 = Float(k) / 24 * 2 * .pi, a1 = Float(k + 1) / 24 * 2 * .pi
-            let c = bb + Float3(0, 0, z), r = Float(0.105)
-            let p0 = c + Float3(cos(a0), sin(a0), 0) * r, p1 = c + Float3(cos(a1), sin(a1), 0) * r
-            m.addTriangle(c, p0, p1, color: metal)
-            m.addTriangle(c, p1, p0, color: metal * 0.8)
+        // chainrings: two toothed rings on a four-arm spider (not a solid disc)
+        let ringC = bb + Float3(0, 0, z)
+        for (r0, r1, zz) in [(Float(0.088), Float(0.107), Float(0.0)), (Float(0.066), Float(0.08), Float(-0.008))] {
+            let n = 40
+            for k in 0..<n {
+                let a0 = Float(k) / Float(n) * 2 * .pi, a1 = Float(k + 1) / Float(n) * 2 * .pi
+                let tooth: Float = k % 2 == 0 ? 0.006 : 0
+                let i0 = ringC + Float3(cos(a0) * r0, sin(a0) * r0, zz), i1 = ringC + Float3(cos(a1) * r0, sin(a1) * r0, zz)
+                let o0 = ringC + Float3(cos(a0) * (r1 + tooth), sin(a0) * (r1 + tooth), zz)
+                let o1 = ringC + Float3(cos(a1) * (r1 + tooth), sin(a1) * (r1 + tooth), zz)
+                m.addQuad(i0, o0, o1, i1, color: metal * 0.85)
+                m.addQuad(i0, i1, o1, o0, color: metal * 0.6)
+            }
+        }
+        for k in 0..<4 {
+            let a = Float(k) / 4 * 2 * .pi + 0.4
+            Primitives.smoothTube(into: &m, from: ringC + Float3(0, 0, 0.004), to: ringC + Float3(cos(a) * 0.092, sin(a) * 0.092, 0.002),
+                                  radius: 0.009, endRadius: 0.006, sides: 6, color: frameDark)
         }
         let cassette = rear + Float3(0, 0, z)
         Primitives.smoothTube(into: &m, from: cassette + Float3(0, 0, -0.02), to: cassette + Float3(0, 0, 0.012), radius: 0.055, endRadius: 0.03, sides: 14, color: metal)
@@ -172,41 +201,189 @@ public enum AvatarMeshes {
         return m
     }
 
-    /// Torso, head, helmet, glasses and arms (rigid relative to the bike).
-    /// The jersey has a white chest band so riders read as kitted out.
-    public static func body(jersey: Float3, geometry g: AvatarGeometry) -> Mesh {
+    // MARK: Rider
+
+    /// One elliptical ring of a loft.
+    struct Ring {
+        var center: Float3
+        /// Radius across (along the lateral axis) and front-to-back.
+        var across: Float, depth: Float
+        var color: (Float) -> Float3
+    }
+
+    /// Smooth surface through elliptical rings. Rings lie across `lateral`; the depth
+    /// axis is perpendicular to the path. `color` gets the angle around the ring
+    /// (0 = +lateral, π/2 = +depth). Ends are capped.
+    static func loft(into m: inout Mesh, _ rings: [Ring], lateral: Float3, sides: Int = 18, caps: Bool = true) {
+        guard rings.count >= 2 else { return }
+        let base = UInt32(m.vertexCount)
+        var frames: [(Float3, Float3)] = []
+        for (i, r) in rings.enumerated() {
+            let prev = rings[max(i - 1, 0)].center, next = rings[min(i + 1, rings.count - 1)].center
+            let t = Mesh.normalize(next - prev)
+            let d = Mesh.normalize(Primitives.cross(lateral, t))
+            let l = Mesh.normalize(Primitives.cross(t, d))
+            frames.append((l, d))
+            for k in 0..<sides {
+                let th = Float(k) / Float(sides) * 2 * .pi
+                let c = cos(th), s = sin(th)
+                let p = r.center + l * (c * r.across) + d * (s * r.depth)
+                let n = Mesh.normalize(l * (c / max(r.across, 1e-4)) + d * (s / max(r.depth, 1e-4)))
+                m.addVertex(p, normal: n, color: r.color(th))
+            }
+        }
+        let S = UInt32(sides)
+        for i in 0..<UInt32(rings.count - 1) {
+            for k in 0..<S {
+                let k1 = (k + 1) % S
+                let a0 = base + i * S + k, a1 = base + i * S + k1
+                let b0 = a0 + S, b1 = a1 + S
+                m.indices.append(contentsOf: [a0, b0, b1, a0, b1, a1])
+            }
+        }
+        if caps {
+            for (end, idx) in [(rings[0], 0), (rings[rings.count - 1], rings.count - 1)] {
+                let start = UInt32(idx) * S + base
+                let t = Mesh.normalize(rings[min(idx + 1, rings.count - 1)].center - rings[max(idx - 1, 0)].center) * (idx == 0 ? -1 : 1)
+                let ci = m.addVertex(end.center + t * min(end.across, end.depth) * 0.35, normal: t, color: end.color(.pi / 2))
+                for k in 0..<S {
+                    let a = start + k, b = start + (k + 1) % S
+                    if idx == 0 { m.indices.append(contentsOf: [ci, a, b]) } else { m.indices.append(contentsOf: [ci, b, a]) }
+                }
+            }
+        }
+    }
+
+    /// Torso in the seated pose: bib shorts, a fitted jersey with darker side panels,
+    /// a chest band, back pockets and a zip; shoulders, neck and glutes.
+    public static func torso(jersey: Float3, geometry g: AvatarGeometry) -> Mesh {
         var m = Mesh()
-        let hipC = g.hip + Float3(0.02, 0.05, 0), sh = g.shoulder
-        let torso = sh - hipC
-        func along(_ t: Float) -> Float3 { hipC + torso * t }
-        // torso in bands: jersey – white stripe – jersey (smooth, slightly wider at the chest)
-        Primitives.smoothTube(into: &m, from: along(0), to: along(0.48), radius: 0.135, endRadius: 0.15, sides: 16, color: jersey)
-        Primitives.smoothTube(into: &m, from: along(0.48), to: along(0.6), radius: 0.15, endRadius: 0.152, sides: 16, color: white)
-        Primitives.smoothTube(into: &m, from: along(0.6), to: along(1), radius: 0.152, endRadius: 0.14, sides: 16, color: jersey)
-        Primitives.smoothSphere(into: &m, center: along(1), radius: 0.14, scale: Float3(1, 0.85, 1.15), color: jersey)
-        Primitives.smoothSphere(into: &m, center: hipC, radius: 0.16, scale: Float3(1, 0.8, 1.08), color: shorts)
-        // neck, head, helmet, glasses
-        let head = sh + Float3(0.14, 0.16, 0)
-        Primitives.smoothTube(into: &m, from: sh + Float3(0.03, 0.05, 0), to: head + Float3(-0.03, -0.05, 0), radius: 0.045, sides: 10, color: skin)
-        Primitives.smoothSphere(into: &m, center: head, radius: 0.1, scale: Float3(1.0, 1.08, 0.9), color: skin)
-        let helmetColor = jersey * 0.35 + Float3(0.6, 0.6, 0.6)
-        Primitives.smoothSphere(into: &m, center: head + Float3(-0.03, 0.05, 0), radius: 0.125, scale: Float3(1.3, 0.78, 0.98), color: helmetColor)
-        Primitives.smoothTube(into: &m, from: head + Float3(-0.03, 0.06, -0.12), to: head + Float3(-0.03, 0.06, 0.12), radius: 0.012, sides: 6, color: frameDark)
-        Primitives.smoothSphere(into: &m, center: head + Float3(0.085, 0.01, 0), radius: 1, scale: Float3(0.035, 0.03, 0.105), color: Float3(0.05, 0.05, 0.06))
-        // arms: jersey sleeve → skin forearm → glove on the hoods
-        let hand = Float3(0.56, 0.86, 0)
-        for z: Float in [-0.17, 0.17] {
-            let s = sh + Float3(0, -0.02, z)
-            let h = hand + Float3(0, 0, z * 1.2)
-            let e = (s + h) / 2 + Float3(-0.05, -0.05, z * 0.12)
-            let sleeveEnd = s + (e - s) * 0.75
-            Primitives.smoothTube(into: &m, from: s, to: sleeveEnd, radius: 0.052, endRadius: 0.046, sides: 10, color: jersey)
-            Primitives.smoothSphere(into: &m, center: s, radius: 0.058, color: jersey)
-            Primitives.smoothTube(into: &m, from: sleeveEnd, to: e, radius: 0.04, sides: 10, color: skin, roundEnds: true)
-            Primitives.smoothTube(into: &m, from: e, to: h, radius: 0.036, endRadius: 0.03, sides: 10, color: skin)
-            Primitives.smoothSphere(into: &m, center: h, radius: 0.042, scale: Float3(1.2, 0.9, 1), color: glove)
+        let sc = g.scale
+        let hipC = g.hip + Float3(0.0, 0.02, 0)
+        let sh = g.shoulder
+        let spine = sh - hipC
+        let t = Mesh.normalize(spine)
+        let back = Mesh.normalize(Primitives.cross(Float3(0, 0, 1), t)) // up and back
+        let panel = jersey * 0.5, pocket = jersey * 0.78
+        func ring(_ u: Float, across: Float, depth: Float, arch: Float = 0, _ color: @escaping (Float) -> Float3) -> Ring {
+            Ring(center: hipC + spine * u + back * (arch * sc), across: across * sc, depth: depth * sc, color: color)
+        }
+        func jerseyColor(_ u: Float) -> (Float) -> Float3 {
+            { th in
+                let lat = abs(cos(th)), s = sin(th)
+                if lat > 0.84 { return panel }
+                if u > 0.56 && u < 0.67 { return white }
+                if s < -0.985 && u > 0.3 { return white * 0.9 } // zip
+                if s > 0.35 && u > 0.195 && u < 0.34 { return pocket }
+                return jersey
+            }
+        }
+        let shortsColor: (Float) -> Float3 = { th in abs(cos(th)) > 0.9 ? shorts * 1.8 : shorts }
+        // body profile along the spine: (u, half width, half depth, back arch)
+        let profile: [(Float, Float, Float, Float)] = [
+            (-0.14, 0.11, 0.09, 0), (-0.02, 0.158, 0.12, 0), (0.15, 0.152, 0.108, 0), (0.3, 0.146, 0.102, 0.004),
+            (0.48, 0.16, 0.11, 0.012), (0.62, 0.176, 0.118, 0.018), (0.78, 0.19, 0.12, 0.016), (0.92, 0.198, 0.11, 0.01),
+            (1.02, 0.172, 0.09, 0), (1.1, 0.1, 0.06, 0),
+        ]
+        func shape(_ u: Float) -> (Float, Float, Float) {
+            for i in 0..<(profile.count - 1) where u <= profile[i + 1].0 {
+                let a = profile[i], b = profile[i + 1]
+                let f = (u - a.0) / (b.0 - a.0)
+                return (a.1 + (b.1 - a.1) * f, a.2 + (b.2 - a.2) * f, a.3 + (b.3 - a.3) * f)
+            }
+            let l = profile[profile.count - 1]
+            return (l.1, l.2, l.3)
+        }
+        // rings at the profile points plus pairs either side of every colour edge, so bands stay crisp
+        let us: [Float] = [-0.14, -0.02, 0.15, 0.165, 0.175, 0.19, 0.2, 0.3, 0.335, 0.345, 0.48, 0.555, 0.565, 0.62,
+                           0.665, 0.675, 0.78, 0.92, 1.02, 1.1]
+        let rings: [Ring] = us.map { u in
+            let (w, d, arch) = shape(u)
+            return ring(u, across: w, depth: d, arch: arch, u < 0.17 ? shortsColor : jerseyColor(u))
+        }
+        loft(into: &m, rings, lateral: Float3(0, 0, 1), sides: 20)
+        // shoulders (deltoids), glutes
+        for side: Float in [-1, 1] {
+            Primitives.smoothSphere(into: &m, center: sh + Float3(0, -0.01, side * g.shoulderHalfWidth), radius: 0.062 * sc,
+                                    scale: Float3(1.05, 1, 0.95), color: jersey)
+            Primitives.smoothSphere(into: &m, center: g.hip + Float3(-0.015, -0.015, side * 0.065 * sc), radius: 0.072 * sc,
+                                    scale: Float3(1.05, 0.85, 1), color: shorts)
+        }
+        // neck
+        Primitives.smoothTube(into: &m, from: sh + back * 0.01 + t * 0.02, to: g.neck, radius: 0.05 * sc, endRadius: 0.045 * sc,
+                              sides: 12, color: skin)
+        return m
+    }
+
+    /// Head in the seated pose: face, ears, wrap-around glasses and an aero road
+    /// helmet with vents and straps. Rotates about `geometry.neck`.
+    public static func head(jersey: Float3, geometry g: AvatarGeometry) -> Mesh {
+        var m = Mesh()
+        let sc = g.scale
+        let c = g.neck + Float3(0.055, 0.075, 0) * sc
+        func p(_ x: Float, _ y: Float, _ z: Float) -> Float3 { c + Float3(x, y, z) * sc }
+        // skull and face
+        Primitives.smoothSphere(into: &m, center: c, radius: 0.092 * sc, scale: Float3(1.08, 1.06, 0.86), color: skin)
+        Primitives.smoothSphere(into: &m, center: p(0.07, -0.055, 0), radius: 0.05 * sc, scale: Float3(0.9, 0.8, 0.95), color: skin) // jaw
+        Primitives.smoothSphere(into: &m, center: p(0.1, -0.01, 0), radius: 0.016 * sc, scale: Float3(1.3, 1, 0.8), color: skin * 0.95) // nose
+        for side: Float in [-1, 1] {
+            Primitives.smoothSphere(into: &m, center: p(-0.005, -0.005, side * 0.08), radius: 0.02 * sc, scale: Float3(0.9, 1.3, 0.5), color: skin * 0.92)
+        }
+        // hair at the nape
+        Primitives.smoothSphere(into: &m, center: p(-0.07, -0.02, 0), radius: 0.06 * sc, scale: Float3(0.7, 0.9, 1.15), color: Float3(0.24, 0.17, 0.11))
+        // wrap-around glasses: lens band and a white frame
+        let lens = Float3(0.06, 0.08, 0.12)
+        Primitives.smoothSphere(into: &m, center: p(0.062, 0.012, 0), radius: 1, scale: Float3(0.048, 0.027, 0.098) * sc, color: lens)
+        Primitives.smoothTube(into: &m, from: p(0.07, 0.04, -0.095), to: p(0.07, 0.04, 0.095), radius: 0.006 * sc, sides: 6, color: white)
+        for side: Float in [-1, 1] {
+            Primitives.smoothTube(into: &m, from: p(0.05, 0.02, side * 0.092), to: p(-0.02, 0.015, side * 0.088), radius: 0.005 * sc,
+                                  sides: 5, color: white)
+        }
+        // helmet: an elongated shell with a tail, darker vents and a rim
+        let shell = Mesh.normalize(jersey) * 0.25 + Float3(0.72, 0.72, 0.74)
+        let vent = Float3(0.08, 0.08, 0.09)
+        Primitives.smoothSphere(into: &m, center: p(-0.018, 0.05, 0), radius: 1, scale: Float3(0.155, 0.095, 0.112) * sc,
+                                rings: 10, segments: 18, color: shell)
+        Primitives.smoothSphere(into: &m, center: p(-0.12, 0.035, 0), radius: 1, scale: Float3(0.06, 0.045, 0.065) * sc, color: shell)
+        for z: Float in [-0.06, -0.022, 0.022, 0.06] {
+            let y: Float = 0.142 - abs(z) * 0.5
+            Primitives.smoothSphere(into: &m, center: p(-0.01, y, z), radius: 1, scale: Float3(0.085, 0.012, 0.011) * sc, color: vent)
+        }
+        Primitives.smoothSphere(into: &m, center: p(0.11, 0.065, 0), radius: 1, scale: Float3(0.03, 0.03, 0.09) * sc, color: vent) // front vent
+        // straps under the chin
+        for side: Float in [-1, 1] {
+            Primitives.smoothTube(into: &m, from: p(0.0, 0.02, side * 0.098), to: p(0.04, -0.09, side * 0.05), radius: 0.004 * sc, sides: 4, color: vent)
         }
         return m
+    }
+
+    /// Unit-length limb along +Y (0…1) with a radius profile and hard colour bands.
+    /// Scale Y to the bone length.
+    public static func profiledLimb(_ sections: [(t: Float, r: Float, color: Float3)], sides: Int = 12) -> Mesh {
+        var m = Mesh()
+        let rings = sections.map { s in Ring(center: Float3(0, s.t, 0), across: s.r, depth: s.r, color: { _ in s.color }) }
+        loft(into: &m, rings, lateral: Float3(0, 0, 1), sides: sides)
+        return m
+    }
+
+    public static func thigh() -> Mesh {
+        let grip = Float3(0.16, 0.16, 0.17)
+        return profiledLimb([(0, 0.074, shorts), (0.28, 0.072, shorts), (0.62, 0.063, shorts), (0.78, 0.058, shorts),
+                             (0.78, 0.063, grip), (0.86, 0.06, grip), (0.86, 0.058, skin), (1, 0.052, skin)])
+    }
+
+    public static func shin() -> Mesh {
+        profiledLimb([(0, 0.05, skin), (0.28, 0.058, skin), (0.52, 0.046, skin), (0.7, 0.036, skin),
+                      (0.7, 0.038, white), (1, 0.035, white)])
+    }
+
+    public static func upperArm(jersey: Float3) -> Mesh {
+        profiledLimb([(0, 0.05, jersey), (0.35, 0.05, jersey), (0.5, 0.046, jersey), (0.5, 0.047, jersey * 0.55),
+                      (0.58, 0.046, jersey * 0.55), (0.58, 0.042, skin), (1, 0.036, skin)], sides: 10)
+    }
+
+    public static func forearm() -> Mesh {
+        profiledLimb([(0, 0.037, skin), (0.25, 0.039, skin), (0.8, 0.028, skin), (0.8, 0.031, glove), (1, 0.032, glove)], sides: 10)
     }
 
     /// Unit-length limb along +Y (0…1) – scale Y to the bone length.
@@ -224,18 +401,36 @@ public enum AvatarMeshes {
         return m
     }
 
-    /// Ball for knees/ankles so scaled limbs join smoothly.
+    /// Ball for knees, elbows and hands so scaled limbs join smoothly.
     public static func joint(radius: Float, color: Float3) -> Mesh {
         var m = Mesh()
         Primitives.smoothSphere(into: &m, center: Float3(), radius: radius, color: color)
         return m
     }
 
-    /// Cycling shoe, toe pointing +X, origin at the cleat.
+    /// Gloved hand wrapped round the hood, origin at the palm.
+    public static func hand() -> Mesh {
+        var m = Mesh()
+        Primitives.smoothSphere(into: &m, center: Float3(0.01, 0, 0), radius: 1, scale: Float3(0.05, 0.035, 0.04), color: glove)
+        Primitives.smoothSphere(into: &m, center: Float3(0.045, -0.02, 0), radius: 1, scale: Float3(0.025, 0.03, 0.038), color: glove * 1.3)
+        return m
+    }
+
+    /// Cycling shoe, toe pointing +X, origin at the ankle (cleat ~4 cm below).
     public static func shoe() -> Mesh {
         var m = Mesh()
-        Primitives.smoothSphere(into: &m, center: Float3(0.05, 0.035, 0), radius: 1, scale: Float3(0.13, 0.045, 0.048), color: AvatarMeshes.shoeWhite)
-        Primitives.box(into: &m, min: Float3(-0.07, -0.005, -0.045), max: Float3(0.16, 0.012, 0.045), color: frameDark, bottom: true)
+        let upper = shoeWhite, sole = frameDark
+        let rings: [Ring] = [
+            Ring(center: Float3(-0.075, -0.035, 0), across: 0.035, depth: 0.04, color: { _ in upper }),
+            Ring(center: Float3(-0.04, -0.03, 0), across: 0.044, depth: 0.05, color: { _ in upper }),
+            Ring(center: Float3(0.03, -0.04, 0), across: 0.047, depth: 0.042, color: { th in sin(th) > 0.7 ? upper * 0.8 : upper }),
+            Ring(center: Float3(0.1, -0.05, 0), across: 0.044, depth: 0.03, color: { _ in upper }),
+            Ring(center: Float3(0.15, -0.056, 0), across: 0.03, depth: 0.018, color: { _ in upper }),
+        ]
+        loft(into: &m, rings, lateral: Float3(0, 0, 1), sides: 14)
+        // sole and the dial
+        Primitives.box(into: &m, min: Float3(-0.09, -0.083, -0.042), max: Float3(0.16, -0.07, 0.042), color: sole, bottom: true)
+        Primitives.smoothTube(into: &m, from: Float3(0.0, -0.004, 0), to: Float3(0.0, 0.008, 0), radius: 0.016, sides: 10, color: sole)
         return m
     }
 }

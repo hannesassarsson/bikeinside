@@ -151,6 +151,15 @@ final class ScreenshotDirector {
                 c.cameraMode = .close
                 await wait(2.0)
                 capture("09b-cykla-nara", scene: c)
+                // a sprint out of the saddle, from the side and from behind
+                c.autoPedalBurst = 1000
+                c.cameraMode = .side
+                await wait(1.4)
+                capture("09c-spurt-sidovy", scene: c)
+                c.cameraMode = .close
+                await wait(0.8)
+                capture("09d-spurt-nara", scene: c)
+                c.autoPedalBurst = nil
                 c.cameraMode = .chase
             }
             // the crowd at the top of Långbacken, and life on the lake, from the drone camera

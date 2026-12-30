@@ -3,8 +3,11 @@ import BikeinsideCore
 import RealityKit
 import simd
 
-/// Animated cyclist in RealityKit: wheels spin with speed, the crank with
-/// cadence, and the legs follow the pedals via two-bone IK (from BikeinsideCore).
+/// Animated cyclist in RealityKit. The riding style and every joint come from
+/// `RiderPoser` (BikeinsideCore): seated on the hoods, out of the saddle in sprints
+/// and on steep climbs with the bike rocking underneath, hands on the tops when
+/// spinning uphill, tucked on the drops downhill, and the odd look over the shoulder.
+/// Wheels spin with speed and the legs follow the pedals.
 @MainActor
 final class RiderEntity {
     let root = Entity()
@@ -12,23 +15,18 @@ final class RiderEntity {
     private let rearWheel: ModelEntity
     private let crank: ModelEntity
     private let bikeBody = Entity()
-    /// Upper body (torso, arms, head); pivots about the hands when standing.
-    private let torso = Entity()
-    private var legs: [(side: Float, thigh: ModelEntity, shin: ModelEntity, knee: ModelEntity, foot: ModelEntity)] = []
-    private let geometry: AvatarGeometry
+    private let torso: ModelEntity
+    private let head: ModelEntity
+    private var legs: [(thigh: ModelEntity, shin: ModelEntity, knee: ModelEntity, foot: ModelEntity)] = []
+    private var arms: [(upper: ModelEntity, fore: ModelEntity, elbow: ModelEntity, hand: ModelEntity)] = []
+    private var poser: RiderPoser
 
-    private var crankAngle: Double = 0
     private var wheelAngle: Double = 0
-    private var phase: Double = 0
-    /// 0 = seated, 1 = out of the saddle (smoothed).
-    private var standing: Double = 0
     /// Current lean into the curve (radians, smoothed).
     private var lean: Double = 0
     private var yaw: Float = 0
     private var lastYaw: Float?
     private var yawRate: Double = 0
-    /// Pitch of the upper body when fully standing.
-    private static let standPitch: Float = 0.24
 
     /// Shared meshes (identical for every rider).
     struct SharedMeshes {
@@ -36,31 +34,39 @@ final class RiderEntity {
         let crank: MeshResource
         let thigh: MeshResource
         let shin: MeshResource
-        let joint: MeshResource
+        let knee: MeshResource
         let shoe: MeshResource
+        let forearm: MeshResource
+        let elbow: MeshResource
+        let hand: MeshResource
 
         @MainActor
         init() throws {
             wheel = try AvatarMeshes.wheel().meshResource()
             crank = try AvatarMeshes.crank().meshResource()
-            thigh = try AvatarMeshes.limb(radius: 0.072, color: AvatarMeshes.shorts, endRadius: 0.055, bandColor: AvatarMeshes.skin, bandFrom: 0.72).meshResource()
-            shin = try AvatarMeshes.limb(radius: 0.052, color: AvatarMeshes.skin, endRadius: 0.036, bandColor: AvatarMeshes.white, bandFrom: 0.68).meshResource()
-            joint = try AvatarMeshes.joint(radius: 0.056, color: AvatarMeshes.skin).meshResource()
+            thigh = try AvatarMeshes.thigh().meshResource()
+            shin = try AvatarMeshes.shin().meshResource()
+            knee = try AvatarMeshes.joint(radius: 0.054, color: AvatarMeshes.skin).meshResource()
             shoe = try AvatarMeshes.shoe().meshResource()
+            forearm = try AvatarMeshes.forearm().meshResource()
+            elbow = try AvatarMeshes.joint(radius: 0.039, color: AvatarMeshes.skin).meshResource()
+            hand = try AvatarMeshes.hand().meshResource()
         }
     }
 
     init(jersey: SIMD3<Double>, heightCm: Double, name: String?, shared: SharedMeshes, material: CustomMaterial) throws {
-        geometry = AvatarGeometry(heightCm: heightCm)
+        let geometry = AvatarGeometry(heightCm: heightCm)
+        poser = RiderPoser(geometry: geometry, seed: UInt64.random(in: 1...UInt64.max))
         let j = SIMD3<Float>(Float(jersey.x), Float(jersey.y), Float(jersey.z))
         let mats: [RealityKit.Material] = [material]
 
         root.addChild(bikeBody)
         let bike = ModelEntity(mesh: try AvatarMeshes.bike(accent: j).meshResource(), materials: mats)
         bikeBody.addChild(bike)
-        let body = ModelEntity(mesh: try AvatarMeshes.body(jersey: j, geometry: geometry).meshResource(), materials: mats)
-        torso.addChild(body)
+        torso = ModelEntity(mesh: try AvatarMeshes.torso(jersey: j, geometry: geometry).meshResource(), materials: mats)
+        head = ModelEntity(mesh: try AvatarMeshes.head(jersey: j, geometry: geometry).meshResource(), materials: mats)
         bikeBody.addChild(torso)
+        bikeBody.addChild(head)
 
         rearWheel = ModelEntity(mesh: shared.wheel, materials: mats)
         rearWheel.position = AvatarGeometry.rearAxle
@@ -72,13 +78,20 @@ final class RiderEntity {
         bikeBody.addChild(frontWheel)
         bikeBody.addChild(crank)
 
-        for side: Float in [-1, 1] {
+        let upperArm = try AvatarMeshes.upperArm(jersey: j).meshResource()
+        for _ in 0..<2 {
             let thigh = ModelEntity(mesh: shared.thigh, materials: mats)
             let shin = ModelEntity(mesh: shared.shin, materials: mats)
-            let knee = ModelEntity(mesh: shared.joint, materials: mats)
+            let knee = ModelEntity(mesh: shared.knee, materials: mats)
             let foot = ModelEntity(mesh: shared.shoe, materials: mats)
             for e in [thigh, shin, knee, foot] { bikeBody.addChild(e) }
-            legs.append((side, thigh, shin, knee, foot))
+            legs.append((thigh, shin, knee, foot))
+            let upper = ModelEntity(mesh: upperArm, materials: mats)
+            let fore = ModelEntity(mesh: shared.forearm, materials: mats)
+            let elbow = ModelEntity(mesh: shared.elbow, materials: mats)
+            let hand = ModelEntity(mesh: shared.hand, materials: mats)
+            for e in [upper, fore, elbow, hand] { bikeBody.addChild(e) }
+            arms.append((upper, fore, elbow, hand))
         }
 
         if let name {
@@ -94,7 +107,7 @@ final class RiderEntity {
             holder.addChild(label)
             root.addChild(holder)
         }
-        pose()
+        apply(poser.pose())
     }
 
     /// Places the rider on the road: position, heading (x/z) and grade.
@@ -107,9 +120,7 @@ final class RiderEntity {
             translation: p)
     }
 
-    /// Animates wheels, crank and legs, and the riding style: leaning into
-    /// curves, rising out of the saddle on steep climbs and in sprints, and
-    /// rocking the bike when standing.
+    /// Animates wheels, crank, body and limbs, and leans into curves.
     func animate(dt: Double, speed: Double, cadence: Double, power: Double, grade: Double = 0) {
         // yaw rate → lean angle (tan θ = v·ω / g), smoothed so it flows
         if dt > 0 {
@@ -122,39 +133,37 @@ final class RiderEntity {
             let target = -atan(speed * yawRate / 9.81)
             lean += (min(max(target, -0.4), 0.4) - lean) * Interp.damp(rate: 4, dt: dt)
         }
-        let wantsToStand = power > 520 || (grade > 0.075 && power > 170 && speed < 7)
-        standing += ((wantsToStand ? 1 : 0) - standing) * Interp.damp(rate: wantsToStand ? 3 : 2, dt: dt)
         wheelAngle -= speed / Double(AvatarGeometry.wheelRadius) * dt
         let wq = simd_quatf(angle: Float(wheelAngle), axis: SIMD3(0, 0, 1))
         frontWheel.orientation = wq
         rearWheel.orientation = wq
+        // no cadence sensor but pedalling: assume a typical 80 rpm
         let rpm = cadence > 1 ? cadence : (power > 5 ? 80 : 0)
-        crankAngle -= rpm / 60 * 2 * .pi * dt
-        crank.orientation = simd_quatf(angle: Float(crankAngle), axis: SIMD3(0, 0, 1))
-        // Upper body: pivot forward about the hands when standing, a slight
-        // breathing bob when seated.
-        let pitch = Float(standing) * Self.standPitch
-        let pivot = AvatarGeometry.hands
-        let rot = simd_quatf(angle: -pitch, axis: SIMD3(0, 0, 1))
-        let bob = Float(sin(phase * 2) * 0.006 * (1 - standing))
-        torso.transform = Transform(scale: .one, rotation: rot, translation: pivot - rot.act(pivot) + SIMD3(0, bob, 0))
-        pose()
-        // The bike rocks with each pedal stroke under hard efforts, much more when standing.
-        phase += dt * rpm / 60 * 2 * .pi
-        let effort = min(max(power - 220, 0) / 450, 1)
-        let rock = sin(phase) * (0.025 * effort + 0.11 * standing)
-        bikeBody.orientation = simd_quatf(angle: Float(rock), axis: SIMD3(1, 0, 0))
+        poser.update(dt: dt, speed: speed, cadence: rpm, power: power, grade: grade)
+        apply(poser.pose())
     }
 
-    private func pose() {
-        let hip = standing > 0.001 ? geometry.standingHip(pitch: Float(standing) * Self.standPitch) : nil
-        for leg in legs {
-            let l = geometry.leg(crankAngle: crankAngle, side: leg.side, hip: hip.map { SIMD3($0.x, $0.y, 0) })
-            orientLimb(leg.thigh, from: l.hip, to: l.knee)
-            orientLimb(leg.shin, from: l.knee, to: l.ankle)
-            leg.knee.position = l.knee
-            leg.foot.position = l.ankle + SIMD3(0.0, -0.04, 0)
+    private func apply(_ pose: RiderPose) {
+        bikeBody.orientation = simd_quatf(angle: pose.bikeRoll, axis: SIMD3(1, 0, 0))
+        crank.orientation = simd_quatf(angle: Float(pose.crankAngle), axis: SIMD3(0, 0, 1))
+        torso.transform = Transform(matrix: Self.matrix(pose.torso))
+        head.transform = Transform(matrix: Self.matrix(pose.head))
+        for (i, l) in pose.legs.enumerated() where i < legs.count {
+            orientLimb(legs[i].thigh, from: l.hip, to: l.knee)
+            orientLimb(legs[i].shin, from: l.knee, to: l.ankle)
+            legs[i].knee.position = l.knee
+            legs[i].foot.transform = Transform(scale: .one, rotation: simd_quatf(angle: -l.footPitch, axis: SIMD3(0, 0, 1)), translation: l.ankle)
         }
+        for (i, a) in pose.arms.enumerated() where i < arms.count {
+            orientLimb(arms[i].upper, from: a.shoulder, to: a.elbow)
+            orientLimb(arms[i].fore, from: a.elbow, to: a.hand)
+            arms[i].elbow.position = a.elbow
+            arms[i].hand.position = a.hand
+        }
+    }
+
+    private static func matrix(_ r: Rigid) -> simd_float4x4 {
+        simd_float4x4(columns: (SIMD4(r.x, 0), SIMD4(r.y, 0), SIMD4(r.z, 0), SIMD4(r.translation, 1)))
     }
 
     private func orientLimb(_ e: ModelEntity, from a: SIMD3<Float>, to b: SIMD3<Float>) {

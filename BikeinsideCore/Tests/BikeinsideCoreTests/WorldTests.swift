@@ -244,21 +244,72 @@ import Testing
     @Test func meshesAreValidAndOutward() {
         let g = AvatarGeometry(heightCm: 180)
         for m in [AvatarMeshes.bike(accent: Float3(1, 0, 0)), AvatarMeshes.wheel(), AvatarMeshes.crank(),
-                  AvatarMeshes.body(jersey: Float3(0, 0, 1), geometry: g), AvatarMeshes.limb(radius: 0.06, color: Float3(1, 1, 1)),
+                  AvatarMeshes.torso(jersey: Float3(0, 0, 1), geometry: g), AvatarMeshes.head(jersey: Float3(0, 0, 1), geometry: g),
+                  AvatarMeshes.thigh(), AvatarMeshes.shin(), AvatarMeshes.upperArm(jersey: Float3(1, 0, 0)), AvatarMeshes.forearm(),
+                  AvatarMeshes.hand(), AvatarMeshes.limb(radius: 0.06, color: Float3(1, 1, 1)),
                   AvatarMeshes.shoe(), AvatarMeshes.joint(radius: 0.05, color: Float3(1, 1, 1))] {
             #expect(!m.isEmpty)
             #expect(m.indices.allSatisfy { Int($0) < m.vertexCount })
             #expect(m.normals.allSatisfy { abs(($0 * $0).sum() - 1) < 1e-3 })
             #expect(m.vertexCount < 6000)
         }
-        // a vertical tube has outward normals
-        let limb = AvatarMeshes.limb(radius: 0.1, color: Float3(1, 1, 1))
+        // vertical tubes have outward faces
+        for limb in [AvatarMeshes.limb(radius: 0.1, color: Float3(1, 1, 1)), AvatarMeshes.thigh(), AvatarMeshes.shin()] {
         for t in 0..<limb.triangleCount {
             let a = limb.positions[Int(limb.indices[3 * t])], b = limb.positions[Int(limb.indices[3 * t + 1])], c = limb.positions[Int(limb.indices[3 * t + 2])]
             let centroid = (a + b + c) / 3
             let n = Mesh.faceNormal(a, b, c)
-            #expect(n.x * centroid.x + n.z * centroid.z > 0)
+            if abs(n.y) < 0.6 { #expect(n.x * centroid.x + n.z * centroid.z > 0) } // caps excluded
         }
+        }
+    }
+
+    @Test func handsStayOnTheBarsAndFeetOnThePedalsInEveryStyle() {
+        let g = AvatarGeometry(heightCm: 182)
+        var poser = RiderPoser(geometry: g, seed: 3)
+        // (speed, cadence, power, grade): cruising, sprinting, steep climb, tucked descent
+        let scenes: [(Double, Double, Double, Double)] = [(10, 90, 200, 0), (15, 110, 900, 0), (3.5, 70, 330, 0.11), (17, 0, 0, -0.06)]
+        for (v, c, p, gr) in scenes {
+            for _ in 0..<200 { poser.update(dt: 0.05, speed: v, cadence: c, power: p, grade: gr) }
+            let pose = poser.pose()
+            for arm in pose.arms {
+                let up = arm.elbow - arm.shoulder, fore = arm.hand - arm.elbow
+                #expect(abs((up * up).sum().squareRoot() - g.upperArmLength) < 0.01)
+                #expect(abs((fore * fore).sum().squareRoot() - g.forearmLength) < 0.04, "arm reaches the bars")
+                #expect(arm.elbow.z * arm.side > arm.shoulder.z * arm.side - 0.05, "elbows point out, not in")
+                #expect(arm.hand.y > 0.7 && arm.hand.x > 0.4)
+            }
+            for leg in pose.legs {
+                let thigh = leg.knee - leg.hip
+                #expect(abs((thigh * thigh).sum().squareRoot() - g.thighLength) < 0.06)
+                #expect(leg.ankle.y < 0.6 && leg.ankle.y > 0.05)
+            }
+        }
+    }
+
+    @Test func ridersStandInSprintsAndTuckOnDescents() {
+        let g = AvatarGeometry(heightCm: 180)
+        var poser = RiderPoser(geometry: g, seed: 9)
+        for _ in 0..<600 { poser.update(dt: 0.05, speed: 10, cadence: 90, power: 220, grade: 0) }
+        let seated = poser.pose()
+        #expect(poser.standing < 0.05)
+        for _ in 0..<40 { poser.update(dt: 0.05, speed: 14, cadence: 115, power: 950, grade: 0) }
+        #expect(poser.standing > 0.9, "out of the saddle in a sprint")
+        let sprint = poser.pose()
+        #expect(sprint.legs[0].hip.y > seated.legs[0].hip.y + 0.08, "hips rise off the saddle")
+        #expect(sprint.arms[1].hand == seated.arms[1].hand, "hands stay on the hoods")
+        // the bike rocks under a standing rider
+        var maxRoll: Float = 0
+        for _ in 0..<40 { poser.update(dt: 0.02, speed: 14, cadence: 115, power: 950, grade: 0); maxRoll = max(maxRoll, abs(poser.pose().bikeRoll)) }
+        #expect(maxRoll > 0.08)
+        // fast descent, freewheeling: tucked on the drops with level cranks
+        for _ in 0..<200 { poser.update(dt: 0.05, speed: 18, cadence: 0, power: 0, grade: -0.06) }
+        let tuck = poser.pose()
+        #expect(poser.tuck > 0.9)
+        #expect(tuck.arms[0].hand.y < seated.arms[0].hand.y - 0.08, "hands in the drops")
+        #expect(tuck.arms[0].shoulder.y < seated.arms[0].shoulder.y - 0.05, "upper body low")
+        let crank = tuck.crankAngle.truncatingRemainder(dividingBy: .pi)
+        #expect(abs(crank) < 0.05 || abs(abs(crank) - .pi) < 0.05, "cranks level when coasting")
     }
 
     @Test func legReachesPedalWithFixedBones() {

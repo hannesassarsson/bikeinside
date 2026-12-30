@@ -6,6 +6,8 @@ Första gången: Systeminställningar → Integritet och säkerhet → *Öppna �
 Kräver macOS 15 (Sequoia) eller senare och en smart trainer med Bluetooth (FTMS) – eller cykla med tangentbordet för att prova.
 
 ### Nytt
+- Ny cyklist och cykel: formad kropp med tröja (sidopaneler, bröstrand, bakfickor), bibshorts, vader, riktiga cykelskor, handskar, glasögon och en aerohjälm med ventiler. Kraftigare ram och riktiga drevringar
+- Cyklisten rör sig som en riktig cyklist: ställer sig upp i spurter och i perioder i branta backar medan cykeln gungar under, håller på överröret när det går lugnt uppför, böjer sig ner med händerna i bocken och vevarna vågräta i snabba utförslöpor, armbågarna böjer sig, huvudet håller blicken på vägen och ibland en titt över axeln
 - Dagens pass från intervals.icu: pass du planerar i intervals.icu-kalendern visas på startsidan med intervallprofil och startas med ett klick i världen du valt. Watt-steg (% av FTP, watt eller zon), upprepningar och ramper följer med; steg med bara puls- eller tempomål körs fritt
 - Större publik: fler som hejar, i två led längs de sista 80 metrarna upp mot varje topp och vid målet
 - Publikljud: jubel och applåder som växer när du närmar dig toppen, spurtlinjen eller målet (stängs av med ljudeffekterna)
