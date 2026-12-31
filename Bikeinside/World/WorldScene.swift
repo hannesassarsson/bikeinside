@@ -476,6 +476,7 @@ final class WorldScene {
         let ground = Float(terrain.height(x: Double(camPos.x), z: Double(camPos.z)))
         camPos.y = max(camPos.y, ground + 0.6, p.y + 0.4)
         camera.look(at: camTarget, from: camPos, relativeTo: nil)
+        RiderEntity.viewer = camPos
 
         // Bank into curves (more in first person) and widen the view with speed.
         let bank: Float = mode == .firstPerson ? 0.5 : (mode == .drone || mode == .side ? 0 : 0.22)

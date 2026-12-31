@@ -34,6 +34,10 @@ public enum RiderAssembly {
         add(AvatarMeshes.wheel(), bike.compose(.translation(AvatarGeometry.frontAxle)))
         add(AvatarMeshes.crank(), bike.compose(Rigid.translation(AvatarGeometry.bottomBracket)
             .compose(Rigid.rotation(Float(pose.crankAngle), axis: Float3(0, 0, 1)))))
+        if let model = RiderModel.shared {
+            add(model.mesh(pose: pose, geometry: g, dressed: model.dressed(kit: kit)), bike)
+            return out
+        }
         add(AvatarMeshes.torso(kit: kit, geometry: g), bike.compose(pose.torso))
         add(AvatarMeshes.head(kit: kit, geometry: g), bike.compose(pose.head))
         let thigh = AvatarMeshes.thigh(skin: kit.skin), shin = AvatarMeshes.shin(skin: kit.skin, socks: kit.socks)

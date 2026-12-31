@@ -62,3 +62,45 @@ struct RiderLookTests {
         }
     }
 }
+
+struct RiderBindDump {
+    /// Writes the bind pose joints for the Blender build script (only when RIDER_BIND is set).
+    @Test func bind() throws {
+        guard let path = ProcessInfo.processInfo.environment["RIDER_BIND"] else { return }
+        let g = AvatarGeometry(heightCm: 180)
+        let p = RiderPoser(geometry: g, seed: 1).pose()
+        func a(_ v: Float3) -> [Float] { [v.x, v.y, v.z] }
+        var d: [String: Any] = ["hip": a(g.hip), "shoulder": a(g.shoulder), "neck": a(g.neck),
+                                "shoulderHalfWidth": g.shoulderHalfWidth, "crank": p.crankAngle]
+        d["legs"] = p.legs.map { ["side": $0.side, "hip": a($0.hip), "knee": a($0.knee), "ankle": a($0.ankle), "footPitch": $0.footPitch] as [String: Any] }
+        d["arms"] = p.arms.map { ["side": $0.side, "shoulder": a($0.shoulder), "elbow": a($0.elbow), "hand": a($0.hand)] as [String: Any] }
+        try JSONSerialization.data(withJSONObject: d, options: [.prettyPrinted, .sortedKeys]).write(to: URL(fileURLWithPath: path))
+    }
+}
+
+struct RiderModelDump {
+    /// Posed renders of the Blender rider for a visual check (only when RIDER_DUMP is set).
+    @Test func poses() throws {
+        guard let dir = ProcessInfo.processInfo.environment["RIDER_DUMP"] else { return }
+        let g = AvatarGeometry(heightCm: 180)
+        let kit = RiderLook().colors(jerseyIndex: 0)
+        let cases: [(String, Double, Double, Double, Double)] = [
+            ("seated", 9, 85, 200, 0), ("sprint", 13, 110, 900, 0), ("tuck", 17, 0, 0, -0.06), ("tops", 4, 75, 190, 0.07),
+        ]
+        for (name, speed, cad, power, grade) in cases {
+            var poser = RiderPoser(geometry: g, seed: 3)
+            for _ in 0..<60 { poser.update(dt: 0.05, speed: speed, cadence: cad, power: name == "sprint" ? 200 : power, grade: grade) }
+            for _ in 0..<(name == "sprint" ? 40 : 1) { poser.update(dt: 0.05, speed: speed, cadence: cad, power: power, grade: grade) }
+            let mesh = RiderAssembly.mesh(pose: poser.pose(), geometry: g, kit: kit)
+            for (yaw, pitch, tag) in [(Float(0), Float(0), "side"), (Float(2.45), Float(0.25), "rear"), (Float(-0.7), Float(0.15), "front")] {
+                let img = SoftwareRenderer.render(mesh, width: 480, height: 400, yaw: yaw, pitch: pitch, center: Float3(0.05, 0.8, 0), scale: 230)
+                var ppm = Data("P6 480 400 255\n".utf8)
+                for k in 0..<(480 * 400) {
+                    let a = Float(img.pixels[4 * k + 3]) / 255
+                    for ch in 0..<3 { ppm.append(UInt8(min(255, Float(img.pixels[4 * k + ch]) + (1 - a) * 200))) }
+                }
+                try ppm.write(to: URL(fileURLWithPath: "\(dir)/model-\(name)-\(tag).ppm"))
+            }
+        }
+    }
+}

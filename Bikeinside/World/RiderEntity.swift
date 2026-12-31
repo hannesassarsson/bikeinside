@@ -3,7 +3,8 @@ import BikeinsideCore
 import RealityKit
 import simd
 
-/// Animated cyclist in RealityKit. The riding style and every joint come from
+/// Animated cyclist in RealityKit: the Blender-built skinned body (`RiderModel`) on
+/// the procedural bike. The riding style and every joint come from
 /// `RiderPoser` (BikeinsideCore): seated on the hoods, out of the saddle in sprints
 /// and on steep climbs with the bike rocking underneath, hands on the tops when
 /// spinning uphill, tucked on the drops downhill, and the odd look over the shoulder.
@@ -15,8 +16,14 @@ final class RiderEntity {
     private let rearWheel: ModelEntity
     private let crank: ModelEntity
     private let bikeBody = Entity()
-    private let torso: ModelEntity
-    private let head: ModelEntity
+    /// The Blender-built skinned body (nil only if the model resource is missing).
+    private let body: SkinnedBody?
+    private let geometry: AvatarGeometry
+    private var frame = Int.random(in: 0..<12)
+    /// Where the camera is; far riders re-skin less often.
+    static var viewer: SIMD3<Float>?
+    private var torso: ModelEntity?
+    private var head: ModelEntity?
     private var legs: [(thigh: ModelEntity, shin: ModelEntity, knee: ModelEntity, foot: ModelEntity)] = []
     private var arms: [(upper: ModelEntity, fore: ModelEntity, elbow: ModelEntity, hand: ModelEntity)] = []
     private var poser: RiderPoser
@@ -67,18 +74,13 @@ final class RiderEntity {
 
     init(kit: RiderLook.Colors, heightCm: Double, name: String?, shared: SharedMeshes, material: CustomMaterial) throws {
         let geometry = AvatarGeometry(heightCm: heightCm)
+        self.geometry = geometry
         poser = RiderPoser(geometry: geometry, seed: UInt64.random(in: 1...UInt64.max))
         let mats: [RealityKit.Material] = [material]
-        let skin = try shared.skin(kit)
 
         root.addChild(bikeBody)
         let bike = ModelEntity(mesh: try AvatarMeshes.bike(accent: kit.frame, decal: kit.secondary).meshResource(), materials: mats)
         bikeBody.addChild(bike)
-        torso = ModelEntity(mesh: try AvatarMeshes.torso(kit: kit, geometry: geometry).meshResource(), materials: mats)
-        head = ModelEntity(mesh: try AvatarMeshes.head(kit: kit, geometry: geometry).meshResource(), materials: mats)
-        bikeBody.addChild(torso)
-        bikeBody.addChild(head)
-
         rearWheel = ModelEntity(mesh: shared.wheel, materials: mats)
         rearWheel.position = AvatarGeometry.rearAxle
         frontWheel = ModelEntity(mesh: shared.wheel, materials: mats)
@@ -88,20 +90,33 @@ final class RiderEntity {
         bikeBody.addChild(rearWheel)
         bikeBody.addChild(frontWheel)
         bikeBody.addChild(crank)
-
-        for side: Float in [-1, 1] {
-            let thigh = ModelEntity(mesh: skin.thigh, materials: mats)
-            let shin = ModelEntity(mesh: skin.shin, materials: mats)
-            let knee = ModelEntity(mesh: skin.knee, materials: mats)
-            let foot = ModelEntity(mesh: shared.shoe, materials: mats)
-            for e in [thigh, shin, knee, foot] { bikeBody.addChild(e) }
-            legs.append((thigh, shin, knee, foot))
-            let upper = ModelEntity(mesh: try AvatarMeshes.upperArm(kit: kit, side: side).meshResource(), materials: mats)
-            let fore = ModelEntity(mesh: skin.forearm, materials: mats)
-            let elbow = ModelEntity(mesh: skin.elbow, materials: mats)
-            let hand = ModelEntity(mesh: shared.hand, materials: mats)
-            for e in [upper, fore, elbow, hand] { bikeBody.addChild(e) }
-            arms.append((upper, fore, elbow, hand))
+        if let model = RiderModel.shared {
+            let b = try SkinnedBody(model: model, kit: kit, material: material)
+            bikeBody.addChild(b.entity)
+            body = b
+        } else {
+            body = nil
+            let skin = try shared.skin(kit)
+            let torso = ModelEntity(mesh: try AvatarMeshes.torso(kit: kit, geometry: geometry).meshResource(), materials: mats)
+            let head = ModelEntity(mesh: try AvatarMeshes.head(kit: kit, geometry: geometry).meshResource(), materials: mats)
+            bikeBody.addChild(torso)
+            bikeBody.addChild(head)
+            self.torso = torso
+            self.head = head
+            for side: Float in [-1, 1] {
+                let thigh = ModelEntity(mesh: skin.thigh, materials: mats)
+                let shin = ModelEntity(mesh: skin.shin, materials: mats)
+                let knee = ModelEntity(mesh: skin.knee, materials: mats)
+                let foot = ModelEntity(mesh: shared.shoe, materials: mats)
+                for e in [thigh, shin, knee, foot] { bikeBody.addChild(e) }
+                legs.append((thigh, shin, knee, foot))
+                let upper = ModelEntity(mesh: try AvatarMeshes.upperArm(kit: kit, side: side).meshResource(), materials: mats)
+                let fore = ModelEntity(mesh: skin.forearm, materials: mats)
+                let elbow = ModelEntity(mesh: skin.elbow, materials: mats)
+                let hand = ModelEntity(mesh: shared.hand, materials: mats)
+                for e in [upper, fore, elbow, hand] { bikeBody.addChild(e) }
+                arms.append((upper, fore, elbow, hand))
+            }
         }
 
         if let name {
@@ -150,14 +165,25 @@ final class RiderEntity {
         // no cadence sensor but pedalling: assume a typical 80 rpm
         let rpm = cadence > 1 ? cadence : (power > 5 ? 80 : 0)
         poser.update(dt: dt, speed: speed, cadence: rpm, power: power, grade: grade)
-        apply(poser.pose())
+        // the body is re-skinned every frame close to the camera, less often far away
+        frame += 1
+        var every = 1
+        if let v = Self.viewer {
+            let d = simd_distance(v, root.position(relativeTo: nil))
+            every = d < 30 ? 1 : (d < 90 ? 2 : (d < 250 ? 4 : 8))
+        }
+        apply(poser.pose(), skin: frame % every == 0)
     }
 
-    private func apply(_ pose: RiderPose) {
+    private func apply(_ pose: RiderPose, skin: Bool = true) {
         bikeBody.orientation = simd_quatf(angle: pose.bikeRoll, axis: SIMD3(1, 0, 0))
         crank.orientation = simd_quatf(angle: Float(pose.crankAngle), axis: SIMD3(0, 0, 1))
-        torso.transform = Transform(matrix: Self.matrix(pose.torso))
-        head.transform = Transform(matrix: Self.matrix(pose.head))
+        if let body {
+            if skin { body.update(pose: pose, geometry: geometry) }
+            return
+        }
+        torso?.transform = Transform(matrix: Self.matrix(pose.torso))
+        head?.transform = Transform(matrix: Self.matrix(pose.head))
         for (i, l) in pose.legs.enumerated() where i < legs.count {
             orientLimb(legs[i].thigh, from: l.hip, to: l.knee)
             orientLimb(legs[i].shin, from: l.knee, to: l.ankle)
@@ -189,5 +215,75 @@ final class RiderEntity {
     var isHidden: Bool {
         get { !root.isEnabled }
         set { root.isEnabled = !newValue }
+    }
+}
+
+/// The skinned rider body on a LowLevelMesh, re-skinned on the CPU when posed.
+@MainActor
+final class SkinnedBody {
+    let entity: ModelEntity
+    private let mesh: LowLevelMesh
+    private let model: RiderModel
+    private let source: [UInt32]
+    private let colors: [UInt32]
+    private var positions: [SIMD3<Float>] = []
+    private var normals: [SIMD3<Float>] = []
+    private static let stride = 28
+
+    init(model: RiderModel, kit: RiderLook.Colors, material: CustomMaterial) throws {
+        self.model = model
+        let dressed = model.dressed(kit: kit)
+        source = dressed.source
+        func byte(_ v: Float) -> UInt32 { UInt32(max(0, min(255, (v * 255).rounded()))) }
+        colors = dressed.colors.map { byte($0.x) | byte($0.y) << 8 | byte($0.z) << 16 }
+        var desc = LowLevelMesh.Descriptor()
+        desc.vertexAttributes = [
+            LowLevelMesh.Attribute(semantic: .position, format: .float3, offset: 0),
+            LowLevelMesh.Attribute(semantic: .normal, format: .float3, offset: 12),
+            LowLevelMesh.Attribute(semantic: .color, format: .uchar4Normalized, offset: 24),
+        ]
+        desc.vertexLayouts = [LowLevelMesh.Layout(bufferIndex: 0, bufferStride: Self.stride)]
+        desc.vertexCapacity = dressed.vertexCount
+        desc.indexCapacity = dressed.indices.count
+        desc.indexType = .uint32
+        mesh = try LowLevelMesh(descriptor: desc)
+        let indices = dressed.indices
+        mesh.withUnsafeMutableIndices { raw in
+            indices.withUnsafeBytes { src in raw.copyMemory(from: src) }
+        }
+        // generous fixed bounds (rider on the bike, any pose) so culling never flickers
+        mesh.parts.replaceAll([
+            LowLevelMesh.Part(indexOffset: 0, indexCount: indices.count, topology: .triangle, materialIndex: 0,
+                              bounds: BoundingBox(min: SIMD3(-0.9, -0.1, -0.7), max: SIMD3(1.0, 2.1, 0.7))),
+        ])
+        entity = ModelEntity(mesh: try MeshResource(from: mesh), materials: [material])
+    }
+
+    func update(pose: RiderPose, geometry: AvatarGeometry) {
+        model.skin(bones: model.boneTransforms(pose: pose, geometry: geometry), positions: &positions, normals: &normals)
+        let n = source.count
+        positions.withUnsafeBufferPointer { P in
+            normals.withUnsafeBufferPointer { N in
+                source.withUnsafeBufferPointer { S in
+                    colors.withUnsafeBufferPointer { C in
+                        mesh.withUnsafeMutableBytes(bufferIndex: 0) { raw in
+                            guard let base = raw.baseAddress else { return }
+                            for i in 0..<n {
+                                let o = i * Self.stride
+                                let s = Int(S[i])
+                                let p = P[s], q = N[s]
+                                base.storeBytes(of: p.x, toByteOffset: o, as: Float.self)
+                                base.storeBytes(of: p.y, toByteOffset: o + 4, as: Float.self)
+                                base.storeBytes(of: p.z, toByteOffset: o + 8, as: Float.self)
+                                base.storeBytes(of: q.x, toByteOffset: o + 12, as: Float.self)
+                                base.storeBytes(of: q.y, toByteOffset: o + 16, as: Float.self)
+                                base.storeBytes(of: q.z, toByteOffset: o + 20, as: Float.self)
+                                base.storeBytes(of: C[i], toByteOffset: o + 24, as: UInt32.self)
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 }

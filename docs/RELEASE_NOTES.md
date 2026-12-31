@@ -6,6 +6,7 @@ Första gången: Systeminställningar → Integritet och säkerhet → *Öppna �
 Kräver macOS 15 (Sequoia) eller senare och en smart trainer med Bluetooth (FTMS) – eller cykla med tangentbordet för att prova.
 
 ### Nytt
+- Helt ny cyklist, modellerad i Blender: en sammanhängande kropp med muskler och ett skelett, så att höfter, knän, axlar och armbågar böjer sig mjukt i stället för att vara rör som sitter ihop. Ny aerohjälm med ventiler, omlottglasögon, cykelskor och handskar. Tröjmönstren har skarpa kanter
 - Din egen utrustning (Profil → Utrustning): välj tröjmönster (enfärgad, bröstrand, ränder, diagonal, halvor eller krage), andrafärg, hjälm, cykelfärg, hudton, hår och vita eller svarta strumpor. Förhandsvisningen visar cyklisten direkt, och du vrider den genom att dra. Andra Pedly-cyklister online ser din utrustning
 - Medcyklisterna ser olika ut: varje bot har egen tröja, egna mönster, hjälm, cykel, hudton och hår
 - Ny cyklist och cykel: formad kropp med tröja (sidopaneler, bröstrand, bakfickor), bibshorts, vader, riktiga cykelskor, handskar, glasögon och en aerohjälm med ventiler. Kraftigare ram och riktiga drevringar
