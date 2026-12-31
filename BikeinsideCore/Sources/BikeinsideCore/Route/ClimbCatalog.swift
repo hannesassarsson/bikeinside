@@ -115,7 +115,7 @@ extension Route {
             summary: "Bara backen: \(segment.name) på \(name). Start vid foten, mål på toppen.",
             theme: theme, isLoop: true, seed: seed, spacing: spacing, points: rotated, grades: rotate(grades),
             headings: rotate(headings), length: length, totalAscent: ascent, segments: [climb], waterLevel: waterLevel,
-            surface: surface, features: feats, sceneryDensity: sceneryDensity, finishDistance: finish)
+            surface: surface, features: feats, sceneryDensity: sceneryDensity, finishDistance: finish, place: place)
     }
 }
 

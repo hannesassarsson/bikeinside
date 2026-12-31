@@ -63,6 +63,8 @@ public struct Terrain: Sendable {
     /// True for nodes enclosed by the loop.
     public let insideLoop: [Bool]
     public let waterLevel: Double?
+    /// Map data, when the route is in a real place.
+    public var place: PlaceMap?
     public let style: TerrainStyle
     public let seed: UInt64
     /// Open areas along the route (fields, villages) where the forest gives way.
@@ -163,6 +165,14 @@ public struct Terrain: Sendable {
 
     /// Forest density 0...1 at a point (shared by colouring and tree placement).
     public func forestDensity(x: Double, z: Double) -> Double {
+        if let place {
+            switch place.cover(x: x, z: z) {
+            case PlaceMap.wood: return 0.92
+            case PlaceMap.garden: return 0.22
+            case PlaceMap.lawn: return 0.08
+            default: return 0
+            }
+        }
         let n = ValueNoise2D(seed: seed &+ 77).fbm(x / 420, z / 420, octaves: 3)
         let threshold = 0.5 - style.forestCoverage // coverage 0.7 → threshold -0.2
         let forest = Interp.smoothstep(threshold - 0.12, threshold + 0.22, n)
@@ -172,7 +182,14 @@ public struct Terrain: Sendable {
     // MARK: - Generation
 
     public static func generate(for route: Route, cellSize: Double = 8, margin: Double = 750) -> Terrain {
-        let style = TerrainStyle.forTheme(route.theme)
+        var style = TerrainStyle.forTheme(route.theme)
+        let place = PlaceMap.named(route.place)
+        var spans = Set<Int32>() // road points on a bridge: water goes on underneath
+        if let place {
+            style.lakeInsideLoop = false; style.seaOutsideLoop = false
+            style.hillAmplitude = 0; style.mountainAmplitude = 0; style.sideSlope = 0
+            for b in place.bridges(on: route) { spans.formUnion(b.map(Int32.init)) }
+        }
         var minX = Double.infinity, maxX = -Double.infinity, minZ = Double.infinity, maxZ = -Double.infinity
         for p in route.points {
             minX = min(minX, p.x); maxX = max(maxX, p.x)
@@ -327,6 +344,19 @@ public struct Terrain: Sendable {
                 let x = ox + Double(c) * cellSize
                 let d = Double(roadDist[node])
                 let roadElev = route.points[Int(nearest[node])].y
+                if let place {
+                    // the real ground, with the road laid into it
+                    let shore = place.shore(x: x, z: z), sea = route.waterLevel ?? 0
+                    var h = shore > 0 ? sea + max(place.height(x: x, z: z), 0.7) : sea + max(shore * 0.45, -9)
+                    if !(shore < 0 && spans.contains(nearest[node])) {
+                        let bed = roadElev - 0.45
+                        h = Interp.mix(bed, h, Interp.smoothstep(half + 1.0, half + (shore < 0 ? 8 : 26), d))
+                        h = min(h, bed + max(0, d - (half + cellSize)) * 3)
+                        h = max(h, bed - max(0, d - (half + 2)) * 1.5)
+                    }
+                    heights[node] = Float(h)
+                    continue
+                }
                 let wide = d > 70 ? landscapeElevation(x, z) : roadElev
                 var hillside = wide
                 // how much other legs of the road shape the slope here (hairpins)
@@ -395,7 +425,7 @@ public struct Terrain: Sendable {
         return Terrain(
             originX: ox, originZ: oz, cellSize: cellSize, cols: cols, rows: rows, heights: heights,
             roadDistance: roadDist, nearestRoutePoint: nearest, insideLoop: inside,
-            waterLevel: route.waterLevel, style: style, seed: route.seed)
+            waterLevel: route.waterLevel, place: place, style: style, seed: route.seed)
     }
 
     // MARK: - Meshing
@@ -501,6 +531,9 @@ public struct Terrain: Sendable {
             col = mix(col, heath, Interp.smoothstep(tl - 30, tl + 60, p.y + v * 25))
         }
         let slope = 1 - Double(n.y) // 0 flat … 1 vertical
+        if let place, place.cover(x: p.x, z: p.z) <= PlaceMap.street { // paving and yards
+            col = mix(col, Float3(0.47, 0.45, 0.42) * Float(1 + 0.08 * v), 0.55)
+        }
         col = mix(col, rock, Interp.smoothstep(0.18, 0.34, slope + v * 0.04))
         if style.graniteShore {
             let granite = Float3(0.53, 0.46, 0.42) // brighter than this turns white in full sun

@@ -13,7 +13,7 @@ let package = Package(
     ],
     targets: [
         .target(name: "BikeinsideCore", resources: [.copy("Resources/models.bin"), .copy("Resources/rider.bin"), .copy("Resources/bike.bin"),
-                                                      .copy("Resources/nature.bin"), .copy("Resources/foliage.png")]),
+                                                      .copy("Resources/nature.bin"), .copy("Resources/foliage.png"), .copy("Resources/djurgarden.bin")]),
         .testTarget(name: "BikeinsideCoreTests", dependencies: ["BikeinsideCore"]),
     ]
 )

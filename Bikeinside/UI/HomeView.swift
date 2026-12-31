@@ -384,6 +384,9 @@ struct StartHero: View {
                         if route.surface == .gravel { HeroChip(symbol: "circle.dotted", text: "Grus") }
                         if model.reverseDirection && !model.isImported { HeroChip(symbol: "arrow.uturn.backward", text: "Baklänges") }
                     }
+                    if route.place != nil {
+                        Text(PlaceMap.credit).font(.system(size: 10)).foregroundStyle(.white.opacity(0.6))
+                    }
                     if let w = model.selectedWorkout {
                         Button { previewing = w } label: {
                             Label("\(w.name) · \(Format.duration(w.duration)) · visa passet", systemImage: "chart.bar.fill")
@@ -590,6 +593,7 @@ struct RouteCard: View {
     }
 
     private var themeName: String {
+        if route.place != nil { return "STOCKHOLM" }
         switch route.theme {
         case .forest: return "SKOG"
         case .lake: return "SJÖ"

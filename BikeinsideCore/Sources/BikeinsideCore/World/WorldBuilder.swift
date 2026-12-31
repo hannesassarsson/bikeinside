@@ -86,7 +86,7 @@ public enum WorldBuilder {
         let xs = route.points.map(\.x), zs = route.points.map(\.z)
         let margin = long ? 600.0 : 750.0
         let area = ((xs.max()! - xs.min()!) + 2 * margin) * ((zs.max()! - zs.min()!) + 2 * margin)
-        let cell = max(long ? 11.0 : 8.0, (area / 1_500_000).squareRoot())
+        let cell = max(long ? 11.0 : (route.place == nil ? 8.0 : 6.0), (area / 1_500_000).squareRoot())
         var terrain = Terrain.generate(for: route, cellSize: cell, margin: margin)
         let plan = LandmarkPlanner.plan(route: route, terrain: terrain, midsummer: midsummer)
         terrain.clearings = plan.clearings
@@ -126,6 +126,9 @@ public enum WorldBuilder {
         furniture.append(roadside.rails)
         furniture.append(RoadSigns.build(route: route, terrain: terrain))
         if quality != .low { furniture.append(RoadsideProps.build(route: route, terrain: terrain, roadside: roadside)) }
+        if let place = terrain.place, let w = route.waterLevel {
+            for b in place.bridges(on: route) { furniture.append(LandmarkMeshes.bridge(route: route, over: b, water: w)) }
+        }
         SeasonPainter.apply(season, to: &backdrop)
         SeasonPainter.apply(season, to: &furniture)
         let rotors = plan.landmarks.filter { $0.kind == .windTurbines }.enumerated().map { i, l in
@@ -345,6 +348,7 @@ public enum WorldBuilder {
             if terrain.roadDistance(x: x, z: z) < clearance + terrain.cellSize { // cheap pre-check
                 if terrain.roadDistance(x: x, z: z, route: route) < clearance { return nil }
             }
+            if let place = terrain.place, place.cover(x: x, z: z) == PlaceMap.house { return nil }
             let h = terrain.height(x: x, z: z)
             if let w = water, h < w + 1.2 { return nil }
             if let roadside, roadside.isInCutting(x: x, z: z, route: route, terrain: terrain) { return nil }
@@ -544,10 +548,47 @@ public enum WorldBuilder {
                 case .lighthouse: proto = lighthouse
                 case .mast: proto = mast
                 case .summit: proto = summit
-                case .village, .farmland: continue
+                case .nordiskaMuseet: proto = LandmarkMeshes.nordiskaMuseet()
+                case .vasamuseet: proto = LandmarkMeshes.vasamuseet()
+                case .gronaLund: proto = LandmarkMeshes.gronaLund()
+                case .bredablick: proto = LandmarkMeshes.bredablick()
+                case .kaknastornet: proto = LandmarkMeshes.kaknastornet()
+                case .village, .farmland, .bridge: continue
                 }
                 meshes[chunkIndex(Double(l.position.x), Double(l.position.z))].append(
                     proto, transform: MeshTransform(translation: l.position, yaw: l.yaw))
+            }
+        }
+
+        // A real place: its own houses, and lamps along the road.
+        if let place = terrain.place {
+            for b in place.buildings {
+                let c = b.outline.reduce(Vec2(0, 0), +) * (1 / Double(b.outline.count))
+                guard terrain.contains(x: c.x, z: c.y) else { continue }
+                let away = terrain.roadDistance(x: c.x, z: c.y)
+                if quality == .low, away > 500, b.height < 8 { continue }
+                let node = terrain.index(min(max(Int((c.x - terrain.originX) / terrain.cellSize), 0), terrain.cols - 1),
+                                         min(max(Int((c.y - terrain.originZ) / terrain.cellSize), 0), terrain.rows - 1))
+                PlaceBuildings.add(b, ground: { terrain.height(x: $0.x, z: $0.y) }, away: away,
+                                   road: route.points[Int(terrain.nearestRoutePoint[node])].xz, to: &meshes[chunkIndex(c.x, c.y)])
+                if away < 60, b.height < 14 {
+                    let r = b.outline.map { ($0 - c).length }.max()!
+                    if r < 14 { casters.append(ShadowCaster(base: Float3(Float(c.x), Float(terrain.height(x: c.x, z: c.y)), Float(c.y)), height: Float(b.height), radius: Float(r * 0.75), round: true)) }
+                }
+                stats.houses += 1
+            }
+            let lamp = LandmarkMeshes.streetLamp()
+            var d = 30.0, side = 1.0
+            while d < route.length {
+                let s = route.sample(at: d), right = Vec2(-s.heading.y, s.heading.x)
+                let lp = s.position.xz + right * (side * (Terrain.roadHalfWidth + 2.2))
+                if place.shore(x: lp.x, z: lp.y) > 2, place.cover(x: lp.x + right.x * side * 8, z: lp.y + right.y * side * 8) != PlaceMap.wood,
+                   let spot = usable(lp.x, lp.y, clearance: Terrain.roadHalfWidth + 1.5) {
+                    meshes[chunkIndex(lp.x, lp.y)].append(lamp, transform: MeshTransform(
+                        translation: Float3(Float(lp.x), Float(spot.h), Float(lp.y)), yaw: Float(atan2(right.y * side, -right.x * side))))
+                }
+                side = -side
+                d += 34
             }
         }
 
@@ -615,7 +656,7 @@ public enum WorldBuilder {
         do {
             let cottage = Primitives.cottage()
             let flag = Primitives.flagpole()
-            let target = Int(route.length / 450)
+            let target = terrain.place == nil ? Int(route.length / 450) : 0
             var houses = 0
             var tries = 0
             while houses < target && tries < target * 60 {
@@ -646,7 +687,7 @@ public enum WorldBuilder {
                 }
                 houses += 1
             }
-            stats.houses = houses
+            if terrain.place == nil { stats.houses = houses }
         }
 
         func chunks(_ meshes: [Mesh]) -> [Terrain.Chunk] {

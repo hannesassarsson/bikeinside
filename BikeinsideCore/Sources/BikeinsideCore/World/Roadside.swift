@@ -42,12 +42,13 @@ public enum Roadside {
         let half = Terrain.roadHalfWidth
         let crag = ValueNoise2D(seed: route.seed &+ 11)
         let rockBase: Float3 = route.theme == .mountain ? Float3(0.43, 0.42, 0.40) : Float3(0.47, 0.43, 0.40)
+        let bridges = terrain.place?.bridges(on: route) ?? [] // they have their own railings
         let columns = Array(Swift.stride(from: 0, to: n - (route.isLoop ? 0 : 1), by: stride))
 
         for (sideIndex, side) in [-1.0, 1.0].enumerated() {
             // Per column: how far the ground rises (+) or falls (−) next to the road.
             var relief = [Double](repeating: 0, count: columns.count)
-            for (c, i) in columns.enumerated() {
+            for (c, i) in columns.enumerated() where !bridges.contains(where: { $0.contains(i - 6) || $0.contains(i + 6) || $0.contains(i) }) {
                 let p = route.points[i], h = route.headings[i]
                 let right = Vec2(-h.y, h.x)
                 // cuttings are judged where the face meets the hillside, drops right by the road

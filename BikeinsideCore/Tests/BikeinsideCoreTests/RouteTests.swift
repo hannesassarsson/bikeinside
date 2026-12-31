@@ -23,7 +23,7 @@ import Testing
             #expect(abs((r.points[j].xz - r.points[i].xz).length - r.spacing) < 0.05)
         }
         if let w = r.waterLevel { #expect(r.minElevation >= w + 2 - 1e-9) }
-        #expect(r.segments.contains { $0.kind == .climb })
+        #expect(r.segments.contains { $0.kind == .climb } || r.place != nil) // real roads are as flat as they are
     }
 
     /// The road never runs into itself: parts of the loop that are far apart

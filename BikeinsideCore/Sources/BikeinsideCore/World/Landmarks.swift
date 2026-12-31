@@ -23,6 +23,8 @@ public struct Landmark: Sendable, Equatable {
         case dalaHorse
         /// Midsummer pole with its two rings, up in June.
         case maypole
+        /// Real sights (see `PlaceMap`).
+        case nordiskaMuseet, vasamuseet, gronaLund, bredablick, kaknastornet, bridge
 
         /// Radius kept free of trees and rocks around it.
         public var footprint: Double {
@@ -39,7 +41,8 @@ public struct Landmark: Sendable, Equatable {
             case .seaStacks: return 12
             case .dalaHorse: return 14
             case .maypole: return 12
-            case .windTurbines, .summit, .village, .farmland: return 0
+            case .kaknastornet: return 28
+            case .windTurbines, .summit, .village, .farmland, .nordiskaMuseet, .vasamuseet, .gronaLund, .bredablick, .bridge: return 0
             }
         }
     }
@@ -74,7 +77,19 @@ enum LandmarkPlanner {
         }
 
         // Open zones every ~1.6 km, alternating fields and villages (fewer above the tree line).
-        let count = max(2, Int(route.length / 1600))
+        // A real place has its own sights and houses instead.
+        if let place = terrain.place {
+            for s in PlaceMap.sights where terrain.contains(x: s.at.x, z: s.at.y) {
+                let near = route.points.indices.min { (route.points[$0].xz - s.at).length < (route.points[$1].xz - s.at).length }!
+                landmarks.append(Landmark(kind: s.kind, name: s.name, position: ground(terrain, s.at), yaw: Float(s.yaw), routeDistance: Double(near) * route.spacing))
+            }
+            for b in place.bridges(on: route) {
+                let mid = (b.lowerBound + b.upperBound) / 2, p = route.points[mid]
+                landmarks.append(Landmark(kind: .bridge, name: Double(b.count) * route.spacing > 45 ? "Djurgårdsbron" : "Lilla Sjötullsbron",
+                                          position: Float3(Float(p.x), Float(p.y), Float(p.z)), yaw: 0, routeDistance: Double(mid) * route.spacing))
+            }
+        }
+        let count = terrain.place == nil ? max(2, Int(route.length / 1600)) : 0
         let mountain = route.theme == .mountain
         for k in 0..<count {
             let d = (Double(k) + 0.3 + 0.4 * rng.unit()) * route.length / Double(count)
@@ -174,6 +189,8 @@ enum LandmarkPlanner {
                 landmarks.append(Landmark(kind: .mast, name: "Masten", position: ground(terrain, b.0), yaw: 0, routeDistance: b.2))
             }
         case .coast, .mountain:
+            break
+        case _ where terrain.place != nil:
             break
         case .forest, .lake:
             // a row of wind turbines on high ground beside a field

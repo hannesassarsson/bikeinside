@@ -1003,6 +1003,11 @@ struct LandmarkChip: View {
         case .castle: return "building.columns.fill"
         case .windmill: return "fanblades.fill"
         case .seaStacks: return "mountain.2.fill"
+        case .nordiskaMuseet, .vasamuseet: return "building.columns.fill"
+        case .gronaLund: return "sparkles"
+        case .bredablick: return "binoculars.fill"
+        case .kaknastornet: return "antenna.radiowaves.left.and.right"
+        case .bridge: return "water.waves"
         case .dalaHorse: return "paintbrush.pointed.fill"
         case .maypole: return "sun.max.fill"
         }

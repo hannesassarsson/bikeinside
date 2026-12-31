@@ -128,7 +128,7 @@ struct MiniMap: View {
             func map(_ p: Vec3) -> CGPoint {
                 CGPoint(x: ox + CGFloat(p.x - minX) * scale, y: oz + CGFloat(p.z - minZ) * scale)
             }
-            if route.theme == .lake {
+            if route.theme == .lake, route.place == nil {
                 var lake = Path()
                 lake.addLines(pts.map(map))
                 lake.closeSubpath()

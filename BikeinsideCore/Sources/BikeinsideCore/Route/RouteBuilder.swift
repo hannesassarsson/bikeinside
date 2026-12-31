@@ -61,12 +61,14 @@ public struct RouteBlueprint: Sendable {
     public var features: [FeatureSpec]
     /// See `Route.sceneryDensity`.
     public var sceneryDensity: Double
+    /// See `Route.place`.
+    public var place: String?
 
     public init(
         id: String, name: String, summary: String, theme: SceneryTheme, seed: UInt64,
         controlPoints: [Vec2], elevation: [ElevationKey], climbNames: [String] = [],
         sprints: [SprintSpec] = [], waterLevel: Double? = nil, surface: RoadSurface = .asphalt,
-        features: [FeatureSpec] = [], sceneryDensity: Double = 1
+        features: [FeatureSpec] = [], sceneryDensity: Double = 1, place: String? = nil
     ) {
         self.id = id
         self.name = name
@@ -81,6 +83,7 @@ public struct RouteBlueprint: Sendable {
         self.surface = surface
         self.features = features
         self.sceneryDensity = sceneryDensity
+        self.place = place
     }
 }
 
@@ -175,7 +178,7 @@ public enum RouteBuilder {
             id: bp.id, name: bp.name, summary: bp.summary, theme: bp.theme, isLoop: true,
             seed: bp.seed, spacing: spacing, points: points, grades: grades, headings: headings,
             length: total, totalAscent: ascent, segments: segments, waterLevel: bp.waterLevel, surface: bp.surface,
-            features: features, sceneryDensity: bp.sceneryDensity)
+            features: features, sceneryDensity: bp.sceneryDensity, place: bp.place)
     }
 
     // MARK: - Curves

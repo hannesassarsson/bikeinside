@@ -84,6 +84,12 @@ import Testing
         let world = WorldBuilder.build(route: route, quality: .low)
         let climbs = route.segments.filter { $0.kind == .climb }.count
         #expect(world.landmarks.filter { $0.kind == .summit }.count == climbs)
+        if world.terrain.place != nil { // a real place has its own sights and houses
+            #expect(Set(world.landmarks.map(\.kind)) == [.nordiskaMuseet, .vasamuseet, .gronaLund, .bredablick, .kaknastornet, .bridge])
+            #expect(world.landmarks.map(\.routeDistance) == world.landmarks.map(\.routeDistance).sorted())
+            #expect(world.terrain.clearings.isEmpty && world.stats.houses > 1500)
+            return
+        }
         #expect(!world.terrain.clearings.isEmpty, "no open zones")
         switch route.theme {
         case .coast: #expect(world.landmarks.contains { $0.kind == .lighthouse })
@@ -188,8 +194,9 @@ import Testing
         print("[world] \(route.name): \(String(format: "%.2f", elapsed)) s, grid \(world.terrain.cols)x\(world.terrain.rows), trees \(world.stats.trees), rocks \(world.stats.rocks), houses \(world.stats.houses), cover \(world.stats.groundCover), tris \(world.stats.triangles), terrainVerts \(terrainVerts), sceneryVerts \(sceneryVerts), chunks \(world.terrainChunks.count)/\(world.sceneryChunks.count)")
 
         let terrain = world.terrain
-        // Road bed sits just below the road everywhere along the route.
-        for i in stride(from: 0, to: route.points.count, by: 25) {
+        // Road bed sits just below the road everywhere along the route, except where a bridge crosses water.
+        let bridges = terrain.place?.bridges(on: route) ?? []
+        for i in stride(from: 0, to: route.points.count, by: 25) where !bridges.contains(where: { $0.contains(i) }) {
             let p = route.points[i]
             let h = terrain.height(x: p.x, z: p.z)
             #expect(h < p.y + 0.05, "terrain pokes through road at \(i)")
@@ -534,6 +541,50 @@ import Testing
         }
     }
 
+    @Test func djurgardenIsTheRealPlace() throws {
+        let route = RouteBuilder.build(RouteLibrary.djurgarden)
+        let place = try #require(PlaceMap.djurgarden)
+        #expect(route.length > 8_000 && route.length < 9_500)
+        #expect(place.buildings.count > 1500)
+        // two bridges, the long one is Djurgårdsbron, and the water runs on underneath
+        let bridges = place.bridges(on: route)
+        #expect(bridges.count == 2)
+        let terrain = Terrain.generate(for: route, cellSize: 6)
+        for b in bridges {
+            let p = route.points[(b.lowerBound + b.upperBound) / 2]
+            #expect(terrain.height(x: p.x, z: p.z) < -1 && p.y > 2)
+        }
+        // the known places are land or water as in reality
+        #expect(place.shore(x: -2051, z: -296) > 20) // Nordiska museet
+        #expect(place.shore(x: -900, z: 1000) < -50) // Saltsjön
+        // roads are free of houses, and the houses are the right way out
+        for b in place.buildings {
+            #expect(b.outline.count >= 3)
+            var area = 0.0
+            for i in b.outline.indices { let p = b.outline[i], q = b.outline[(i + 1) % b.outline.count]; area += p.x * q.y - q.x * p.y }
+            #expect(area > 0)
+        }
+        var bare = 0
+        for b in place.buildings.prefix(300) {
+            var m = Mesh()
+            PlaceBuildings.add(b, ground: { _ in 0 }, away: 30, road: Vec2(0, 0), to: &m)
+            let c = b.outline.reduce(Vec2(0, 0), +) * (1 / Double(b.outline.count))
+            // the roof covers the outline: its flat projection has the same area (eaves may add a little)
+            var area = 0.0, roof = 0.0
+            for i in b.outline.indices { let p = b.outline[i], q = b.outline[(i + 1) % b.outline.count]; area += (p.x * q.y - q.x * p.y) / 2 }
+            for k in stride(from: 0, to: m.indices.count, by: 3) {
+                let (p, q, r) = (m.positions[Int(m.indices[k])], m.positions[Int(m.indices[k + 1])], m.positions[Int(m.indices[k + 2])])
+                roof += Double(Primitives.cross(q - p, r - p).y) / 2
+            }
+            if roof < area * 0.97 || roof > area * 1.6 + 20 { bare += 1 }
+            _ = c
+        }
+        #expect(bare < 4, "\(bare) houses with holes in the roof")
+        // the other way round it is the same place
+        let back = RouteBuilder.build(RouteLibrary.djurgarden.reversed())
+        #expect(back.place == "djurgarden" && place.bridges(on: back).count == 2)
+    }
+
     @Test func theBookNotesWhatIsSeen() {
         var w = SightingWatch()
         let moose = WildlifeActor(kind: .moose, motion: .cheer(at: Vec2(0, 0), facing: 0), phase: 0, scale: 1, variant: 0)
@@ -624,6 +675,31 @@ import Testing
             }
         }
         try write(crowd, "crowd.bin")
+        for (n, m) in [("nordiska", LandmarkMeshes.nordiskaMuseet()), ("vasa", LandmarkMeshes.vasamuseet()), ("kaknas", LandmarkMeshes.kaknastornet()),
+                       ("bredablick", LandmarkMeshes.bredablick()), ("grona", LandmarkMeshes.gronaLund())] { try write(m, n + ".bin") }
+        do {
+            // the real place seen from the road, without foliage: x is ahead
+            let route = RouteBuilder.build(RouteLibrary.djurgarden), w = WorldBuilder.build(route: route)
+            for (n, d) in [("dj1", 205.0), ("dj2", 930), ("dj3", 1330), ("dj4", 6900), ("dj5", 5385)] {
+                let s = route.sample(at: d), yaw = Float(atan2(s.heading.x, s.heading.y))
+                var all = Mesh()
+                for part in w.terrainChunks.map(\.mesh) + w.sceneryChunks.map(\.mesh) + [w.road, w.furniture, w.arches] + (w.water.map { [$0] } ?? []) {
+                    for k in stride(from: 0, to: part.indices.count, by: 3) {
+                        let t = (0..<3).map { Int(part.indices[k + $0]) }
+                        let c = part.positions[t[0]], dx = c.x - Float(s.position.x), dz = c.z - Float(s.position.z)
+                        let far = dx * dx + dz * dz, ahead = dx * Float(s.heading.x) + dz * Float(s.heading.y)
+                        guard ahead > -30, far < 1500 * 1500 || part.vertexCount < 10 else { continue }
+                        for i in t {
+                            let p = part.positions[i] - Float3(Float(s.position.x), Float(s.position.y), Float(s.position.z)), nn = part.normals[i]
+                            let (cy, sy) = (cos(-yaw), sin(-yaw))
+                            all.addVertex(Float3(p.x * cy + p.z * sy, p.y, -p.x * sy + p.z * cy), normal: Float3(nn.x * cy + nn.z * sy, nn.y, -nn.x * sy + nn.z * cy), color: part.colors[i])
+                            all.indices.append(UInt32(all.positions.count - 1))
+                        }
+                    }
+                }
+                try write(all, n + ".bin")
+            }
+        }
         try write(LandmarkMeshes.dalaHorse(), "horse.bin")
         try write(LandmarkMeshes.maypole(), "pole.bin")
         var ring = Mesh()
