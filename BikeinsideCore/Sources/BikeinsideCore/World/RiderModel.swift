@@ -1,14 +1,14 @@
 import Foundation
 
-/// The rider built in Blender (scripts/blender/build_rider.py): one smooth skinned
-/// body plus helmet, glasses and shoes, bound to 14 bones. It is posed from the same
+/// The rider built in Blender (scripts/blender/build_rider.py): an anatomical
+/// human in cycling kit with helmet, glasses, shoes and pedals, bound to 14 bones. It is posed from the same
 /// `RiderPose` joints as before and coloured per region from the rider's kit.
 public final class RiderModel: Sendable {
     /// Parsed once; nil if the resource is missing (callers fall back to the part-built rider).
     public static let shared: RiderModel? = load()
 
     public enum Region: UInt8, Sendable {
-        case jersey, shorts, skin, hair, helmet, lens, strap, sock, shoe, glove, sleeve, vent, frame, hem, sole, gripper
+        case jersey, shorts, skin, hair, helmet, lens, strap, sock, shoe, glove, sleeve, vent, frame, hem, sole, gripper, lip, logo
     }
 
     public enum Bone: Int, CaseIterable, Sendable {
@@ -19,13 +19,15 @@ public final class RiderModel: Sendable {
     public struct Bind: Sendable {
         public var legs: [(hip: Float3, knee: Float3, ankle: Float3, footPitch: Float)]
         public var arms: [(shoulder: Float3, elbow: Float3, hand: Float3)]
-        public var hip: Float3, shoulder: Float3
+        public var hip: Float3, shoulder: Float3, neck: Float3
     }
 
     public let bind: Bind
     public let positions: [Float3]
     public let normals: [Float3]
     public let regions: [UInt8]
+    /// Baked ambient occlusion per vertex (1 = open).
+    public let occlusion: [Float]
     /// Up to four bones per vertex, weights summing to 1.
     public let joints: [SIMD4<UInt8>]
     public let weights: [SIMD4<Float>]
@@ -33,12 +35,13 @@ public final class RiderModel: Sendable {
 
     public var vertexCount: Int { positions.count }
 
-    init(bind: Bind, positions: [Float3], normals: [Float3], regions: [UInt8], joints: [SIMD4<UInt8>], weights: [SIMD4<Float>],
+    init(bind: Bind, positions: [Float3], normals: [Float3], regions: [UInt8], occlusion: [Float], joints: [SIMD4<UInt8>], weights: [SIMD4<Float>],
          indices: [UInt32]) {
         self.bind = bind
         self.positions = positions
         self.normals = normals
         self.regions = regions
+        self.occlusion = occlusion
         self.joints = joints
         self.weights = weights
         self.indices = indices
@@ -64,8 +67,8 @@ public final class RiderModel: Sendable {
         }
         guard b.count > 16, b[0] == 0x50, b[1] == 0x52, b[2] == 0x44, b[3] == 0x52 else { return nil }
         i = 4
-        guard u32() == 1 else { return nil }
-        var bind = Bind(legs: [], arms: [], hip: Float3(), shoulder: Float3())
+        guard u32() == 2 else { return nil }
+        var bind = Bind(legs: [], arms: [], hip: Float3(), shoulder: Float3(), neck: Float3())
         for _ in 0..<2 {
             guard let h = v3(), let k = v3(), let a = v3(), let p = f32() else { return nil }
             bind.legs.append((h, k, a, p))
@@ -74,11 +77,12 @@ public final class RiderModel: Sendable {
             guard let s = v3(), let e = v3(), let h = v3() else { return nil }
             bind.arms.append((s, e, h))
         }
-        guard let hip = v3(), let shoulder = v3(), let nv = u32(), let nt = u32(),
+        guard let hip = v3(), let shoulder = v3(), let neck = v3(), let nv = u32(), let nt = u32(),
               nv < 200_000, nt < 400_000, i + nv * 36 + nt * 12 <= b.count else { return nil }
         bind.hip = hip
         bind.shoulder = shoulder
-        var pos = [Float3](), nor = [Float3](), reg = [UInt8](), jnt = [SIMD4<UInt8>](), wgt = [SIMD4<Float>]()
+        bind.neck = neck
+        var pos = [Float3](), nor = [Float3](), reg = [UInt8](), occ = [Float](), jnt = [SIMD4<UInt8>](), wgt = [SIMD4<Float>]()
         pos.reserveCapacity(nv); nor.reserveCapacity(nv); reg.reserveCapacity(nv); jnt.reserveCapacity(nv); wgt.reserveCapacity(nv)
         let boneCount = UInt8(Bone.allCases.count)
         for _ in 0..<nv {
@@ -86,6 +90,7 @@ public final class RiderModel: Sendable {
             let r = b[i]
             var j = SIMD4<UInt8>(b[i + 1], b[i + 2], b[i + 3], b[i + 4])
             var w = SIMD4<Float>(Float(b[i + 5]), Float(b[i + 6]), Float(b[i + 7]), Float(b[i + 8])) / 255
+            occ.append(Float(b[i + 9]) / 255)
             i += 12
             for k in 0..<4 where j[k] >= boneCount { j[k] = 0; w[k] = 0 }
             let sum = w.sum()
@@ -98,7 +103,7 @@ public final class RiderModel: Sendable {
             guard let v = u32(), v < nv else { return nil }
             idx.append(UInt32(v))
         }
-        return RiderModel(bind: bind, positions: pos, normals: nor, regions: reg, joints: jnt, weights: wgt, indices: idx)
+        return RiderModel(bind: bind, positions: pos, normals: nor, regions: reg, occlusion: occ, joints: jnt, weights: wgt, indices: idx)
     }
 
     // MARK: colours
@@ -108,7 +113,11 @@ public final class RiderModel: Sendable {
     public struct Dressed: Sendable {
         /// Model vertex behind each output vertex.
         public let source: [UInt32]
+        /// Flat colour of the face; multiply by `shade` for the baked occlusion.
         public let colors: [Float3]
+        public let shade: [Float]
+        /// `GearSurface` per vertex.
+        public let kinds: [UInt8]
         public let indices: [UInt32]
         public var vertexCount: Int { source.count }
     }
@@ -118,6 +127,8 @@ public final class RiderModel: Sendable {
         let length = (spine * spine).sum().squareRoot()
         let t = spine / length
         let back = Mesh.normalize(Primitives.cross(Float3(0, 0, 1), t))
+        // one wordmark colour that stands out against both kit colours
+        let logo = GearSurface.contrast(to: [.hoops, .sash, .halves].contains(kit.pattern) ? [kit.jersey, kit.secondary] : [kit.jersey])
         let shoe = Float3(0.93, 0.93, 0.94), dark = Float3(0.07, 0.07, 0.08)
         func color(_ region: UInt8, _ p: Float3) -> Float3 {
             switch Region(rawValue: region) ?? .skin {
@@ -140,13 +151,15 @@ public final class RiderModel: Sendable {
                 return kit.pattern == .halves && p.z < 0 ? kit.secondary : kit.jersey
             case .hem:
                 let sleeve = kit.pattern == .halves && p.z < 0 ? kit.secondary : kit.jersey
-                return kit.pattern == .collar || kit.pattern == .hoops ? kit.secondary : sleeve * 0.55
-            case .shorts: return AvatarMeshes.shorts
-            case .gripper: return Float3(0.16, 0.16, 0.17)
+                return kit.pattern == .plain ? sleeve * 0.6 : kit.secondary
+            case .shorts: return AvatarMeshes.shorts + kit.jersey * 0.03
+            case .gripper: return Float3(0.15, 0.15, 0.17)
+            case .lip: return kit.skin * Float3(0.93, 0.80, 0.78)
+            case .logo: return logo
             case .skin: return kit.skin
             case .hair: return kit.hair
             case .helmet: return kit.helmet
-            case .vent: return kit.helmet * 0.28
+            case .vent: return Float3(0.05, 0.05, 0.06)
             case .lens: return Float3(0.05, 0.07, 0.11)
             case .frame: return AvatarMeshes.white
             case .strap: return dark
@@ -158,13 +171,16 @@ public final class RiderModel: Sendable {
         }
         struct Key: Hashable { let v: UInt32; let c: Float3 }
         var map: [Key: UInt32] = [:]
-        var source: [UInt32] = [], colors: [Float3] = [], out: [UInt32] = []
+        var source: [UInt32] = [], colors: [Float3] = [], shade: [Float] = [], kinds: [UInt8] = [], out: [UInt32] = []
         source.reserveCapacity(positions.count + positions.count / 8)
         out.reserveCapacity(indices.count)
         for f in 0..<(indices.count / 3) {
             let a = indices[3 * f], b = indices[3 * f + 1], c = indices[3 * f + 2]
             let centre = (positions[Int(a)] + positions[Int(b)] + positions[Int(c)]) / 3
-            let col = color(regions[Int(a)], centre)
+            var col = color(regions[Int(a)], centre)
+            // the thigh wordmarks are on black
+            if regions[Int(a)] == Region.logo.rawValue, joints[Int(a)][0] != UInt8(Bone.torso.rawValue) { col = AvatarMeshes.white }
+            let kind = GearSurface.of(Region(rawValue: regions[Int(a)]) ?? .skin).rawValue
             for v in [a, b, c] {
                 let key = Key(v: v, c: col)
                 if let i = map[key] {
@@ -174,11 +190,13 @@ public final class RiderModel: Sendable {
                     map[key] = i
                     source.append(v)
                     colors.append(col)
+                    shade.append(occlusion[Int(v)])
+                    kinds.append(kind)
                     out.append(i)
                 }
             }
         }
-        return Dressed(source: source, colors: colors, indices: out)
+        return Dressed(source: source, colors: colors, shade: shade, kinds: kinds, indices: out)
     }
 
     // MARK: posing
@@ -208,10 +226,10 @@ public final class RiderModel: Sendable {
             let n0 = Self.bendNormal(b.shoulder, b.elbow, b.hand, fallback: Float3(0, 0, 1))
             let n1 = Self.bendNormal(arm.shoulder, arm.elbow, arm.hand, fallback: n0)
             out[base] = Self.limb(from: (b.shoulder, b.elbow, n0), to: (arm.shoulder, arm.elbow, n1))
-            let fore = Self.limb(from: (b.elbow, b.hand, n0), to: (arm.elbow, arm.hand, n1), stretch: false)
             out[base + 1] = Self.limb(from: (b.elbow, b.hand, n0), to: (arm.elbow, arm.hand, n1))
-            // the hand turns with the forearm but keeps its size, sitting on the bar
-            out[base + 2] = Rigid(x: fore.x, y: fore.y, z: fore.z, translation: arm.hand - fore.rotate(b.hand))
+            // the hand keeps its grip on the bar whatever the forearm does
+            let grip = Rigid.rotation(-arm.handPitch, axis: Float3(0, 0, 1))
+            out[base + 2] = Rigid.translation(arm.hand).compose(grip).compose(.translation(-b.hand))
         }
         return out
     }
@@ -289,8 +307,8 @@ public final class RiderModel: Sendable {
         var m = Mesh()
         m.positions = d.source.map { p[Int($0)] }
         m.normals = d.source.map { n[Int($0)] }
-        m.colors = d.colors
-        m.tags = [UInt8](repeating: 0, count: d.source.count)
+        m.colors = zip(d.colors, d.shade).map { $0 * $1 }
+        m.tags = d.kinds
         m.indices = d.indices
         return m
     }

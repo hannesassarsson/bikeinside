@@ -70,6 +70,8 @@ extension Mesh {
 struct WorldMaterials {
     let ground: CustomMaterial
     let water: CustomMaterial
+    /// Riders and bikes: the vertex alpha is a `GearSurface` (cloth, skin, paint, carbon, metal …).
+    let gear: CustomMaterial
     /// Same shading with much lighter haze, for the distant mountain ring.
     let distant: CustomMaterial
 
@@ -87,6 +89,9 @@ struct WorldMaterials {
         var w = try CustomMaterial(surfaceShader: CustomMaterial.SurfaceShader(named: "bikeinsideWater", in: library), lightingModel: .lit)
         w.custom.value = fog
         water = w
+        var r = try CustomMaterial(surfaceShader: CustomMaterial.SurfaceShader(named: "bikeinsideGear", in: library), lightingModel: .clearcoat)
+        r.custom.value = fog
+        gear = r
         var d = g
         d.custom.value = SIMD4<Float>(fogColor.x, fogColor.y, fogColor.z, max(fogEnd * 3.2, 9000)) // never wet
         distant = d

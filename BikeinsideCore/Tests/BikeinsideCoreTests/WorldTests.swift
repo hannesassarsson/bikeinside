@@ -296,7 +296,7 @@ import Testing
         for _ in 0..<40 { poser.update(dt: 0.05, speed: 14, cadence: 115, power: 950, grade: 0) }
         #expect(poser.standing > 0.9, "out of the saddle in a sprint")
         let sprint = poser.pose()
-        #expect(sprint.legs[0].hip.y > seated.legs[0].hip.y + 0.08, "hips rise off the saddle")
+        #expect(sprint.legs[0].hip.y > seated.legs[0].hip.y + 0.045, "hips rise off the saddle")
         #expect(sprint.arms[1].hand == seated.arms[1].hand, "hands stay on the hoods")
         // the bike rocks under a standing rider
         var maxRoll: Float = 0

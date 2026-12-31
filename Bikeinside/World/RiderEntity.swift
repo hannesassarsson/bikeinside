@@ -4,7 +4,7 @@ import RealityKit
 import simd
 
 /// Animated cyclist in RealityKit: the Blender-built skinned body (`RiderModel`) on
-/// the procedural bike. The riding style and every joint come from
+/// the Blender-built bike (`BikeModel`). The riding style and every joint come from
 /// `RiderPoser` (BikeinsideCore): seated on the hoods, out of the saddle in sprints
 /// and on steep climbs with the bike rocking underneath, hands on the tops when
 /// spinning uphill, tucked on the drops downhill, and the odd look over the shoulder.
@@ -48,8 +48,10 @@ final class RiderEntity {
         private var skins: [String: Skin] = [:]
 
         init() throws {
-            wheel = try AvatarMeshes.wheel().meshResource()
-            crank = try AvatarMeshes.crank().meshResource()
+            // wheels and cranks look the same whatever the kit
+            let kit = RiderLook().colors(jerseyIndex: 0)
+            wheel = try (BikeModel.shared?.mesh(.wheel, kit: kit) ?? AvatarMeshes.wheel()).meshResource()
+            crank = try (BikeModel.shared?.mesh(.crank, kit: kit) ?? AvatarMeshes.crank()).meshResource()
             shoe = try AvatarMeshes.shoe().meshResource()
             hand = try AvatarMeshes.hand().meshResource()
         }
@@ -79,8 +81,15 @@ final class RiderEntity {
         let mats: [RealityKit.Material] = [material]
 
         root.addChild(bikeBody)
-        let bike = ModelEntity(mesh: try AvatarMeshes.bike(accent: kit.frame, decal: kit.secondary).meshResource(), materials: mats)
-        bikeBody.addChild(bike)
+        if let model = BikeModel.shared {
+            bikeBody.addChild(ModelEntity(mesh: try model.mesh(.frame, kit: kit).meshResource(), materials: mats))
+            // the saddle is raised or lowered for the rider's height
+            let saddle = ModelEntity(mesh: try model.mesh(.saddle, kit: kit).meshResource(), materials: mats)
+            saddle.position = SIMD3(0, geometry.saddleRise, 0)
+            bikeBody.addChild(saddle)
+        } else {
+            bikeBody.addChild(ModelEntity(mesh: try AvatarMeshes.bike(accent: kit.frame, decal: kit.secondary).meshResource(), materials: mats))
+        }
         rearWheel = ModelEntity(mesh: shared.wheel, materials: mats)
         rearWheel.position = AvatarGeometry.rearAxle
         frontWheel = ModelEntity(mesh: shared.wheel, materials: mats)
@@ -235,7 +244,10 @@ final class SkinnedBody {
         let dressed = model.dressed(kit: kit)
         source = dressed.source
         func byte(_ v: Float) -> UInt32 { UInt32(max(0, min(255, (v * 255).rounded()))) }
-        colors = dressed.colors.map { byte($0.x) | byte($0.y) << 8 | byte($0.z) << 16 }
+        colors = dressed.colors.indices.map { i in
+            let c = dressed.colors[i] * dressed.shade[i]
+            return byte(c.x) | byte(c.y) << 8 | byte(c.z) << 16 | UInt32(dressed.kinds[i]) << 24
+        }
         var desc = LowLevelMesh.Descriptor()
         desc.vertexAttributes = [
             LowLevelMesh.Attribute(semantic: .position, format: .float3, offset: 0),

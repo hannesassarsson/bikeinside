@@ -169,6 +169,59 @@ void bikeinsideWater(realitykit::surface_parameters params)
     bikeinsideShade(params, 0.10h, 0.9h, true);
 }
 
+// Riders and bikes. Vertex alpha = GearSurface: cloth, skin, paint, carbon, metal,
+// rubber, plastic, lens, hair, helmet shell.
+[[visible]]
+void bikeinsideGear(realitykit::surface_parameters params)
+{
+    constexpr int kCount = 10;
+    // roughness, metallic, specular, clearcoat
+    const float4 looks[kCount] = {
+        float4(0.82, 0.0, 0.25, 0.0),  // cloth
+        float4(0.52, 0.0, 0.40, 0.0),  // skin
+        float4(0.34, 0.0, 0.50, 1.0),  // paint
+        float4(0.40, 0.0, 0.50, 0.6),  // carbon
+        float4(0.30, 1.0, 0.50, 0.0),  // metal
+        float4(0.88, 0.0, 0.25, 0.0),  // rubber
+        float4(0.45, 0.0, 0.45, 0.0),  // plastic
+        float4(0.10, 0.5, 0.80, 1.0),  // lens
+        float4(0.62, 0.0, 0.30, 0.0),  // hair
+        float4(0.38, 0.0, 0.50, 0.8),  // helmet shell
+    };
+    float4 vc = float4(params.geometry().color());
+    float3 base = pow(max(vc.rgb, float3(0.0)), float3(2.2));
+    int kind = clamp(tagOf(vc.a), 0, kCount - 1);
+    float4 look = looks[kind];
+
+    float4 fog = params.uniforms().custom_parameter();
+    bool wet = fog.w < 0.0;
+    float fogEnd = abs(fog.w);
+    float3 world = params.geometry().world_position();
+    float3 view = (params.uniforms().world_to_view() * float4(world, 1.0)).xyz;
+    float d = length(view);
+    float3 n = normalize(params.geometry().normal());
+    float3 nView = normalize((params.uniforms().world_to_view() * float4(n, 0.0)).xyz);
+    float edge = pow(1.0 - clamp(abs(dot(nView, -view / max(d, 1e-3))), 0.0, 1.0), 3.0);
+
+    float3 emissive = float3(0.0);
+    if (kind == 0) {
+        base *= 1.0 + 0.35 * edge;                       // the soft sheen of lycra
+    } else if (kind == 1) {
+        base = mix(base, base * float3(1.15, 0.86, 0.80), edge); // light through the skin's edge
+    }
+    if (wet) { look.x *= kind == 0 ? 0.6 : 0.7; look.w = max(look.w, 0.25); }
+
+    float f = smoothstep(fogEnd * 0.15, fogEnd, d);
+    float hf = clamp(f * (2.0 - f), 0.0, 1.0);
+    params.surface().set_base_color(half3(base * (1.0 - hf)));
+    params.surface().set_emissive_color(half3(fog.rgb * hf + emissive));
+    params.surface().set_roughness(half(look.x));
+    params.surface().set_metallic(half(look.y));
+    params.surface().set_specular(half(look.z * (1.0 - hf)));
+    params.surface().set_clearcoat(half(look.w * (1.0 - hf)));
+    params.surface().set_clearcoat_roughness(0.08h);
+}
+
 // Wind: vertices tagged with a sway amount bend with gusts. Phase varies over
 // the world so neighbouring trees don't move in lock-step.
 [[visible]]

@@ -46,7 +46,10 @@ public struct RiderPose: Sendable {
     }
     public struct Arm: Sendable {
         public var side: Float
+        /// `hand` is the wrist.
         public var shoulder: Float3, elbow: Float3, hand: Float3
+        /// Nose-down pitch of the hand from its place on the hoods (radians).
+        public var handPitch: Float = 0
     }
     /// Transform of the torso mesh (built in the seated pose).
     public var torso: Rigid
@@ -83,7 +86,7 @@ public struct RiderPoser: Sendable {
     private var rng: SeededRandom
 
     /// Upper body pitch (nose down) when fully out of the saddle, and in a full tuck.
-    public static let standPitch: Float = 0.24
+    public static let standPitch: Float = 0.08
     public static let tuckPitch: Float = 0.3
 
     public init(geometry: AvatarGeometry, seed: UInt64 = 1) {
@@ -150,7 +153,7 @@ public struct RiderPoser: Sendable {
         let effort = Float(min(max(averagePower - 200, 0) / 300, 1)) * (1 - st)
         let seatedRock = Rigid.rotation(Float(sin(phase)) * 0.035 * effort, axis: Float3(1, 0, 0), pivot: g.hip)
         // out of the saddle the whole body also moves forward over the cranks
-        let forward = Rigid.translation(Float3(0.05 * st, 0.0, 0))
+        let forward = Rigid.translation(Float3(0.12 * st, 0.0, 0))
         let torso = tuckRot.then(topsRot).then(standRot).then(forward).then(counter).then(seatedRock)
 
         // head: keep the eyes on the road whatever the torso does, and glance back now and then
@@ -169,10 +172,10 @@ public struct RiderPoser: Sendable {
             let l = g.leg(crankAngle: crankAngle, side: side, hip: sideHip)
             let a = crankAngle + (side < 0 ? .pi : 0)
             // ankling: heel drops over the top, toes point down through the bottom of the stroke
-            let pitch = Float(0.16 - 0.2 * sin(a))
+            let pitch = AvatarGeometry.footPitch(angle: a)
             // knees tuck in on the descent
             var knee = l.knee
-            knee.z = side * AvatarGeometry.legOffset * (1.05 - 0.25 * tk)
+            knee.z = side * AvatarGeometry.legOffset * (0.94 - 0.2 * tk)
             legs.append(.init(side: side, hip: l.hip + Float3(0, 0, hip.z), knee: knee, ankle: l.ankle, footPitch: pitch))
         }
 
@@ -182,11 +185,11 @@ public struct RiderPoser: Sendable {
             let shoulder = torso.act(g.shoulder + Float3(0, 0, side * g.shoulderHalfWidth))
             let hoods = AvatarGeometry.hands + Float3(0, 0, side * AvatarGeometry.handHalfWidth)
             let drops = AvatarGeometry.drops + Float3(0, 0, side * AvatarGeometry.handHalfWidth * 0.97)
-            let topsP = AvatarGeometry.tops + Float3(0, 0, side * 0.12)
+            let topsP = AvatarGeometry.tops + Float3(0, 0, side * 0.13)
             var hand = hoods + (drops - hoods) * tk
             hand = hand + (topsP - hand) * tp
             let elbow = g.elbow(shoulder: shoulder, hand: hand, side: side, tuck: tk)
-            arms.append(.init(side: side, shoulder: shoulder, elbow: elbow, hand: hand))
+            arms.append(.init(side: side, shoulder: shoulder, elbow: elbow, hand: hand, handPitch: 0.6 * tk))
         }
         return RiderPose(torso: torso, head: head, legs: legs, arms: arms, bikeRoll: rock, crankAngle: crankAngle)
     }

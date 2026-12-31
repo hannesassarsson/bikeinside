@@ -133,7 +133,7 @@ final class WorldScene {
         // Riders
         let shared = try RiderEntity.SharedMeshes()
         player = try RiderEntity(kit: look.colors(jerseyIndex: rider.jerseyColorIndex), heightCm: rider.heightCm,
-                                 name: nil, shared: shared, material: materials.ground)
+                                 name: nil, shared: shared, material: materials.gear)
         root.addChild(player.root)
         receivers.append(player.root)
         if atmosphere.isNight || atmosphere.rain || atmosphere.snow {
@@ -149,7 +149,7 @@ final class WorldScene {
         for b in botProfiles {
             let jersey = b.jerseyColorIndex % RiderProfile.jerseyPalette.count
             let r = try RiderEntity(kit: RiderLook.random(seed: RiderLook.seed(b.id + b.name), jerseyIndex: jersey).colors(jerseyIndex: jersey),
-                                    heightCm: b.heightCm, name: showNames ? b.name : nil, shared: shared, material: materials.ground)
+                                    heightCm: b.heightCm, name: showNames ? b.name : nil, shared: shared, material: materials.gear)
             bots[b.id] = r
             root.addChild(r.root)
             receivers.append(r.root)
@@ -162,7 +162,7 @@ final class WorldScene {
             for child in e.children.flatMap(\.children) { child.components.set(ImageBasedLightReceiverComponent(imageBasedLight: ibl)) }
         }
         sharedMeshes = shared
-        riderMaterial = materials.ground
+        riderMaterial = materials.gear
         iblEntity = ibl
 
         // Life in the world: birds and balloons only by day, boats and balloons only when it's calm.

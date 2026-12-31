@@ -93,7 +93,7 @@ struct RiderModelDump {
             for _ in 0..<(name == "sprint" ? 40 : 1) { poser.update(dt: 0.05, speed: speed, cadence: cad, power: power, grade: grade) }
             let mesh = RiderAssembly.mesh(pose: poser.pose(), geometry: g, kit: kit)
             for (yaw, pitch, tag) in [(Float(0), Float(0), "side"), (Float(2.45), Float(0.25), "rear"), (Float(-0.7), Float(0.15), "front")] {
-                let img = SoftwareRenderer.render(mesh, width: 480, height: 400, yaw: yaw, pitch: pitch, center: Float3(0.05, 0.8, 0), scale: 230)
+                let img = SoftwareRenderer.render(mesh, width: 480, height: 400, yaw: yaw, pitch: pitch, center: Float3(0.05, 0.86, 0), scale: 220)
                 var ppm = Data("P6 480 400 255\n".utf8)
                 for k in 0..<(480 * 400) {
                     let a = Float(img.pixels[4 * k + 3]) / 255

@@ -73,3 +73,8 @@ All data sparas lokalt i `~/Library/Application Support/Pedly`. Det enda som ski
 [Kenney Nature Kit](https://kenney.nl/assets/nature-kit) (CC0, se `docs/KENNEY_LICENSE.txt`).
 De konverteras med `scripts/convert_models.py` till `BikeinsideCore/Sources/BikeinsideCore/Resources/models.bin`
 och färgas om till Pedlys palett i `ModelLibrary.swift`.
+
+Cykeln och cyklisten byggs i Blender med skripten i `scripts/blender/` (`build_bike.py`, `build_rider.py`).
+Cyklistens kropp bygger på [MakeHumans](https://github.com/makehumancommunity/makehuman) grundmodell, former och
+skelett. De delarna är släppta som CC0 1.0. Ingen programkod från MakeHuman används i Pedly.
+Kläder, hjälm, glasögon, skor och cykel är egna.

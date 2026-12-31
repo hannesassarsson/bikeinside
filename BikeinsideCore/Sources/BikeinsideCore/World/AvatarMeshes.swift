@@ -9,14 +9,16 @@ public struct AvatarGeometry: Sendable {
     public static let bottomBracket = Float3(0, 0.29, 0)
     public static let crankLength: Float = 0.17
     /// Lateral offset of each foot/leg from the centre plane.
-    public static let legOffset: Float = 0.1
-    /// Where the hands rest on the hoods; the upper body pivots around it when standing.
-    public static let hands = Float3(0.56, 0.86, 0)
-    /// Hands in the drops (descending) and on the tops (easy climbing).
-    public static let drops = Float3(0.575, 0.735, 0)
-    public static let tops = Float3(0.45, 0.855, 0)
+    public static let legOffset: Float = 0.112
+    /// Ankle relative to the pedal axle with the foot level: the ball of the foot is over the axle.
+    public static let footOffset = Float3(-0.112, 0.089, 0)
+    /// Where the wrists are with the hands on the hoods; the upper body pivots around it when standing.
+    public static let hands = Float3(0.478, 0.905, 0)
+    /// Wrists in the drops (descending) and on the tops (easy climbing).
+    public static let drops = Float3(0.52, 0.80, 0)
+    public static let tops = Float3(0.405, 0.925, 0)
     /// Half the distance between the hands on the hoods.
-    public static let handHalfWidth: Float = 0.2
+    public static let handHalfWidth: Float = 0.205
 
     public let hip: Float3
     public let shoulder: Float3
@@ -34,14 +36,14 @@ public struct AvatarGeometry: Sendable {
         let s = Float(heightCm / 180)
         let sc = min(max(s, 0.9), 1.1)
         scale = sc
-        hip = Float3(-0.16, 0.90 * sc, 0)
-        shoulder = Float3(0.27, 1.29 * sc, 0)
-        neck = shoulder + Float3(0.085, 0.095, 0) * sc
-        shoulderHalfWidth = 0.185 * sc
-        thighLength = 0.45 * s
-        shinLength = 0.44 * s
-        upperArmLength = 0.32 * sc
-        forearmLength = 0.30 * sc
+        hip = Float3(-0.19, 1.055 * sc, 0)
+        shoulder = Float3(0.2165, 1.2828 * sc, 0)
+        neck = Float3(0.264, 1.405 * sc, 0)
+        shoulderHalfWidth = 0.197 * sc
+        thighLength = 0.436 * s
+        shinLength = 0.457 * s
+        upperArmLength = 0.260 * sc
+        forearmLength = 0.278 * sc
     }
 
     /// Ankle position for a crank angle (radians; forward pedalling decreases it).
@@ -50,7 +52,16 @@ public struct AvatarGeometry: Sendable {
         let a = crankAngle + (side < 0 ? .pi : 0)
         let bb = AvatarGeometry.bottomBracket
         let p = LegIK.pedal(bottomBracket: Vec2(Double(bb.x), Double(bb.y)), crankLength: Double(AvatarGeometry.crankLength), angle: a)
-        return Float3(Float(p.x) - 0.03, Float(p.y) + 0.05, side * AvatarGeometry.legOffset * 1.1)
+        let f = AvatarGeometry.footOffset
+        let pitch = AvatarGeometry.footPitch(angle: a)
+        let c = cos(pitch), s = sin(pitch)
+        return Float3(Float(p.x) + f.x * c + f.y * s, Float(p.y) - f.x * s + f.y * c, side * AvatarGeometry.legOffset)
+    }
+
+    /// Toe-down pitch of the foot at a crank angle: the heel drops over the top and the
+    /// toes point down through the bottom of the stroke.
+    public static func footPitch(angle: Double) -> Float {
+        Float(0.16 - 0.2 * sin(angle))
     }
 
     /// Hip position when the rider rises out of the saddle: the upper body
@@ -69,7 +80,7 @@ public struct AvatarGeometry: Sendable {
         let k = LegIK.knee(hip: Vec2(Double(hip.x), Double(hip.y)), foot: Vec2(Double(ankle.x), Double(ankle.y)),
                            upper: Double(thighLength), lower: Double(shinLength))
         let z = side * AvatarGeometry.legOffset
-        return (Float3(hip.x, hip.y, z), Float3(Float(k.x), Float(k.y), z * 1.05), ankle)
+        return (Float3(hip.x, hip.y, z), Float3(Float(k.x), Float(k.y), z * 0.94), ankle)
     }
 }
 
@@ -282,7 +293,7 @@ public enum AvatarMeshes {
         case .halves: if lat < 0 { base = kit.secondary }
         case .collar: if u > 0.9 || (u > 0.17 && u < 0.24) { base = kit.secondary }
         }
-        if abs(lat) > 0.84 { return base * 0.55 } // side panels
+        if abs(lat) > 0.84 && u < 0.61 { return base * 0.7 } // side panels
         if back < -0.985 && u > 0.3 { return white * 0.9 } // zip
         if back > 0.35 && u > 0.195 && u < 0.34 { return base * 0.8 } // pockets
         return base

@@ -29,10 +29,13 @@ public enum RiderAssembly {
             out.append(c)
         }
         let bike = Rigid.rotation(pose.bikeRoll, axis: Float3(1, 0, 0))
-        add(AvatarMeshes.bike(accent: kit.frame, decal: kit.secondary), bike)
-        add(AvatarMeshes.wheel(), bike.compose(.translation(AvatarGeometry.rearAxle)))
-        add(AvatarMeshes.wheel(), bike.compose(.translation(AvatarGeometry.frontAxle)))
-        add(AvatarMeshes.crank(), bike.compose(Rigid.translation(AvatarGeometry.bottomBracket)
+        let model = BikeModel.shared
+        let wheel = model?.mesh(.wheel, kit: kit) ?? AvatarMeshes.wheel()
+        add(model?.mesh(.frame, kit: kit) ?? AvatarMeshes.bike(accent: kit.frame, decal: kit.secondary), bike)
+        if let model { add(model.mesh(.saddle, kit: kit), bike.compose(.translation(Float3(0, g.saddleRise, 0)))) }
+        add(wheel, bike.compose(.translation(AvatarGeometry.rearAxle)))
+        add(wheel, bike.compose(.translation(AvatarGeometry.frontAxle)))
+        add(model?.mesh(.crank, kit: kit) ?? AvatarMeshes.crank(), bike.compose(Rigid.translation(AvatarGeometry.bottomBracket)
             .compose(Rigid.rotation(Float(pose.crankAngle), axis: Float3(0, 0, 1)))))
         if let model = RiderModel.shared {
             add(model.mesh(pose: pose, geometry: g, dressed: model.dressed(kit: kit)), bike)
@@ -85,6 +88,7 @@ public enum SoftwareRenderer {
             return Float3(x1, cp * p.y - sp * z1, sp * p.y + cp * z1)
         }
         let light = Mesh.normalize(Float3(0.4, 0.8, 0.6))
+        let half = Mesh.normalize(light + Float3(0, 0, 1))
         var color = [Float3](repeating: Float3(), count: W * H)
         var alpha = [UInt8](repeating: 0, count: W * H)
         var depth = [Float](repeating: -.infinity, count: W * H)
@@ -116,8 +120,12 @@ public enum SoftwareRenderer {
                     depth[i] = z
                     let n = Mesh.normalize(normals[ia] * w0 + normals[ib] * w1 + normals[ic] * w2)
                     let col = mesh.colors[ia] * w0 + mesh.colors[ib] * w1 + mesh.colors[ic] * w2
-                    let shade = 0.38 + 0.62 * max(0, (n * light).sum())
-                    color[i] = col * shade
+                    // soft sky-and-ground fill, one key light and the material's own highlight
+                    let fill = 0.36 + 0.14 * (n.y * cp + n.z * sp)
+                    let gloss = (GearSurface(rawValue: mesh.tags.isEmpty ? 0 : mesh.tags[ia]) ?? .cloth).highlight
+                    let spec = pow(max(0, (n * half).sum()), gloss.power) * gloss.strength
+                    let edge = pow(1 - max(0, n.z), 4) * gloss.strength * 0.35
+                    color[i] = col * (fill + 0.62 * max(0, (n * light).sum())) + Float3(repeating: spec + edge)
                     alpha[i] = 255
                 }
             }
@@ -154,7 +162,7 @@ public enum SoftwareRenderer {
         var poser = RiderPoser(geometry: g, seed: 4)
         for _ in 0..<40 { poser.update(dt: 0.05, speed: 9, cadence: 0, power: 180, grade: 0) }
         let mesh = RiderAssembly.mesh(pose: poser.pose(), geometry: g, kit: look.colors(jerseyIndex: jerseyIndex))
-        let scale = Float(min(width, height)) / 1.75
-        return render(mesh, width: width, height: height, yaw: yaw, pitch: pitch, center: Float3(0.02, 0.78, 0), scale: scale)
+        let scale = Float(min(width, height)) / 1.85
+        return render(mesh, width: width, height: height, yaw: yaw, pitch: pitch, center: Float3(0.02, 0.82, 0), scale: scale)
     }
 }
