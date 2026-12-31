@@ -71,7 +71,7 @@ struct Atmosphere {
             a.horizon = SIMD3(0.28, 0.30, 0.46)
             a.sunDirection = SIMD3(-0.4, -0.5, 0.75) // moonlight
             a.sunColor = NSColor(calibratedRed: 0.62, green: 0.72, blue: 1.0, alpha: 1)
-            a.sunIntensity *= 0.12
+            a.sunIntensity *= 0.2
             a.ambientExponent = -1.2
             a.cloudiness = 0.15
         case .overcast:
@@ -110,7 +110,7 @@ struct Atmosphere {
         case .winter:
             if !isNight {
                 a.horizon = a.horizon + (SIMD3(0.88, 0.90, 0.94) - a.horizon) * 0.45
-                a.sunIntensity *= 0.85
+                a.sunIntensity *= 0.55 // snow is bright enough by itself
             }
             if a.rain {
                 a.rain = false // it snows instead: no wet roads
@@ -129,6 +129,9 @@ struct Atmosphere {
     var fogLinear: SIMD3<Float> {
         SIMD3(Float(pow(horizon.x, 2.2)), Float(pow(horizon.y, 2.2)), Float(pow(horizon.z, 2.2)))
     }
+
+    /// Extra sky light when the sky itself is dark, so the road stays readable.
+    var ambientBoost: Float { isNight ? 1.3 : (sunDirection.y > -0.2 ? 0.45 : 0) }
 
     /// Light bounced up from grass and forest, or from snow.
     func groundLight(_ season: Season) -> SIMD3<Double> {

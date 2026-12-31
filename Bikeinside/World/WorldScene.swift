@@ -74,7 +74,7 @@ final class WorldScene {
         if let skyImage {
             // the ground, not more sky, lights things from below
             let lightImage = atmosphere.skyImage(seed: route.seed, width: 512, ground: atmosphere.groundLight(geometry.season)) ?? skyImage
-            let sky = skyEntity, exponent = Atmosphere.forTheme(route.theme).ambientExponent
+            let sky = skyEntity, exponent = Atmosphere.forTheme(route.theme).ambientExponent + atmosphere.ambientBoost
             Task { @MainActor in
                 if let tex = try? await TextureResource(image: skyImage, options: .init(semantic: .color)) {
                     var m = UnlitMaterial()

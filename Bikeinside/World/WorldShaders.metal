@@ -129,7 +129,16 @@ static void bikeinsideShade(realitykit::surface_parameters params, half roughnes
         base *= 1.0 + (clump * 0.55 + mid * 0.30) * near * mix(0.35, 1.0, lush) + blade * 0.6 * close * mix(0.3, 1.0, lush);
         // steep slopes (already rock-coloured) get coarse cracks and lumps
         float steep = smoothstep(0.85, 0.65, n.y);
-        base *= 1.0 + steep * (vnoise(float2(xz.x + xz.y, world.y) * 1.7) - 0.5) * 0.35 * near;
+        if (steep > 0.0) {
+            // rock face: tilted layers, blocks and dark cracks between them
+            float2 wall = float2(xz.x * 0.8 + xz.y * 0.6, world.y + 0.25 * xz.x);
+            float layers = fbm3(wall * float2(0.22, 1.1)) - 0.5;
+            float2 block = stones(wall * float2(0.45, 0.8) + 0.6 * layers);
+            float grain = fbm3(wall * 4.5) - 0.5;
+            float crackle = smoothstep(0.50, 0.72, block.x);
+            float face = 0.80 + layers * 0.8 + (block.y - 0.5) * 0.35 + grain * 0.6 - crackle * 0.30;
+            base *= mix(1.0, max(face, 0.25), steep * near);
+        }
         if (wet) { base *= 0.85; rough = 0.7; }
     } else if (kind == kAsphalt) {
         bool paint = luminance(base) > 0.35;

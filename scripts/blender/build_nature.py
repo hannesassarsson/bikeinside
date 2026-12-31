@@ -605,7 +605,7 @@ def juniper(seed, height):
         tip = base + d * height * 0.20 * (1 - f * 0.6) + np.array([0, height * 0.42, 0])
         w = s * height * 0.16
         k = 0.75 + 0.35 * f
-        p.quad([base - w * 0.7, base + w * 0.7, tip + w * 0.7, tip - w * 0.7], [tile_uv("spruce", *t) for t in ((0, 0.12), (0, 0.88), (1, 0.88), (1, 0.12))],
+        p.quad([base - w * 0.7, base + w * 0.7, tip + w * 0.12, tip - w * 0.12], [tile_uv("spruce", *t) for t in ((0, 0.12), (0, 0.88), (1, 0.88), (1, 0.12))],
                [d - s * 0.4 + [0, 0.3, 0], d + s * 0.4 + [0, 0.3, 0]] * 2, [shade(c, k * 0.55)] * 2 + [shade(c, k * 1.1)] * 2, NEEDLES)
     return p
 

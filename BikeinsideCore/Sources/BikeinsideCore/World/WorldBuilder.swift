@@ -345,7 +345,7 @@ public enum WorldBuilder {
         // Full trees by the road, lighter ones behind them, then portraits of trees. The rings
         // tighten on long routes so the memory stays bounded.
         let lodScale = min(1, max(0.45, 10_000 / route.length)) * (quality == .low ? 0.6 : 1)
-        let nearTrees = 24 * lodScale, midTrees = 56 * lodScale
+        let nearTrees = 24 * lodScale, midTrees = 44 * lodScale
         // Lower quality: wider spacing (fewer trees) and a shorter forest band.
         let k = 1 / (quality.treeDensity * route.sceneryDensity).squareRoot()
         let bands = base.map { (spacing: $0.spacing * k, minD: $0.minD, maxD: $0.maxD * quality.viewScale) }
@@ -424,7 +424,7 @@ public enum WorldBuilder {
         let flowerRate = quality.groundCoverDensity * season.flowerDensity * route.sceneryDensity
         if grassRate > 0 || flowerRate > 0 {
             let step = route.length > 15_000 ? 2.2 : 1.4
-            let perSide = nature.grass[0].uvs.isEmpty ? 1 : 3 // the textured tufts are light
+            let perSide = nature.grass[0].uvs.isEmpty ? 1 : 6 // the textured tufts are light
             var d = 0.0
             var placedCover = 0
             while d < route.length {
@@ -439,7 +439,7 @@ public enum WorldBuilder {
                     let rate = isFlower ? flowerRate : grassRate
                     guard roll < 0.6 * min(1, rate) else { continue }
                     // dense right at the verge, thinning out to ~14 m
-                    let offset = Terrain.roadHalfWidth + 1.9 + off * off * 12
+                    let offset = Terrain.roadHalfWidth + 1.9 + off * off * 16
                     let pos = s.position.xz + right * (side * offset) + s.heading * along
                     guard let spot = usable(pos.x, pos.y, clearance: Terrain.roadHalfWidth + 1.8), spot.n.y > 0.8 else { continue }
                     if let tl = style.treeLine, spot.h > tl + 60 { continue }
