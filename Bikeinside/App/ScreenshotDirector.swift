@@ -116,9 +116,12 @@ final class ScreenshotDirector {
             ("raukkusten", nil, .chase, false, .day, .summer),
             ("djurgarden", nil, .chase, false, .day, .summer),
             (ClimbCatalog.all.first { $0.name == "Högberget" }?.challengeRouteId ?? "hogakusten", nil, .chase, true, .day, .summer),
+            // Höga kusten once more with the ground drawn in strips (see `probe` in WorldShaders.metal)
+            ("hogakusten", nil, .chase, true, .day, .summer),
         ] + (gpxRouteId.map { [($0, nil, .chase, false, .day, .spring)] } ?? [])
         var lastController: RideController?
         for (i, tour) in tours.enumerated() {
+            WorldMaterials.probing = tour.route == "hogakusten" && tours[..<i].contains { $0.route == "hogakusten" }
             model.selectedRouteId = tour.route
             model.selectedWorkoutId = tour.workout
             model.settings.cameraMode = tour.camera
@@ -165,7 +168,7 @@ final class ScreenshotDirector {
                 c.sendCheer(Cheer.presets[0])
             }
             await wait(2.5) // let real frames render and HUD/camera settle
-            capture(String(format: "%02d", 5 + i) + "-cykla-\(tour.route)-\(tour.weather.rawValue)-\(tour.season.rawValue)", scene: c)
+            capture(String(format: "%02d", 5 + i) + "-cykla-\(tour.route)-\(tour.weather.rawValue)-\(tour.season.rawValue)" + (WorldMaterials.probing ? "-prov" : ""), scene: c)
             if i == 0 {
                 c.cameraMode = .side
                 await wait(1.5)
@@ -201,7 +204,7 @@ final class ScreenshotDirector {
             do {
                 func roll(to at: Double) async {
                     var n = 0
-                    while n < 40_000, !(18...22).contains(at - c.engine.route.normalize(c.engine.distance)) { c.frame(dt: 0.1); n += 1 }
+                    while n < 40_000, !(18...22).contains(at - c.engine.speed * 4.5 - c.engine.route.normalize(c.engine.distance)) { c.frame(dt: 0.1); n += 1 }
                     await wait(4.5) // banners fade
                 }
                 let name = { (what: String) in String(format: "%02d", 5 + i) + what + "-\(tour.route)" }
@@ -224,7 +227,7 @@ final class ScreenshotDirector {
                     capture(name("d-alvor"), scene: c)
                 }
                 if i == 0, let pole = c.world?.landmark(.maypole) {
-                    await roll(to: pole.routeDistance - 25)
+                    await roll(to: pole.routeDistance - 15)
                     capture(name("f-midsommar"), scene: c)
                 }
                 if tour.route == "djurgarden" {
@@ -235,7 +238,7 @@ final class ScreenshotDirector {
                     }
                 }
                 if tour.route == "fabodvagen", let horse = c.world?.landmark(.dalaHorse) {
-                    await roll(to: horse.routeDistance - 25)
+                    await roll(to: horse.routeDistance - 15)
                     capture(name("d-dalahast"), scene: c)
                 }
             }

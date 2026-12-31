@@ -287,7 +287,7 @@ float luminance(float3 c) { return dot(c, float3(0.2126, 0.7152, 0.0722)); }
 
 } // namespace
 
-static void bikeinsideShade(realitykit::surface_parameters params, half roughness, half specular, bool water)
+static void bikeinsideShade(realitykit::surface_parameters params, half roughness, half specular, bool water, bool probe = false)
 {
     float4 vc = float4(params.geometry().color());
     float3 srgb = max(vc.rgb, float3(0.0));
@@ -401,13 +401,26 @@ static void bikeinsideShade(realitykit::surface_parameters params, half roughnes
         rough = min(rough, 0.45);
     }
 
-    if (!water && !wet && kind != kAsphalt && kind != kGlow) {
+    if (!water && !wet && !probe && kind != kAsphalt && kind != kGlow) {
         base = unbleached(base, n, nView, -view / max(d, 1e-3), params.uniforms().world_to_view(), fogEnd);
     }
     float f = smoothstep(fogEnd * 0.15, fogEnd, d);
     f = f * (2.0 - f); // ease out: thicker haze towards the horizon
     float hf = clamp(f, 0.0, 1.0);
 
+    if (probe) {
+        // CI only: the same view in strips, to see what the lit material really does with the sheen
+        float3 toEye = -view / max(d, 1e-3), sun = sunFrom(fogEnd);
+        float3 l = normalize((params.uniforms().world_to_view() * float4(sun, 0.0)).xyz);
+        float vh = clamp(dot(toEye, normalize(l + toEye)), 0.0, 1.0);
+        float sheen = 0.5 / (max(dot(n, sun), 0.0) + max(facing, 0.02)) * pow(1.0 - vh, 5.0);
+        int strip = int(floor((view.x / max(-view.z, 0.1) + 1.2) * 6.0)) % 6;
+        if (strip == 1) { base = max(base - sheen, float3(0.0)); }
+        if (strip == 2) { base = base - sheen; }
+        if (strip == 3) { base = float3(0.0); spec = 0.0; }
+        if (strip == 4) { base = float3(0.0); spec = 0.0; params.surface().set_ambient_occlusion(0.0h); }
+        if (strip == 5) { rough = 0.6; spec = 0.0; }
+    }
     params.surface().set_base_color(half3(base * (1.0 - hf)));
     params.surface().set_emissive_color(half3(fog.rgb * hf + emissive * (1.0 - hf)));
     params.surface().set_roughness(half(rough));
@@ -419,6 +432,12 @@ static void bikeinsideShade(realitykit::surface_parameters params, half roughnes
 void bikeinsideSurface(realitykit::surface_parameters params)
 {
     bikeinsideShade(params, 0.88h, 0.25h, false);
+}
+
+[[visible]]
+void bikeinsideProbe(realitykit::surface_parameters params)
+{
+    bikeinsideShade(params, 0.88h, 0.25h, false, true);
 }
 
 [[visible]]

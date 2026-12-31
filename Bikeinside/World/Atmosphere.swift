@@ -25,7 +25,7 @@ struct Atmosphere {
                 sunIntensity: 13000, ambientExponent: 0.75, fogEnd: 1500, cloudiness: 0.45)
         case .lake:
             return Atmosphere(
-                zenith: SIMD3(0.28, 0.42, 0.75), horizon: SIMD3(0.95, 0.80, 0.64),
+                zenith: SIMD3(0.22, 0.44, 0.80), horizon: SIMD3(0.90, 0.86, 0.78),
                 sunDirection: SIMD3(0.55, -0.42, -0.6), sunColor: NSColor(calibratedRed: 1, green: 0.84, blue: 0.66, alpha: 1),
                 sunIntensity: 11500, ambientExponent: 0.65, fogEnd: 2000, cloudiness: 0.3)
         case .coast:

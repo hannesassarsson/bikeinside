@@ -100,7 +100,7 @@ jobs:
           (/tmp/rt/bin/python scripts/fake_rider.py 420 > fake_rider.log 2>&1 &) || true
           BIKEINSIDE_SCREENSHOTS="$PWD/shots" build/Build/Products/Release/Pedly.app/Contents/MacOS/Pedly &
           PID=$!
-          for i in $(seq 1 480); do kill -0 $PID 2>/dev/null || break; sleep 1; done
+          for i in $(seq 1 720); do kill -0 $PID 2>/dev/null || break; sleep 1; done
           kill $PID 2>/dev/null || true
           ls -la shots
           cat fake_rider.log || true
