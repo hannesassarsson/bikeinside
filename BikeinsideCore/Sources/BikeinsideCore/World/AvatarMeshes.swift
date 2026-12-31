@@ -87,7 +87,7 @@ public enum AvatarMeshes {
     public static let glove = Float3(0.10, 0.10, 0.11)
 
     /// Frame, fork, saddle, bars, drivetrain and bottle – everything rigid on the bike.
-    public static func bike(accent: Float3) -> Mesh {
+    public static func bike(accent: Float3, decal: Float3 = white) -> Mesh {
         var m = Mesh()
         let rear = AvatarGeometry.rearAxle, front = AvatarGeometry.frontAxle
         let bb = AvatarGeometry.bottomBracket
@@ -97,7 +97,7 @@ public enum AvatarMeshes {
         // main triangle: aero down tube, slim top tube, accent paint with a white decal band
         Primitives.smoothTube(into: &m, from: bb, to: headBottom, radius: 0.032, endRadius: 0.027, sides: 14, color: accent)
         let mid = bb + (headBottom - bb) * 0.55
-        Primitives.smoothTube(into: &m, from: mid, to: bb + (headBottom - bb) * 0.75, radius: 0.0325, endRadius: 0.0295, sides: 14, color: white)
+        Primitives.smoothTube(into: &m, from: mid, to: bb + (headBottom - bb) * 0.75, radius: 0.0325, endRadius: 0.0295, sides: 14, color: decal)
         Primitives.smoothTube(into: &m, from: bb, to: seatTop, radius: 0.026, endRadius: 0.022, sides: 12, color: accent)
         Primitives.smoothTube(into: &m, from: seatTop, to: headTop, radius: 0.021, endRadius: 0.023, sides: 12, color: accent)
         Primitives.smoothTube(into: &m, from: headBottom + Float3(0.01, -0.03, 0), to: headTop + Float3(-0.005, 0.03, 0), radius: 0.029, sides: 12, color: frameDark)
@@ -257,6 +257,39 @@ public enum AvatarMeshes {
     /// Torso in the seated pose: bib shorts, a fitted jersey with darker side panels,
     /// a chest band, back pockets and a zip; shoulders, neck and glutes.
     public static func torso(jersey: Float3, geometry g: AvatarGeometry) -> Mesh {
+        torso(kit: defaultKit(jersey: jersey), geometry: g)
+    }
+
+    /// The standard look (white chest band, white socks) in a jersey colour.
+    public static func defaultKit(jersey: Float3) -> RiderLook.Colors {
+        RiderLook.Colors(jersey: jersey, secondary: white, helmet: Mesh.normalize(jersey) * 0.25 + Float3(0.72, 0.72, 0.74),
+                         frame: jersey, skin: skin, hair: Float3(0.24, 0.17, 0.11), socks: white, pattern: .band)
+    }
+
+    /// Kit colour at a point of the torso: `u` along the spine (0 hips … 1 shoulders),
+    /// `lat` −1 left … 1 right, `back` −1 chest … 1 back.
+    static func kitColor(_ kit: RiderLook.Colors, u: Float, lat: Float, back: Float) -> Float3 {
+        var base = kit.jersey
+        switch kit.pattern {
+        case .plain: break
+        case .band: if u > 0.56 && u < 0.67 { base = kit.secondary }
+        case .hoops:
+            let k = (u - 0.21) / 0.2
+            if u > 0.21 && u < 0.97 && k - k.rounded(.down) < 0.4 { base = kit.secondary }
+        case .sash:
+            let d = u - 0.55 - lat * (back < 0 ? 0.32 : -0.32)
+            if abs(d) < 0.075 && u > 0.2 { base = kit.secondary }
+        case .halves: if lat < 0 { base = kit.secondary }
+        case .collar: if u > 0.9 || (u > 0.17 && u < 0.24) { base = kit.secondary }
+        }
+        if abs(lat) > 0.84 { return base * 0.55 } // side panels
+        if back < -0.985 && u > 0.3 { return white * 0.9 } // zip
+        if back > 0.35 && u > 0.195 && u < 0.34 { return base * 0.8 } // pockets
+        return base
+    }
+
+    public static func torso(kit: RiderLook.Colors, geometry g: AvatarGeometry) -> Mesh {
+        let jersey = kit.jersey, skin = kit.skin
         var m = Mesh()
         let sc = g.scale
         let hipC = g.hip + Float3(0.0, 0.02, 0)
@@ -264,19 +297,11 @@ public enum AvatarMeshes {
         let spine = sh - hipC
         let t = Mesh.normalize(spine)
         let back = Mesh.normalize(Primitives.cross(Float3(0, 0, 1), t)) // up and back
-        let panel = jersey * 0.5, pocket = jersey * 0.78
         func ring(_ u: Float, across: Float, depth: Float, arch: Float = 0, _ color: @escaping (Float) -> Float3) -> Ring {
             Ring(center: hipC + spine * u + back * (arch * sc), across: across * sc, depth: depth * sc, color: color)
         }
         func jerseyColor(_ u: Float) -> (Float) -> Float3 {
-            { th in
-                let lat = abs(cos(th)), s = sin(th)
-                if lat > 0.84 { return panel }
-                if u > 0.56 && u < 0.67 { return white }
-                if s < -0.985 && u > 0.3 { return white * 0.9 } // zip
-                if s > 0.35 && u > 0.195 && u < 0.34 { return pocket }
-                return jersey
-            }
+            { th in kitColor(kit, u: u, lat: cos(th), back: sin(th)) }
         }
         let shortsColor: (Float) -> Float3 = { th in abs(cos(th)) > 0.9 ? shorts * 1.8 : shorts }
         // body profile along the spine: (u, half width, half depth, back arch)
@@ -295,8 +320,19 @@ public enum AvatarMeshes {
             return (l.1, l.2, l.3)
         }
         // rings at the profile points plus pairs either side of every colour edge, so bands stay crisp
-        let us: [Float] = [-0.14, -0.02, 0.15, 0.165, 0.175, 0.19, 0.2, 0.3, 0.335, 0.345, 0.48, 0.555, 0.565, 0.62,
+        var us: [Float] = [-0.14, -0.02, 0.15, 0.165, 0.175, 0.19, 0.2, 0.3, 0.335, 0.345, 0.48, 0.555, 0.565, 0.62,
                            0.665, 0.675, 0.78, 0.92, 1.02, 1.1]
+        switch kit.pattern {
+        case .hoops:
+            for k in 0..<4 {
+                let a = 0.21 + 0.2 * Float(k)
+                us += [a - 0.005, a + 0.005, a + 0.075, a + 0.085]
+            }
+        case .sash: us += stride(from: Float(0.22), to: 1.0, by: 0.035).map { $0 }
+        case .collar: us += [0.235, 0.245, 0.895, 0.905]
+        default: break
+        }
+        us = Array(Set(us)).sorted()
         let rings: [Ring] = us.map { u in
             let (w, d, arch) = shape(u)
             return ring(u, across: w, depth: d, arch: arch, u < 0.17 ? shortsColor : jerseyColor(u))
@@ -304,8 +340,9 @@ public enum AvatarMeshes {
         loft(into: &m, rings, lateral: Float3(0, 0, 1), sides: 20)
         // shoulders (deltoids), glutes
         for side: Float in [-1, 1] {
+            let shoulderColor = kit.pattern == .halves && side < 0 ? kit.secondary : (kit.pattern == .collar ? kit.secondary : jersey)
             Primitives.smoothSphere(into: &m, center: sh + Float3(0, -0.01, side * g.shoulderHalfWidth), radius: 0.062 * sc,
-                                    scale: Float3(1.05, 1, 0.95), color: jersey)
+                                    scale: Float3(1.05, 1, 0.95), color: shoulderColor)
             Primitives.smoothSphere(into: &m, center: g.hip + Float3(-0.015, -0.015, side * 0.065 * sc), radius: 0.072 * sc,
                                     scale: Float3(1.05, 0.85, 1), color: shorts)
         }
@@ -318,6 +355,11 @@ public enum AvatarMeshes {
     /// Head in the seated pose: face, ears, wrap-around glasses and an aero road
     /// helmet with vents and straps. Rotates about `geometry.neck`.
     public static func head(jersey: Float3, geometry g: AvatarGeometry) -> Mesh {
+        head(kit: defaultKit(jersey: jersey), geometry: g)
+    }
+
+    public static func head(kit: RiderLook.Colors, geometry g: AvatarGeometry) -> Mesh {
+        let skin = kit.skin
         var m = Mesh()
         let sc = g.scale
         let c = g.neck + Float3(0.055, 0.075, 0) * sc
@@ -330,7 +372,7 @@ public enum AvatarMeshes {
             Primitives.smoothSphere(into: &m, center: p(-0.005, -0.005, side * 0.08), radius: 0.02 * sc, scale: Float3(0.9, 1.3, 0.5), color: skin * 0.92)
         }
         // hair at the nape
-        Primitives.smoothSphere(into: &m, center: p(-0.07, -0.02, 0), radius: 0.06 * sc, scale: Float3(0.7, 0.9, 1.15), color: Float3(0.24, 0.17, 0.11))
+        Primitives.smoothSphere(into: &m, center: p(-0.07, -0.02, 0), radius: 0.06 * sc, scale: Float3(0.7, 0.9, 1.15), color: kit.hair)
         // wrap-around glasses: lens band and a white frame
         let lens = Float3(0.06, 0.08, 0.12)
         Primitives.smoothSphere(into: &m, center: p(0.062, 0.012, 0), radius: 1, scale: Float3(0.048, 0.027, 0.098) * sc, color: lens)
@@ -340,7 +382,7 @@ public enum AvatarMeshes {
                                   sides: 5, color: white)
         }
         // helmet: an elongated shell with a tail, darker vents and a rim
-        let shell = Mesh.normalize(jersey) * 0.25 + Float3(0.72, 0.72, 0.74)
+        let shell = kit.helmet
         let vent = Float3(0.08, 0.08, 0.09)
         Primitives.smoothSphere(into: &m, center: p(-0.018, 0.05, 0), radius: 1, scale: Float3(0.155, 0.095, 0.112) * sc,
                                 rings: 10, segments: 18, color: shell)
@@ -366,23 +408,29 @@ public enum AvatarMeshes {
         return m
     }
 
-    public static func thigh() -> Mesh {
+    public static func thigh(skin: Float3 = skin) -> Mesh {
         let grip = Float3(0.16, 0.16, 0.17)
         return profiledLimb([(0, 0.074, shorts), (0.28, 0.072, shorts), (0.62, 0.063, shorts), (0.78, 0.058, shorts),
                              (0.78, 0.063, grip), (0.86, 0.06, grip), (0.86, 0.058, skin), (1, 0.052, skin)])
     }
 
-    public static func shin() -> Mesh {
+    public static func shin(skin: Float3 = skin, socks: Float3 = white) -> Mesh {
         profiledLimb([(0, 0.05, skin), (0.28, 0.058, skin), (0.52, 0.046, skin), (0.7, 0.036, skin),
-                      (0.7, 0.038, white), (1, 0.035, white)])
+                      (0.7, 0.038, socks), (1, 0.035, socks)])
     }
 
-    public static func upperArm(jersey: Float3) -> Mesh {
-        profiledLimb([(0, 0.05, jersey), (0.35, 0.05, jersey), (0.5, 0.046, jersey), (0.5, 0.047, jersey * 0.55),
-                      (0.58, 0.046, jersey * 0.55), (0.58, 0.042, skin), (1, 0.036, skin)], sides: 10)
+    public static func upperArm(jersey: Float3) -> Mesh { upperArm(kit: defaultKit(jersey: jersey), side: 1) }
+
+    /// Sleeve (with a hem in the second colour for collared kits) and the bare upper arm.
+    public static func upperArm(kit: RiderLook.Colors, side: Float) -> Mesh {
+        let sleeve = kit.pattern == .halves && side < 0 ? kit.secondary : kit.jersey
+        let hem = kit.pattern == .collar || kit.pattern == .hoops ? kit.secondary : sleeve * 0.55
+        let skin = kit.skin
+        return profiledLimb([(0, 0.05, sleeve), (0.35, 0.05, sleeve), (0.5, 0.046, sleeve), (0.5, 0.047, hem),
+                             (0.58, 0.046, hem), (0.58, 0.042, skin), (1, 0.036, skin)], sides: 10)
     }
 
-    public static func forearm() -> Mesh {
+    public static func forearm(skin: Float3 = skin) -> Mesh {
         profiledLimb([(0, 0.037, skin), (0.25, 0.039, skin), (0.8, 0.028, skin), (0.8, 0.031, glove), (1, 0.032, glove)], sides: 10)
     }
 

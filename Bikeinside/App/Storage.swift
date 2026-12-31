@@ -16,6 +16,8 @@ struct AppSettings: Codable, Equatable {
     var gearCount: Int = RideEngine.defaultGearCount
     /// What the ride overlay shows, and how.
     var hud = HUDLayout()
+    /// Kit pattern, helmet, bike, skin and hair.
+    var look = RiderLook()
     /// ERG soft start, gentle ramps and low-cadence back-off.
     var ergProtection: Bool = true
     /// Ride online with other Bikeinside users on the same route.
@@ -70,6 +72,7 @@ struct AppSettings: Codable, Equatable {
         powerAverageSeconds = try c.decodeIfPresent(Double.self, forKey: .powerAverageSeconds) ?? d.powerAverageSeconds
         gearCount = try c.decodeIfPresent(Int.self, forKey: .gearCount) ?? d.gearCount
         hud = (try? c.decodeIfPresent(HUDLayout.self, forKey: .hud)) ?? d.hud
+        look = (try? c.decodeIfPresent(RiderLook.self, forKey: .look)) ?? d.look
         ergProtection = try c.decodeIfPresent(Bool.self, forKey: .ergProtection) ?? d.ergProtection
         multiplayerEnabled = try c.decodeIfPresent(Bool.self, forKey: .multiplayerEnabled) ?? d.multiplayerEnabled
         multiplayerRoom = try c.decodeIfPresent(String.self, forKey: .multiplayerRoom) ?? d.multiplayerRoom

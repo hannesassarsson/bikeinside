@@ -11,6 +11,14 @@ struct ProfileView: View {
             AccountCard()
             UpdatesCard()
 
+            Card {
+                VStack(alignment: .leading, spacing: 14) {
+                    SectionTitle("Utrustning")
+                    ScrollView(.horizontal, showsIndicators: false) { KitEditor() }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+
             HStack(alignment: .top, spacing: 16) {
                 Card {
                     VStack(alignment: .leading, spacing: 14) {
@@ -35,23 +43,7 @@ struct ProfileView: View {
 
                 Card {
                     VStack(alignment: .leading, spacing: 14) {
-                        SectionTitle("Tröja")
-                        HStack(spacing: 10) {
-                            ForEach(RiderProfile.jerseyPalette.indices, id: \.self) { i in
-                                let unlocked = model.progression.isJerseyUnlocked(i)
-                                Circle()
-                                    .fill(Theme.jersey(i))
-                                    .frame(width: 30, height: 30)
-                                    .opacity(unlocked ? 1 : 0.3)
-                                    .overlay(Circle().strokeBorder(.white, lineWidth: model.profile.jerseyColorIndex == i ? 3 : 0))
-                                    .overlay {
-                                        if !unlocked { Image(systemName: "lock.fill").font(.system(size: 11)) }
-                                    }
-                                    .help(unlocked ? "" : "Låses upp på nivå \(Progression.jerseyUnlockLevel[i] ?? 1)")
-                                    .onTapGesture { if unlocked { model.profile.jerseyColorIndex = i } }
-                            }
-                        }
-                        SectionTitle("Åkning").padding(.top, 8)
+                        SectionTitle("Åkning")
                         Toggle("ERG-läge i träningspass", isOn: $model.settings.ergEnabled)
                         Toggle("ERG-skydd (mjukstart och sänkt effekt vid låg kadens)", isOn: $model.settings.ergProtection)
                         VStack(alignment: .leading, spacing: 4) {

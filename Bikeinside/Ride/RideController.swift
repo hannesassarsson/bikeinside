@@ -104,6 +104,8 @@ final class RideController {
     private(set) var autoPedalUsed = false
     /// Screenshot runs only: a short burst of autotramp power (e.g. a sprint).
     @ObservationIgnored var autoPedalBurst: Double?
+    /// The rider's kit, helmet and bike (also sent to riders online).
+    @ObservationIgnored private let look: RiderLook
 
     /// Big full-screen cue when a workout step changes (shown for ~2.5 s).
     struct StepFlash: Equatable, Identifiable {
@@ -192,6 +194,7 @@ final class RideController {
         ergEnabled = config.ergEnabled
         trainerDifficulty = config.trainerDifficulty
         showNames = settings.showRiderNames
+        look = settings.look
         weather = settings.weather
         season = settings.season.resolved()
         quality = settings.graphicsQuality
@@ -232,7 +235,8 @@ final class RideController {
         let rider = engine.config.rider
         let bots = engine.config.bots
         do {
-            world = try WorldScene(route: route, geometry: geometry, rider: rider, bots: bots, showNames: showNames, weather: weather, quality: quality)
+            world = try WorldScene(route: route, geometry: geometry, rider: rider, look: look, bots: bots, showNames: showNames,
+                                   weather: weather, quality: quality)
             landmarks = geometry.landmarks
             // what to beat on every segment, fetched up front
             for s in route.segments {
@@ -315,7 +319,7 @@ final class RideController {
 
         if let mp = multiplayer {
             engine.setRemoteRiders(mp.riders(routeId: engine.route.id))
-            if !isPaused { mp.publish(engine.broadcastState(id: mp.id)) }
+            if !isPaused { mp.publish(engine.broadcastState(id: mp.id, look: look)) }
         }
         updateRace()
 

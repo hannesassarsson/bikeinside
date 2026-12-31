@@ -2,71 +2,63 @@ import Foundation
 import Testing
 @testable import BikeinsideCore
 
-/// Writes posed riders as text meshes for offline previews (only when RIDER_DUMP is set).
-struct RiderDumpTests {
-    static func limbRigid(from a: Float3, to b: Float3) -> (Rigid, Float) {
-        let d = b - a
-        let len = (d * d).sum().squareRoot()
-        let dir = d / max(len, 1e-6)
-        let y = Float3(0, 1, 0)
-        let axis = Primitives.cross(y, dir)
-        let s = (axis * axis).sum().squareRoot()
-        let angle = atan2(s, (y * dir).sum())
-        let r = s > 1e-6 ? Rigid.rotation(angle, axis: axis) : (dir.y > 0 ? .identity : Rigid.rotation(.pi, axis: Float3(1, 0, 0)))
-        return (Rigid(x: r.x, y: r.y, z: r.z, translation: a), len)
+struct RiderLookTests {
+    @Test func portraitsShowTheKit() {
+        var look = RiderLook()
+        look.pattern = .hoops
+        let img = SoftwareRenderer.riderPortrait(look: look, jerseyIndex: 2, width: 160, height: 120)
+        #expect(img.pixels.count == 160 * 120 * 4)
+        let covered = stride(from: 3, to: img.pixels.count, by: 4).filter { img.pixels[$0] > 0 }.count
+        #expect(covered > 160 * 120 / 10 && covered < 160 * 120 * 7 / 10, "rider fills a sensible part of the frame")
+        var other = look
+        other.pattern = .plain
+        other.bikeIndex = 6
+        #expect(SoftwareRenderer.riderPortrait(look: other, jerseyIndex: 2, width: 160, height: 120).pixels != img.pixels)
     }
 
-    static func assemble(pose: RiderPose, g: AvatarGeometry, jersey: Float3) -> Mesh {
-        var out = Mesh()
-        func add(_ m: Mesh, _ t: Rigid, yScale: Float = 1) {
-            var c = m
-            for i in c.positions.indices {
-                var p = c.positions[i]; p.y *= yScale
-                c.positions[i] = t.act(p)
-                c.normals[i] = Mesh.normalize(t.rotate(c.normals[i]))
-            }
-            out.append(c)
-        }
-        let bikeRoll = Rigid.rotation(pose.bikeRoll, axis: Float3(1, 0, 0))
-        add(AvatarMeshes.bike(accent: jersey), bikeRoll)
-        add(AvatarMeshes.wheel(), bikeRoll.compose(.translation(AvatarGeometry.rearAxle)))
-        add(AvatarMeshes.wheel(), bikeRoll.compose(.translation(AvatarGeometry.frontAxle)))
-        add(AvatarMeshes.crank(), bikeRoll.compose(Rigid.translation(AvatarGeometry.bottomBracket).compose(Rigid.rotation(Float(pose.crankAngle), axis: Float3(0, 0, 1)))))
-        add(AvatarMeshes.torso(jersey: jersey, geometry: g), bikeRoll.compose(pose.torso))
-        add(AvatarMeshes.head(jersey: jersey, geometry: g), bikeRoll.compose(pose.head))
-        for l in pose.legs {
-            let (t1, l1) = limbRigid(from: l.hip, to: l.knee); add(AvatarMeshes.thigh(), bikeRoll.compose(t1), yScale: l1)
-            let (t2, l2) = limbRigid(from: l.knee, to: l.ankle); add(AvatarMeshes.shin(), bikeRoll.compose(t2), yScale: l2)
-            add(AvatarMeshes.joint(radius: 0.056, color: AvatarMeshes.skin), bikeRoll.compose(.translation(l.knee)))
-            add(AvatarMeshes.shoe(), bikeRoll.compose(Rigid.translation(l.ankle).compose(Rigid.rotation(-l.footPitch, axis: Float3(0, 0, 1)))))
-        }
-        for a in pose.arms {
-            let (t1, l1) = limbRigid(from: a.shoulder, to: a.elbow); add(AvatarMeshes.upperArm(jersey: jersey), bikeRoll.compose(t1), yScale: l1)
-            let (t2, l2) = limbRigid(from: a.elbow, to: a.hand); add(AvatarMeshes.forearm(), bikeRoll.compose(t2), yScale: l2)
-            add(AvatarMeshes.joint(radius: 0.04, color: AvatarMeshes.skin), bikeRoll.compose(.translation(a.elbow)))
-            add(AvatarMeshes.hand(), bikeRoll.compose(.translation(a.hand)))
-        }
-        return out
+    @Test func looksSurviveBadDataAndBotsVary() throws {
+        let json = #"{"pattern":"zigzag","secondaryIndex":99,"skinIndex":-4,"helmetIndex":3}"#
+        let l = try JSONDecoder().decode(RiderLook.self, from: Data(json.utf8))
+        #expect(l.pattern == .band)
+        #expect(l.secondaryIndex == RiderProfile.jerseyPalette.count - 1)
+        #expect(l.skinIndex == 0 && l.helmetIndex == 3)
+        let bots = (0..<12).map { RiderLook.random(seed: RiderLook.seed("bot\($0)"), jerseyIndex: $0 % 8) }
+        #expect(Set(bots.map(\.pattern)).count >= 3)
+        #expect(Set(bots.map(\.skinIndex)).count >= 3)
+        #expect(bots[3] == RiderLook.random(seed: RiderLook.seed("bot3"), jerseyIndex: 3), "the same bot always looks the same")
+        // remote riders without a look still decode
+        let state = #"{"id":"a","name":"A","jersey":1,"heightCm":180,"routeId":"x","distance":1,"speed":1,"power":1,"wattsPerKg":1}"#
+        #expect(try JSONDecoder().decode(RemoteRiderState.self, from: Data(state.utf8)).look == nil)
     }
 
+    @Test func everyPatternBuilds() {
+        let g = AvatarGeometry(heightCm: 175)
+        for p in RiderLook.Pattern.allCases {
+            var l = RiderLook()
+            l.pattern = p
+            let m = AvatarMeshes.torso(kit: l.colors(jerseyIndex: 0), geometry: g)
+            #expect(m.vertexCount < 6000)
+            #expect(Set(m.colors.map { "\($0)" }).count > 4)
+        }
+    }
+
+    /// Writes preview images for a visual check (only when RIDER_DUMP is set).
     @Test func dump() throws {
         guard let dir = ProcessInfo.processInfo.environment["RIDER_DUMP"] else { return }
-        let g = AvatarGeometry(heightCm: 180)
-        let jersey = Float3(0.1, 0.45, 0.9)
-        let scenes: [(String, Double, Double, Double, Double, Int)] = [
-            ("seated", 10, 90, 220, 0, 300), ("sprint", 15, 110, 950, 0, 37), ("tuck", 18, 0, 0, -0.06, 200), ("tops", 4.5, 80, 200, 0.06, 200)]
-        for (name, v, c, p, gr, n) in scenes {
-            var poser = RiderPoser(geometry: g, seed: 5)
-            for _ in 0..<300 { poser.update(dt: 0.05, speed: 10, cadence: 90, power: 220, grade: 0) }
-            for _ in 0..<n { poser.update(dt: 0.05, speed: v, cadence: c, power: p, grade: gr) }
-            let m = Self.assemble(pose: poser.pose(), g: g, jersey: jersey)
-            var s = "\(m.vertexCount) \(m.triangleCount)\n"
-            for i in 0..<m.vertexCount {
-                let p = m.positions[i], nn = m.normals[i], col = m.colors[i]
-                s += "\(p.x) \(p.y) \(p.z) \(nn.x) \(nn.y) \(nn.z) \(col.x) \(col.y) \(col.z)\n"
+        var i = 0
+        for p in RiderLook.Pattern.allCases {
+            var l = RiderLook.random(seed: UInt64(i * 7 + 1), jerseyIndex: i % 11)
+            l.pattern = p
+            for (yaw, tag) in [(Float(0.5), "a"), (Float(2.6), "b")] {
+                let img = SoftwareRenderer.riderPortrait(look: l, jerseyIndex: i % 11, width: 320, height: 240, yaw: yaw)
+                var ppm = Data("P6 320 240 255\n".utf8)
+                for k in 0..<(320 * 240) {
+                    let a = Float(img.pixels[4 * k + 3]) / 255
+                    for ch in 0..<3 { ppm.append(UInt8(min(255, Float(img.pixels[4 * k + ch]) + (1 - a) * 200))) }
+                }
+                try ppm.write(to: URL(fileURLWithPath: "\(dir)/look-\(p.rawValue)-\(tag).ppm"))
             }
-            for t in 0..<m.triangleCount { s += "\(m.indices[3*t]) \(m.indices[3*t+1]) \(m.indices[3*t+2])\n" }
-            try s.write(toFile: "\(dir)/\(name).txt", atomically: true, encoding: .utf8)
+            i += 1
         }
     }
 }

@@ -14,9 +14,11 @@ public struct RemoteRiderState: Codable, Equatable, Sendable {
     public var power: Double
     public var wattsPerKg: Double
     public var cadence: Double?
+    /// Kit, helmet, bike and so on; nil from older clients.
+    public var look: RiderLook?
 
     public init(id: String, name: String, jersey: Int, heightCm: Double, routeId: String, distance: Double,
-                speed: Double, power: Double, wattsPerKg: Double, cadence: Double?) {
+                speed: Double, power: Double, wattsPerKg: Double, cadence: Double?, look: RiderLook? = nil) {
         self.id = id
         self.name = name
         self.jersey = jersey
@@ -27,6 +29,7 @@ public struct RemoteRiderState: Codable, Equatable, Sendable {
         self.power = power
         self.wattsPerKg = wattsPerKg
         self.cadence = cadence
+        self.look = look
     }
 
     /// Sanitises untrusted data from the network.
@@ -42,6 +45,7 @@ public struct RemoteRiderState: Codable, Equatable, Sendable {
         s.power = Interp.clamp(power, 0, 2500)
         s.wattsPerKg = Interp.clamp(wattsPerKg, 0, 30)
         if let c = cadence { s.cadence = c.isFinite ? Interp.clamp(c, 0, 200) : nil }
+        s.look = look?.sanitized()
         return s
     }
 }

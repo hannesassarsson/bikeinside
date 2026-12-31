@@ -48,7 +48,7 @@ final class WorldScene {
     /// Speed smoothed for the camera so stopping or a power glitch never jolts it.
     private var camSpeed = 0.0
 
-    init(route: Route, geometry: WorldGeometry, rider: RiderProfile, bots botProfiles: [BotProfile], showNames: Bool,
+    init(route: Route, geometry: WorldGeometry, rider: RiderProfile, look: RiderLook = RiderLook(), bots botProfiles: [BotProfile], showNames: Bool,
          weather: WeatherChoice = .day, quality: WorldQuality = .high) throws {
         self.route = route
         terrain = geometry.terrain
@@ -132,7 +132,7 @@ final class WorldScene {
 
         // Riders
         let shared = try RiderEntity.SharedMeshes()
-        player = try RiderEntity(jersey: RiderProfile.jerseyPalette[rider.jerseyColorIndex], heightCm: rider.heightCm,
+        player = try RiderEntity(kit: look.colors(jerseyIndex: rider.jerseyColorIndex), heightCm: rider.heightCm,
                                  name: nil, shared: shared, material: materials.ground)
         root.addChild(player.root)
         receivers.append(player.root)
@@ -147,7 +147,8 @@ final class WorldScene {
             player.root.addChild(lamp)
         }
         for b in botProfiles {
-            let r = try RiderEntity(jersey: RiderProfile.jerseyPalette[b.jerseyColorIndex % RiderProfile.jerseyPalette.count],
+            let jersey = b.jerseyColorIndex % RiderProfile.jerseyPalette.count
+            let r = try RiderEntity(kit: RiderLook.random(seed: RiderLook.seed(b.id + b.name), jerseyIndex: jersey).colors(jerseyIndex: jersey),
                                     heightCm: b.heightCm, name: showNames ? b.name : nil, shared: shared, material: materials.ground)
             bots[b.id] = r
             root.addChild(r.root)
@@ -325,7 +326,8 @@ final class WorldScene {
         for r in riders {
             var avatar = remotes[r.state.id]
             if avatar == nil, let shared = sharedMeshes, let mat = riderMaterial,
-               let made = try? RiderEntity(jersey: RiderProfile.jerseyPalette[r.state.jersey], heightCm: r.state.heightCm,
+               let made = try? RiderEntity(kit: (r.state.look ?? RiderLook.random(seed: RiderLook.seed(r.state.id), jerseyIndex: r.state.jersey))
+                                                .colors(jerseyIndex: r.state.jersey), heightCm: r.state.heightCm,
                                            name: r.state.name, shared: shared, material: mat) {
                 root.addChild(made.root)
                 applyLighting(made.root)

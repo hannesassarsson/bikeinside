@@ -28,43 +28,54 @@ final class RiderEntity {
     private var lastYaw: Float?
     private var yawRate: Double = 0
 
-    /// Shared meshes (identical for every rider).
-    struct SharedMeshes {
+    /// Meshes shared between riders: the same for everyone, or per skin tone and socks.
+    @MainActor
+    final class SharedMeshes {
         let wheel: MeshResource
         let crank: MeshResource
-        let thigh: MeshResource
-        let shin: MeshResource
-        let knee: MeshResource
         let shoe: MeshResource
-        let forearm: MeshResource
-        let elbow: MeshResource
         let hand: MeshResource
+        struct Skin {
+            let thigh: MeshResource, shin: MeshResource, knee: MeshResource, forearm: MeshResource, elbow: MeshResource
+        }
+        private var skins: [String: Skin] = [:]
 
-        @MainActor
         init() throws {
             wheel = try AvatarMeshes.wheel().meshResource()
             crank = try AvatarMeshes.crank().meshResource()
-            thigh = try AvatarMeshes.thigh().meshResource()
-            shin = try AvatarMeshes.shin().meshResource()
-            knee = try AvatarMeshes.joint(radius: 0.054, color: AvatarMeshes.skin).meshResource()
             shoe = try AvatarMeshes.shoe().meshResource()
-            forearm = try AvatarMeshes.forearm().meshResource()
-            elbow = try AvatarMeshes.joint(radius: 0.039, color: AvatarMeshes.skin).meshResource()
             hand = try AvatarMeshes.hand().meshResource()
+        }
+
+        func skin(_ kit: RiderLook.Colors) throws -> Skin {
+            let key = "\(kit.skin)-\(kit.socks)"
+            if let s = skins[key] { return s }
+            let s = Skin(thigh: try AvatarMeshes.thigh(skin: kit.skin).meshResource(),
+                         shin: try AvatarMeshes.shin(skin: kit.skin, socks: kit.socks).meshResource(),
+                         knee: try AvatarMeshes.joint(radius: 0.054, color: kit.skin).meshResource(),
+                         forearm: try AvatarMeshes.forearm(skin: kit.skin).meshResource(),
+                         elbow: try AvatarMeshes.joint(radius: 0.039, color: kit.skin).meshResource())
+            skins[key] = s
+            return s
         }
     }
 
-    init(jersey: SIMD3<Double>, heightCm: Double, name: String?, shared: SharedMeshes, material: CustomMaterial) throws {
+    convenience init(jersey: SIMD3<Double>, heightCm: Double, name: String?, shared: SharedMeshes, material: CustomMaterial) throws {
+        let j = SIMD3<Float>(Float(jersey.x), Float(jersey.y), Float(jersey.z))
+        try self.init(kit: AvatarMeshes.defaultKit(jersey: j), heightCm: heightCm, name: name, shared: shared, material: material)
+    }
+
+    init(kit: RiderLook.Colors, heightCm: Double, name: String?, shared: SharedMeshes, material: CustomMaterial) throws {
         let geometry = AvatarGeometry(heightCm: heightCm)
         poser = RiderPoser(geometry: geometry, seed: UInt64.random(in: 1...UInt64.max))
-        let j = SIMD3<Float>(Float(jersey.x), Float(jersey.y), Float(jersey.z))
         let mats: [RealityKit.Material] = [material]
+        let skin = try shared.skin(kit)
 
         root.addChild(bikeBody)
-        let bike = ModelEntity(mesh: try AvatarMeshes.bike(accent: j).meshResource(), materials: mats)
+        let bike = ModelEntity(mesh: try AvatarMeshes.bike(accent: kit.frame, decal: kit.secondary).meshResource(), materials: mats)
         bikeBody.addChild(bike)
-        torso = ModelEntity(mesh: try AvatarMeshes.torso(jersey: j, geometry: geometry).meshResource(), materials: mats)
-        head = ModelEntity(mesh: try AvatarMeshes.head(jersey: j, geometry: geometry).meshResource(), materials: mats)
+        torso = ModelEntity(mesh: try AvatarMeshes.torso(kit: kit, geometry: geometry).meshResource(), materials: mats)
+        head = ModelEntity(mesh: try AvatarMeshes.head(kit: kit, geometry: geometry).meshResource(), materials: mats)
         bikeBody.addChild(torso)
         bikeBody.addChild(head)
 
@@ -78,17 +89,16 @@ final class RiderEntity {
         bikeBody.addChild(frontWheel)
         bikeBody.addChild(crank)
 
-        let upperArm = try AvatarMeshes.upperArm(jersey: j).meshResource()
-        for _ in 0..<2 {
-            let thigh = ModelEntity(mesh: shared.thigh, materials: mats)
-            let shin = ModelEntity(mesh: shared.shin, materials: mats)
-            let knee = ModelEntity(mesh: shared.knee, materials: mats)
+        for side: Float in [-1, 1] {
+            let thigh = ModelEntity(mesh: skin.thigh, materials: mats)
+            let shin = ModelEntity(mesh: skin.shin, materials: mats)
+            let knee = ModelEntity(mesh: skin.knee, materials: mats)
             let foot = ModelEntity(mesh: shared.shoe, materials: mats)
             for e in [thigh, shin, knee, foot] { bikeBody.addChild(e) }
             legs.append((thigh, shin, knee, foot))
-            let upper = ModelEntity(mesh: upperArm, materials: mats)
-            let fore = ModelEntity(mesh: shared.forearm, materials: mats)
-            let elbow = ModelEntity(mesh: shared.elbow, materials: mats)
+            let upper = ModelEntity(mesh: try AvatarMeshes.upperArm(kit: kit, side: side).meshResource(), materials: mats)
+            let fore = ModelEntity(mesh: skin.forearm, materials: mats)
+            let elbow = ModelEntity(mesh: skin.elbow, materials: mats)
             let hand = ModelEntity(mesh: shared.hand, materials: mats)
             for e in [upper, fore, elbow, hand] { bikeBody.addChild(e) }
             arms.append((upper, fore, elbow, hand))

@@ -679,9 +679,10 @@ public final class RideEngine {
     }
 
     /// Payload this rider broadcasts.
-    public func broadcastState(id: String) -> RemoteRiderState {
+    public func broadcastState(id: String, look: RiderLook? = nil) -> RemoteRiderState {
         RemoteRiderState(id: id, name: config.rider.name, jersey: config.rider.jerseyColorIndex, heightCm: config.rider.heightCm,
-                         routeId: route.id, distance: distance, speed: speed, power: power3s, wattsPerKg: wattsPerKg, cadence: cadence)
+                         routeId: route.id, distance: distance, speed: speed, power: power3s, wattsPerKg: wattsPerKg, cadence: cadence,
+                         look: look)
     }
 
     /// Packages the ride for saving and export.
