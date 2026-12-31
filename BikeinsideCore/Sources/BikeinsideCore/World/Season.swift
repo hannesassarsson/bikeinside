@@ -124,7 +124,7 @@ public enum SeasonPainter {
         for k in 0..<m.vertexCount where SurfaceKind.kind(of: m.tags[k]) == .leaves {
             let c = m.colors[k]
             let lum = (c.x + c.y + c.z) / 3 / 0.40
-            m.colors[k] = target * min(max(lum, 0.7), 1.25)
+            m.colors[k] = target * min(max(lum, 0.5), 1.25)
         }
         return m
     }

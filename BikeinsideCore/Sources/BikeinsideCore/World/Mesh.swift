@@ -12,6 +12,8 @@ public struct Mesh: Sendable {
     /// Per-vertex surface tag (`SurfaceKind` in the top 3 bits, wind sway
     /// 0–31 in the low 5). Uploaded as vertex-colour alpha for the shaders.
     public var tags: [UInt8] = []
+    /// Texture coordinates (origin top left), only on foliage; empty otherwise.
+    public var uvs: [SIMD2<Float>] = []
     public var indices: [UInt32] = []
     /// Tag given to vertices added from now on.
     public var currentTag: UInt8 = 0
@@ -74,6 +76,7 @@ public struct Mesh: Sendable {
             colors.append(m.colors[k] * tint)
             tags.append(k < m.tags.count ? m.tags[k] : m.currentTag)
         }
+        uvs.append(contentsOf: m.uvs)
         indices.append(contentsOf: m.indices.map { $0 + base })
     }
 

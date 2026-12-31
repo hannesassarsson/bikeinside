@@ -12,7 +12,8 @@ let package = Package(
         .library(name: "BikeinsideCore", targets: ["BikeinsideCore"]),
     ],
     targets: [
-        .target(name: "BikeinsideCore", resources: [.copy("Resources/models.bin"), .copy("Resources/rider.bin"), .copy("Resources/bike.bin")]),
+        .target(name: "BikeinsideCore", resources: [.copy("Resources/models.bin"), .copy("Resources/rider.bin"), .copy("Resources/bike.bin"),
+                                                      .copy("Resources/nature.bin"), .copy("Resources/foliage.png")]),
         .testTarget(name: "BikeinsideCoreTests", dependencies: ["BikeinsideCore"]),
     ]
 )

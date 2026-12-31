@@ -72,6 +72,8 @@ final class WorldScene {
         root.addChild(ibl)
         // Sky texture and image-based light are created asynchronously.
         if let skyImage {
+            // the ground, not more sky, lights things from below
+            let lightImage = atmosphere.skyImage(seed: route.seed, width: 512, ground: atmosphere.groundLight(geometry.season)) ?? skyImage
             let sky = skyEntity, exponent = Atmosphere.forTheme(route.theme).ambientExponent
             Task { @MainActor in
                 if let tex = try? await TextureResource(image: skyImage, options: .init(semantic: .color)) {
@@ -80,7 +82,7 @@ final class WorldScene {
                     m.faceCulling = .front
                     sky.model?.materials = [m]
                 }
-                if let env = try? await EnvironmentResource(equirectangular: skyImage) {
+                if let env = try? await EnvironmentResource(equirectangular: lightImage) {
                     ibl.components.set(ImageBasedLightComponent(source: .single(env), intensityExponent: exponent))
                 }
             }
@@ -96,6 +98,7 @@ final class WorldScene {
         }
         for c in geometry.terrainChunks { try add(c.mesh, material: materials.ground, shadows: false) }
         for c in geometry.sceneryChunks { try add(c.mesh, material: materials.ground, shadows: true) }
+        for c in geometry.foliageChunks { try add(c.mesh, material: materials.foliage, shadows: true) }
         try add(geometry.road, material: materials.ground, shadows: false)
         if !geometry.cuttings.isEmpty { try add(geometry.cuttings, material: materials.ground, shadows: true) }
         try add(geometry.arches, material: materials.ground, shadows: true)

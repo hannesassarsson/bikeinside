@@ -60,7 +60,7 @@ import Testing
         #expect(brightness(winter) > brightness(summer) + 0.3) // snow
         // bare birches: no leaf triangles left in winter, but plenty in summer
         func leafTriangles(_ w: WorldGeometry) -> Int {
-            w.sceneryChunks.reduce(0) { acc, c in
+            (w.sceneryChunks + w.foliageChunks).reduce(0) { acc, c in
                 var k = 0, t = 0
                 while k + 2 < c.mesh.indices.count {
                     if SurfaceKind.kind(of: c.mesh.tags[Int(c.mesh.indices[k])]) == .leaves { t += 1 }
@@ -72,7 +72,7 @@ import Testing
         #expect(leafTriangles(summer) > 1000)
         #expect(leafTriangles(winter) == 0)
         // autumn leaves are warm (red > green) somewhere
-        let warm = autumn.sceneryChunks.contains { c in
+        let warm = (autumn.sceneryChunks + autumn.foliageChunks).contains { c in
             c.mesh.colors.indices.contains { SurfaceKind.kind(of: c.mesh.tags[$0]) == .leaves && c.mesh.colors[$0].x > c.mesh.colors[$0].y * 1.4 }
         }
         #expect(warm)
@@ -147,6 +147,25 @@ import Testing
         #expect(abs(b.min.x - 10) < 1e-4 && abs(b.max.x - 13) < 1e-4)
     }
 
+    @Test func foliageHasEverySpeciesAtEveryDistance() throws {
+        let f = try #require(FoliageModel.shared)
+        #expect(FoliageModel.atlasURL != nil)
+        #expect(FoliageModel.parse([1, 2, 3]) == nil)
+        for season in Season.allCases {
+            let n = NatureSet.make(season: season)
+            for t in [n.spruce, n.pine, n.birch, n.broadleaf] {
+                #expect(t.near.allSatisfy { !$0.uvs.isEmpty && $0.triangleCount < 1000 && abs($0.bounds.min.y) < 2 && $0.bounds.max.y > 9 })
+                #expect(t.far.allSatisfy { $0.vertexCount <= 40 })
+            }
+        }
+        for m in f.meshes.values {
+            #expect(m.uvs.count == m.vertexCount && m.uvs.allSatisfy { $0.x >= 0 && $0.x <= 1 && $0.y >= 0 && $0.y <= 1 })
+            #expect(m.normals.allSatisfy { abs(($0 * $0).sum() - 1) < 0.01 })
+        }
+        // without the models the procedural plants still fill every slot
+        #expect(!NatureSet.make(season: .summer, foliage: nil).grass.isEmpty)
+    }
+
     @Test func prototypeBudgets() {
         // keep vertex counts small – these are instanced tens of thousands of times
         #expect(Primitives.spruce(detail: true).vertexCount <= 80)
@@ -164,7 +183,7 @@ import Testing
         #expect(world.road.tags.count == world.road.vertexCount)
         #expect(world.road.tags.contains { SurfaceKind.kind(of: $0) == .asphalt || SurfaceKind.kind(of: $0) == .gravel })
         let elapsed = Date().timeIntervalSince(t0)
-        let sceneryVerts = world.sceneryChunks.reduce(0) { $0 + $1.mesh.vertexCount }
+        let sceneryVerts = (world.sceneryChunks + world.foliageChunks).reduce(0) { $0 + $1.mesh.vertexCount }
         let terrainVerts = world.terrainChunks.reduce(0) { $0 + $1.mesh.vertexCount }
         print("[world] \(route.name): \(String(format: "%.2f", elapsed)) s, grid \(world.terrain.cols)x\(world.terrain.rows), trees \(world.stats.trees), rocks \(world.stats.rocks), houses \(world.stats.houses), cover \(world.stats.groundCover), tris \(world.stats.triangles), terrainVerts \(terrainVerts), sceneryVerts \(sceneryVerts), chunks \(world.terrainChunks.count)/\(world.sceneryChunks.count)")
 
@@ -203,12 +222,13 @@ import Testing
         }
         #expect(world.stats.trees > 2000)
         #expect(world.stats.houses > 5)
-        // ~28 bytes per vertex: 3.6M ≈ 100 MB on the high preset (model trees, grass, flowers, props)
+        // ~36 bytes per vertex: 3.6M ≈ 130 MB on the high preset (model trees, grass, flowers, props)
         #expect(sceneryVerts < 3_600_000, "scenery too heavy")
         #expect(!world.road.isEmpty && !world.arches.isEmpty)
         // all indices in range
-        for chunk in world.terrainChunks + world.sceneryChunks {
+        for chunk in world.terrainChunks + world.sceneryChunks + world.foliageChunks {
             #expect(chunk.mesh.indices.allSatisfy { Int($0) < chunk.mesh.vertexCount })
+            #expect(chunk.mesh.uvs.isEmpty || chunk.mesh.uvs.count == chunk.mesh.vertexCount)
             #expect(chunk.mesh.positions.allSatisfy { $0.x.isFinite && $0.y.isFinite && $0.z.isFinite })
         }
         // road faces up

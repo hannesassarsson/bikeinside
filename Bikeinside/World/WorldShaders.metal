@@ -24,11 +24,16 @@ constant int kLeaves = 5;
 constant int kGrass = 6;
 constant int kGlow = 7;
 
+// Integer hash: float tricks lose their precision a few kilometres from the origin,
+// which showed up as streaks on the road.
 float hash21(float2 p)
 {
-    p = fract(p * float2(123.34, 456.21));
-    p += dot(p, p + 45.32);
-    return fract(p.x * p.y);
+    uint2 q = uint2(int2(floor(p)));
+    uint h = q.x * 0x9E3779B1u ^ q.y * 0x85EBCA77u;
+    h ^= h >> 15; h *= 0x2C1B3C6Du;
+    h ^= h >> 12; h *= 0x297A2D39u;
+    h ^= h >> 15;
+    return float(h & 0xFFFFFFu) / 16777215.0;
 }
 
 // Value noise in 0…1.
@@ -47,6 +52,23 @@ float vnoise(float2 p)
 float fbm3(float2 p)
 {
     return vnoise(p) * 0.55 + vnoise(p * 2.03 + 17.1) * 0.3 + vnoise(p * 4.11 - 9.7) * 0.15;
+}
+
+// Stones: distance to the nearest point of a jittered grid (x) and that stone's own random value (y).
+float2 stones(float2 p)
+{
+    float2 i = floor(p), f = fract(p);
+    float best = 8.0, id = 0.0;
+    for (int y = -1; y <= 1; y++) {
+        for (int x = -1; x <= 1; x++) {
+            float2 c = float2(x, y);
+            float r = hash21(i + c);
+            float2 q = c + 0.5 + 0.38 * float2(cos(r * 6.283), sin(r * 6.283)) - f;
+            float d = dot(q, q);
+            if (d < best) { best = d; id = r; }
+        }
+    }
+    return float2(sqrt(best), id);
 }
 
 int tagOf(float alpha) { return int(alpha * 255.0 + 0.5); }
@@ -96,17 +118,37 @@ static void bikeinsideShade(realitykit::surface_parameters params, half roughnes
         emissive += float3(1.0, 0.97, 0.9) * sparkle * day * 1.6;
         if (wet) { rough = 0.35; }
     } else if (kind == kTerrain) {
-        float m = fbm3(xz * 0.9) - 0.5;      // patches of grass / soil
-        float g = vnoise(xz * 6.0) - 0.5;    // blade-level grain
-        base *= 1.0 + (m * 0.28 + g * 0.18) * near;
+        // drifts of drier and lusher ground, clumps, then single blades close by
+        float dry = fbm3(xz * 0.045 + 31.0) + 0.5 * (fbm3(xz * 0.31) - 0.5);
+        float clump = fbm3(xz * 1.3) - 0.5;
+        float close = 1.0 - smoothstep(8.0, 45.0, d);
+        float blade = vnoise(float2(xz.x * 23.0 + xz.y * 7.0, xz.y * 19.0 - xz.x * 5.0)) - 0.5;
+        float mid = vnoise(xz * 5.0) - 0.5;
+        float lush = smoothstep(0.02, 0.10, base.g - base.b); // not on snow, rock or sand
+        base *= mix(float3(1.0), mix(float3(0.80, 0.92, 0.78), float3(1.28, 1.08, 0.86), smoothstep(0.3, 0.75, dry)), lush);
+        base *= 1.0 + (clump * 0.55 + mid * 0.30) * near * mix(0.35, 1.0, lush) + blade * 0.6 * close * mix(0.3, 1.0, lush);
         // steep slopes (already rock-coloured) get coarse cracks and lumps
         float steep = smoothstep(0.85, 0.65, n.y);
         base *= 1.0 + steep * (vnoise(float2(xz.x + xz.y, world.y) * 1.7) - 0.5) * 0.35 * near;
         if (wet) { base *= 0.85; rough = 0.7; }
     } else if (kind == kAsphalt) {
-        float grain = vnoise(xz * 11.0) - 0.5;
-        float patchy = fbm3(xz * 0.25) - 0.5;
-        base *= 1.0 + (grain * 0.22 + patchy * 0.18) * near;
+        bool paint = luminance(base) > 0.35;
+        float close = 1.0 - smoothstep(5.0, 28.0, d);
+        float patchy = fbm3(xz * 0.21) - 0.5;
+        // stone chippings in the tar
+        float2 chip = stones(xz * 55.0);
+        float speck = (chip.y - 0.5) * smoothstep(0.55, 0.25, chip.x);
+        if (paint) {
+            // worn thin in places
+            float wear = smoothstep(0.52, 0.72, fbm3(xz * 3.1) * 0.7 + chip.y * 0.3 * close + 0.15 * (1.0 - close));
+            base = mix(base * 0.86, float3(0.09), wear * 0.55 * near);
+        } else {
+            base *= 1.0 + patchy * 0.40 * near + speck * 0.95 * close;
+            // hairline cracks, sealed with darker tar here and there
+            float line = abs(vnoise(xz * 0.55 + 2.3 * vnoise(xz * 1.9)) - 0.5);
+            float crack = (1.0 - smoothstep(0.004, 0.016, line)) * smoothstep(0.52, 0.66, fbm3(xz * 0.11 + 9.0));
+            base *= 1.0 - 0.55 * crack * (1.0 - smoothstep(12.0, 60.0, d));
+        }
         rough = 0.82;
         spec = 0.3;
         if (wet) {
@@ -116,9 +158,12 @@ static void bikeinsideShade(realitykit::surface_parameters params, half roughnes
             spec = 0.9;
         }
     } else if (kind == kGravel) {
-        float grain = vnoise(xz * 7.0) - 0.5;
-        float pebbles = smoothstep(0.62, 0.8, vnoise(xz * 19.0));
-        base *= 1.0 + (grain * 0.3 + pebbles * 0.25) * near;
+        float close = 1.0 - smoothstep(5.0, 30.0, d);
+        float2 small = stones(xz * 30.0), large = stones(xz * 11.0);
+        float gaps = smoothstep(0.35, 0.62, small.x);
+        base *= 1.0 + (fbm3(xz * 0.7) - 0.5) * 0.40 * near;
+        base *= 1.0 + ((small.y - 0.5) * 0.7 - gaps * 0.35) * close;
+        base = mix(base, base * (0.8 + 0.9 * large.y), step(0.72, large.y) * smoothstep(0.42, 0.30, large.x) * close);
         if (wet) {
             float puddle = smoothstep(0.6, 0.72, fbm3(xz * 0.5 - 7.0));
             base *= mix(0.68, 0.45, puddle);
@@ -222,16 +267,80 @@ void bikeinsideGear(realitykit::surface_parameters params)
     params.surface().set_clearcoat_roughness(0.08h);
 }
 
+// Leaves, needles, grass and trunks. The atlas holds how light each leaf is (upper half)
+// and its outline (lower half); the colour itself is in the vertices so seasons can change it.
+// Trunks point at the atlas's very corner, which means "solid".
+[[visible]]
+void bikeinsideFoliage(realitykit::surface_parameters params)
+{
+    constexpr sampler s(filter::linear, mip_filter::linear, address::clamp_to_edge, max_anisotropy(4), lod_clamp(0.0, 4.0));
+    constexpr float kMean = 0.35;     // MEAN in build_nature.py
+
+    float2 uv = params.geometry().uv0();
+    float4 vc = float4(params.geometry().color());
+    float3 base = pow(max(vc.rgb, float3(0.0)), float3(2.2));
+    int kind = tagOf(vc.a) >> 5;
+    bool solid = max(uv.x, uv.y) < 0.0005;
+
+    float3 world = params.geometry().world_position();
+    float3 view = (params.uniforms().world_to_view() * float4(world, 1.0)).xyz;
+    float d = length(view);
+
+    auto atlas = params.textures().custom();
+    float2 at = float2(uv.x, uv.y * 0.5);
+    float3 leaf = float3(atlas.sample(s, at).rgb) / kMean;
+    float alpha = float(atlas.sample(s, at + float2(0.0, 0.5)).r);
+    // smaller copies of the outline lose thin needles; give them back so trees keep their body
+    alpha *= 1.0 + 0.22 * clamp(float(atlas.calculate_clamped_lod(s, at)), 0.0, 4.0);
+    if (solid) {
+        leaf = float3(1.0);
+    } else if (alpha < 0.45) {
+        discard_fragment();
+    }
+    alpha = 1.0;
+    params.surface().set_opacity(half(alpha));
+
+    float4 fog = params.uniforms().custom_parameter();
+    bool wet = fog.w < 0.0;
+    float fogEnd = abs(fog.w);
+    float near = 1.0 - smoothstep(30.0, 260.0, d);
+
+    base = min(base * leaf, float3(0.92));
+    float rough = 0.78, spec = 0.18;
+    float3 through = float3(0.0);
+    if (solid) {
+        // bark: streaks along the trunk
+        float bark = vnoise(float2((world.x + world.z) * 9.0, world.y * 2.2)) - 0.5;
+        base *= 1.0 + bark * 0.5 * near;
+        rough = 0.92;
+    } else if (kind != kGeneric) {
+        float v = vnoise(world.xz * 0.6 + world.y * 0.35) - 0.5;
+        base *= 1.0 + v * 0.28 * near;
+        // daylight soaking through the leaves
+        through = base * float3(1.10, 1.15, 0.60) * fog.rgb * (kind == kNeedles ? 0.05 : 0.14);
+        spec = kind == kLeaves ? 0.28 : 0.18;
+        if (wet) { base *= 0.88; rough = 0.45; spec = 0.5; }
+    }
+
+    float f = smoothstep(fogEnd * 0.15, fogEnd, d);
+    float hf = clamp(f * (2.0 - f), 0.0, 1.0);
+    params.surface().set_base_color(half3(base * (1.0 - hf)));
+    params.surface().set_emissive_color(half3(fog.rgb * hf + through * (1.0 - hf)));
+    params.surface().set_roughness(half(rough));
+    params.surface().set_metallic(0.0h);
+    params.surface().set_specular(half(spec * (1.0 - hf)));
+}
+
 // Wind: vertices tagged with a sway amount bend with gusts. Phase varies over
 // the world so neighbouring trees don't move in lock-step.
-[[visible]]
-void bikeinsideWind(realitykit::geometry_parameters params)
+static void bikeinsideSway(realitykit::geometry_parameters params, bool foliage)
 {
     float4 vc = float4(params.geometry().color());
     int tag = int(vc.a * 255.0 + 0.5);
     float sway = float(tag & 31) / 31.0;
     if (sway <= 0.0) { return; }
     int kind = tag >> 5;
+    if (foliage && kind == kGeneric) { kind = kLeaves; } // trunks move with their crowns
     float4 fog = params.uniforms().custom_parameter();
     float strength = fog.w < 0.0 ? 1.8 : 1.0;
     float t = params.uniforms().time();
@@ -247,3 +356,9 @@ void bikeinsideWind(realitykit::geometry_parameters params)
     float3 offset = windDir * amp * (0.55 + 0.45 * s) + side * amp * (flutter + 0.25 * s * (kind == kGeneric ? 1.0 : 0.3));
     params.geometry().set_model_position_offset(offset);
 }
+
+[[visible]]
+void bikeinsideWind(realitykit::geometry_parameters params) { bikeinsideSway(params, false); }
+
+[[visible]]
+void bikeinsideFoliageWind(realitykit::geometry_parameters params) { bikeinsideSway(params, true); }

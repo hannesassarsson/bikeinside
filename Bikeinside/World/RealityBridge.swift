@@ -18,16 +18,30 @@ enum RenderError: LocalizedError {
 extension Mesh {
     /// Uploads to a RealityKit mesh: position, normal and vertex colour (RGBA8).
     /// The alpha byte carries the surface tag (kind + wind sway) for the shaders.
+    /// Foliage (meshes with UVs) also gets texture coordinates and both sides of every
+    /// card, sharing vertices so front and back are lit alike.
     @MainActor
     func meshResource() throws -> MeshResource {
         let n = positions.count
-        let stride = 28
+        let uvs = self.uvs
+        let textured = uvs.count == n && n > 0
+        let stride = textured ? 36 : 28
+        var indices = self.indices
+        if textured {
+            indices.reserveCapacity(indices.count * 2)
+            for t in Swift.stride(from: 0, to: self.indices.count - 2, by: 3) {
+                indices.append(self.indices[t])
+                indices.append(self.indices[t + 2])
+                indices.append(self.indices[t + 1])
+            }
+        }
         var desc = LowLevelMesh.Descriptor()
         desc.vertexAttributes = [
             LowLevelMesh.Attribute(semantic: .position, format: .float3, offset: 0),
             LowLevelMesh.Attribute(semantic: .normal, format: .float3, offset: 12),
             LowLevelMesh.Attribute(semantic: .color, format: .uchar4Normalized, offset: 24),
         ]
+        if textured { desc.vertexAttributes.append(LowLevelMesh.Attribute(semantic: .uv0, format: .float2, offset: 28)) }
         desc.vertexLayouts = [LowLevelMesh.Layout(bufferIndex: 0, bufferStride: stride)]
         desc.vertexCapacity = n
         desc.indexCapacity = indices.count
@@ -50,9 +64,12 @@ extension Mesh {
                 base.storeBytes(of: byte(c.y), toByteOffset: o + 25, as: UInt8.self)
                 base.storeBytes(of: byte(c.z), toByteOffset: o + 26, as: UInt8.self)
                 base.storeBytes(of: i < tags.count ? tags[i] : 0, toByteOffset: o + 27, as: UInt8.self)
+                if textured {
+                    base.storeBytes(of: uvs[i].x, toByteOffset: o + 28, as: Float.self)
+                    base.storeBytes(of: uvs[i].y, toByteOffset: o + 32, as: Float.self)
+                }
             }
         }
-        let indices = self.indices
         ll.withUnsafeMutableIndices { raw in
             indices.withUnsafeBytes { src in raw.copyMemory(from: src) }
         }
@@ -72,6 +89,8 @@ struct WorldMaterials {
     let water: CustomMaterial
     /// Riders and bikes: the vertex alpha is a `GearSurface` (cloth, skin, paint, carbon, metal …).
     let gear: CustomMaterial
+    /// Leaves, needles and grass cut out of the leaf atlas.
+    let foliage: CustomMaterial
     /// Same shading with much lighter haze, for the distant mountain ring.
     let distant: CustomMaterial
 
@@ -92,6 +111,15 @@ struct WorldMaterials {
         var r = try CustomMaterial(surfaceShader: CustomMaterial.SurfaceShader(named: "bikeinsideGear", in: library), lightingModel: .clearcoat)
         r.custom.value = fog
         gear = r
+        var f = try CustomMaterial(surfaceShader: CustomMaterial.SurfaceShader(named: "bikeinsideFoliage", in: library),
+                                   geometryModifier: CustomMaterial.GeometryModifier(named: "bikeinsideFoliageWind", in: library), lightingModel: .lit)
+        f.custom.value = fog
+        if let url = FoliageModel.atlasURL {
+            let atlas = try TextureResource.load(contentsOf: url, withName: nil, options: .init(semantic: .color, mipmapsMode: .allocateAndGenerateAll))
+            f.custom.texture = .init(atlas)
+        }
+        f.opacityThreshold = 0.5
+        foliage = f
         var d = g
         d.custom.value = SIMD4<Float>(fogColor.x, fogColor.y, fogColor.z, max(fogEnd * 3.2, 9000)) // never wet
         distant = d

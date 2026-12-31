@@ -21,22 +21,22 @@ struct Atmosphere {
             return Atmosphere(
                 zenith: SIMD3(0.22, 0.45, 0.82), horizon: SIMD3(0.74, 0.83, 0.91),
                 sunDirection: SIMD3(-0.45, -0.78, -0.35), sunColor: NSColor(calibratedRed: 1, green: 0.96, blue: 0.88, alpha: 1),
-                sunIntensity: 9000, ambientExponent: 1.0, fogEnd: 1500, cloudiness: 0.45)
+                sunIntensity: 13000, ambientExponent: 0.75, fogEnd: 1500, cloudiness: 0.45)
         case .lake:
             return Atmosphere(
                 zenith: SIMD3(0.28, 0.42, 0.75), horizon: SIMD3(0.95, 0.80, 0.64),
                 sunDirection: SIMD3(0.55, -0.42, -0.6), sunColor: NSColor(calibratedRed: 1, green: 0.84, blue: 0.66, alpha: 1),
-                sunIntensity: 8000, ambientExponent: 0.9, fogEnd: 2000, cloudiness: 0.3)
+                sunIntensity: 11500, ambientExponent: 0.65, fogEnd: 2000, cloudiness: 0.3)
         case .coast:
             return Atmosphere(
                 zenith: SIMD3(0.20, 0.46, 0.86), horizon: SIMD3(0.80, 0.88, 0.95),
                 sunDirection: SIMD3(0.35, -0.6, -0.7), sunColor: NSColor(calibratedRed: 1, green: 0.97, blue: 0.90, alpha: 1),
-                sunIntensity: 10500, ambientExponent: 1.0, fogEnd: 2600, cloudiness: 0.35)
+                sunIntensity: 14500, ambientExponent: 0.75, fogEnd: 2600, cloudiness: 0.35)
         case .mountain:
             return Atmosphere(
                 zenith: SIMD3(0.12, 0.32, 0.72), horizon: SIMD3(0.72, 0.81, 0.92),
                 sunDirection: SIMD3(-0.3, -0.7, 0.55), sunColor: NSColor(calibratedRed: 1, green: 0.97, blue: 0.92, alpha: 1),
-                sunIntensity: 10000, ambientExponent: 1.0, fogEnd: 3200, cloudiness: 0.25)
+                sunIntensity: 14000, ambientExponent: 0.75, fogEnd: 3200, cloudiness: 0.25)
         }
     }
 
@@ -130,8 +130,15 @@ struct Atmosphere {
         SIMD3(Float(pow(horizon.x, 2.2)), Float(pow(horizon.y, 2.2)), Float(pow(horizon.z, 2.2)))
     }
 
+    /// Light bounced up from grass and forest, or from snow.
+    func groundLight(_ season: Season) -> SIMD3<Double> {
+        let c = season == .winter ? SIMD3(0.92, 0.94, 0.97) : SIMD3(0.42, 0.43, 0.30)
+        return SIMD3(c.x * horizon.x, c.y * horizon.y, c.z * horizon.z)
+    }
+
     /// Equirectangular sky (2:1) with a vertical gradient and soft procedural clouds.
-    func skyImage(seed: UInt64, width w: Int = 1024) -> CGImage? {
+    /// The lower half is haze, or `ground` when the image is used as a light source.
+    func skyImage(seed: UInt64, width w: Int = 1024, ground: SIMD3<Double>? = nil) -> CGImage? {
         let h = w / 2
         var pixels = [UInt8](repeating: 255, count: w * h * 4)
         let noise = ValueNoise2D(seed: seed)
@@ -142,7 +149,7 @@ struct Atmosphere {
         for y in 0..<h {
             let elev = (0.5 - (Double(y) + 0.5) / Double(h)) * .pi // +π/2 top … −π/2 bottom
             let up = max(sin(elev), 0)
-            let base: SIMD3<Double> = elev >= 0 ? horizon + (zenith - horizon) * pow(up, 0.45) : horizon * 0.98
+            let base: SIMD3<Double> = elev >= 0 ? horizon + (zenith - horizon) * pow(up, 0.45) : horizon * 0.98 + ((ground ?? horizon * 0.98) - horizon * 0.98) * Interp.smoothstep(0, 0.12, -elev)
             for x in 0..<w {
                 var c = base
                 if elev > 0.02 && cloudiness > 0 {

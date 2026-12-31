@@ -483,9 +483,9 @@ public struct Terrain: Sendable {
     func surfaceColor(node: Int, position p: Vec3, normal n: Float3, tint: ValueNoise2D) -> Float3 {
         let d = Double(roadDistance[node])
         let v = tint.fbm(p.x / 90, p.z / 90, octaves: 3) // -1...1
-        let meadow = Float3(0.45, 0.56, 0.28) // softer, less neon greens for a calmer Nordic look
-        let grass = Float3(0.31, 0.46, 0.21)
-        let forestFloor = Float3(0.21, 0.31, 0.16)
+        let meadow = Float3(0.43, 0.49, 0.27) // softer, less neon greens for a calmer Nordic look
+        let grass = Float3(0.32, 0.41, 0.20)
+        let forestFloor = Float3(0.23, 0.27, 0.15)
         let rock = Float3(0.44, 0.42, 0.39)
         let heath = Float3(0.46, 0.43, 0.28)
         let snow = Float3(0.94, 0.95, 0.97)
