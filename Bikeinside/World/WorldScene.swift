@@ -93,8 +93,16 @@ final class WorldScene {
                     m.faceCulling = .front
                     sky.model?.materials = [m]
                 }
-                if let env = try? await EnvironmentResource(equirectangular: lightImage) {
-                    ibl.components.set(ImageBasedLightComponent(source: .single(env), intensityExponent: exponent))
+                // now and then this fails the first time, and the world would lose the light from its sky
+                for attempt in 1...4 {
+                    do {
+                        let env = try await EnvironmentResource(equirectangular: lightImage)
+                        ibl.components.set(ImageBasedLightComponent(source: .single(env), intensityExponent: exponent))
+                        break
+                    } catch {
+                        print("[world] sky light failed (\(attempt)): \(error)")
+                        try? await Task.sleep(for: .seconds(1))
+                    }
                 }
             }
         }

@@ -132,7 +132,7 @@ RoadLook roadSurface(float2 rc, float2 xz, float2 px, float3 base, bool paint, b
     float m = tone * (1.0 + blotch * 0.42 + mottle * 0.13 * seen(0.22, pixel) + grain * 0.22 * seen(0.06, pixel));
     m *= 1.0 + track * (0.13 * age + 0.02) * (0.6 + 0.8 * vnoise(float2(u * 3.0, v * 0.4)));
     m *= 1.0 - oil * 0.16;
-    float gloss = track * 0.10;
+    float gloss = track * 0.03;
 
     // patches: squares cut out and filled with new asphalt, with a sealed edge
     float sideOf = u > 0.0 ? 1.0 : 0.0;
@@ -217,7 +217,7 @@ RoadLook roadSurface(float2 rc, float2 xz, float2 px, float3 base, bool paint, b
     }
 
     float3 colour = base * m * tint;
-    float rough = 0.90 - gloss, spec = 0.07;
+    float rough = 0.98 - gloss, spec = 0.04;
     colour = mix(colour, float3(0.010, 0.010, 0.011), tar * 0.85);
     rough = mix(rough, 0.55, tar);
 
@@ -229,7 +229,7 @@ RoadLook roadSurface(float2 rc, float2 xz, float2 px, float3 base, bool paint, b
         float3 coat = base * grime * mix(1.0, 0.90 + 0.16 * bare, close);
         coat *= 1.0 - 0.60 * max(dark, crossSeam);
         colour = mix(coat, float3(0.055, 0.053, 0.050) * m, gone);
-        rough = 0.80;
+        rough = 0.92;
     } else {
         // grit blown and washed in from the shoulder leaves a ragged edge
         float rag = (vnoise(rc * float2(2.0, 0.9) + 60.0) - 0.5) * 0.30 + (vnoise(rc * 5.5) - 0.5) * 0.16 + (vnoise(xz * 21.0) - 0.5) * 0.12 * seen(0.05, pixel);
@@ -269,7 +269,7 @@ float3 sunFrom(float fogEnd)
 // The lit material adds a white sheen on rough surfaces seen against a low sun, whatever the
 // specular setting, which bleaches grass and leaves. This works out that sheen (microfacet
 // reflection at full roughness) and takes it off the colour beforehand.
-float3 unbleached(float3 base, float3 n, float3 nView, float3 toEye, float4x4 toView, float fogEnd)
+float3 unbleached(float3 base, float3 n, float3 nView, float3 toEye, float4x4 toView, float fogEnd, float keep)
 {
     float3 sun = sunFrom(fogEnd);
     float nl = dot(n, sun);
@@ -278,12 +278,22 @@ float3 unbleached(float3 base, float3 n, float3 nView, float3 toEye, float4x4 to
     float nv = max(abs(dot(nView, toEye)), 0.02);
     float vh = clamp(dot(toEye, normalize(l + toEye)), 0.0, 1.0);
     float sheen = 0.5 / (nl + nv) * pow(1.0 - vh, 5.0);
-    return max(base - 0.9 * sheen, base * 0.5);
+    return max(base - sheen, base * keep);
+}
+
+float luminance(float3 c) { return dot(c, float3(0.2126, 0.7152, 0.0722)); }
+
+// How much of the daylight from the sky the shaders add themselves instead of the image-based light,
+// which is so blue that it turns grass grey, and which mirrors the sky in rough ground far away.
+float ownSkylight(float skyLum) { return 0.8 * smoothstep(0.22, 0.5, skyLum); }
+
+float3 skylight(float3 base, float3 sky, float up)
+{
+    float l = luminance(sky);
+    return base * mix(sky, l * float3(0.95, 1.0, 1.08), 0.6) * 1.2 * (0.7 + 0.3 * up);
 }
 
 int tagOf(float alpha) { return int(alpha * 255.0 + 0.5); }
-
-float luminance(float3 c) { return dot(c, float3(0.2126, 0.7152, 0.0722)); }
 
 } // namespace
 
@@ -401,26 +411,21 @@ static void bikeinsideShade(realitykit::surface_parameters params, half roughnes
         rough = min(rough, 0.45);
     }
 
-    if (!water && !wet && !probe && kind != kAsphalt && kind != kGlow) {
-        base = unbleached(base, n, nView, -view / max(d, 1e-3), params.uniforms().world_to_view(), fogEnd);
+    if (!water && !wet && kind != kGlow) {
+        // CI only: the same view in strips, to compare: 0 as shipped, 1 image-based light alone, 2 sheen left,
+        // 3 more and 4 less skylight, 5 neither correction
+        int strip = probe ? int(floor((view.x / max(-view.z, 0.1) + 1.2) * 6.0)) % 6 : 0;
+        float own = strip == 1 || strip == 5 ? 0.0 : ownSkylight(skyLum);
+        emissive += skylight(base, fog.rgb, n.y) * own * (strip == 3 ? 1.5 : strip == 4 ? 0.6 : 1.0);
+        params.surface().set_ambient_occlusion(half(1.0 - own));
+        if (strip != 2 && strip != 5) {
+            base = unbleached(base, n, nView, -view / max(d, 1e-3), params.uniforms().world_to_view(), fogEnd, kind == kAsphalt ? 0.3 : 0.1);
+        }
     }
     float f = smoothstep(fogEnd * 0.15, fogEnd, d);
     f = f * (2.0 - f); // ease out: thicker haze towards the horizon
     float hf = clamp(f, 0.0, 1.0);
 
-    if (probe) {
-        // CI only: the same view in strips, to see what the lit material really does with the sheen
-        float3 toEye = -view / max(d, 1e-3), sun = sunFrom(fogEnd);
-        float3 l = normalize((params.uniforms().world_to_view() * float4(sun, 0.0)).xyz);
-        float vh = clamp(dot(toEye, normalize(l + toEye)), 0.0, 1.0);
-        float sheen = 0.5 / (max(dot(n, sun), 0.0) + max(facing, 0.02)) * pow(1.0 - vh, 5.0);
-        int strip = int(floor((view.x / max(-view.z, 0.1) + 1.2) * 6.0)) % 6;
-        if (strip == 1) { base = max(base - sheen, float3(0.0)); }
-        if (strip == 2) { base = base - sheen; }
-        if (strip == 3) { base = float3(0.0); spec = 0.0; }
-        if (strip == 4) { base = float3(0.0); spec = 0.0; params.surface().set_ambient_occlusion(0.0h); }
-        if (strip == 5) { rough = 0.6; spec = 0.0; }
-    }
     params.surface().set_base_color(half3(base * (1.0 - hf)));
     params.surface().set_emissive_color(half3(fog.rgb * hf + emissive * (1.0 - hf)));
     params.surface().set_roughness(half(rough));
@@ -678,7 +683,10 @@ void bikeinsideFoliage(realitykit::surface_parameters params)
         float3 n = normalize(params.geometry().normal());
         float3 nView = normalize((params.uniforms().world_to_view() * float4(n, 0.0)).xyz);
         rough = 1.0;
-        base = unbleached(base, n, nView, -view / max(d, 1e-3), params.uniforms().world_to_view(), fogEnd);
+        float own = ownSkylight(luminance(fog.rgb));
+        through += skylight(base, fog.rgb, n.y) * own;
+        params.surface().set_ambient_occlusion(half(1.0 - own));
+        base = unbleached(base, n, nView, -view / max(d, 1e-3), params.uniforms().world_to_view(), fogEnd, 0.1);
     }
 
     float f = smoothstep(fogEnd * 0.15, fogEnd, d);
