@@ -146,7 +146,7 @@ public enum WorldBuilder {
         var m = Mesh()
         let n = route.points.count
         let half = Float(Terrain.roadHalfWidth)
-        let asphalt = Float3(0.20, 0.20, 0.22)
+        let asphalt = Float3(0.30, 0.294, 0.284) // the shader does the rest: age, wheel tracks, stones, cracks
         let shoulder = Float3(0.40, 0.38, 0.34)
         let paint = Float3(0.92, 0.92, 0.88)
         let lift: Float = 0.06
@@ -161,16 +161,20 @@ public enum WorldBuilder {
             return (Float3(Float(p.x), Float(p.y) + lift, Float(p.z)), right)
         }
 
-        // Strips are built as smooth ribbons (shared vertices along the road).
+        // Strips are built as smooth ribbons (shared vertices along the road). The texture coordinates are
+        // metres right of the centre line and along the road; a loop gets its first row twice so they never jump back.
+        let rows = route.isLoop ? n + 1 : n
         func ribbon(from a: Float, to b: Float, dy: Float, color: Float3, to other: Float3? = nil, dashed: Bool = false, dropOuter: Float = 0) {
             let stride = route.isLoop ? n : n - 1
             var base = UInt32(m.vertexCount)
-            for i in 0..<n {
-                let f = frame(i)
+            for row in 0..<rows {
+                let f = frame(row % n)
                 let pa = f.p + f.side * a + Float3(0, dy - (a.magnitude > half ? dropOuter : 0), 0)
                 let pb = f.p + f.side * b + Float3(0, dy - (b.magnitude > half ? dropOuter : 0), 0)
                 m.addVertex(pa, normal: Float3(0, 1, 0), color: color)
                 m.addVertex(pb, normal: Float3(0, 1, 0), color: other ?? color)
+                let along = Float(Double(row) * route.spacing)
+                m.uvs.append(SIMD2(a, along)); m.uvs.append(SIMD2(b, along))
             }
             let dashPeriod = 12.0, dashLen = 3.0
             for i in 0..<stride {
@@ -180,7 +184,7 @@ public enum WorldBuilder {
                     // no centre line through the words and lines painted for segments
                     if marks.contains(where: { d > $0.from - 2.5 && d < $0.to + 4 }) { continue }
                 }
-                let j = (i + 1) % n
+                let j = i + 1
                 let a0 = base + UInt32(2 * i), b0 = a0 + 1
                 let a1 = base + UInt32(2 * j), b1 = a1 + 1
                 // ensure upward-facing winding regardless of which side a/b are on
@@ -209,11 +213,7 @@ public enum WorldBuilder {
             ribbon(from: half, to: half + 1.6, dy: -0.02, color: shoulder, dropOuter: 0.5)
             ribbon(from: -half - 1.6, to: -half, dy: -0.02, color: shoulder, dropOuter: 0.5)
             m.setKind(.asphalt)
-            // polished, slightly lighter wheel tracks in each lane; darker, coarser between them
-            let lane = half / 2, worn = asphalt * 1.22, fresh = asphalt * 0.92
-            let across: [(Float, Float3)] = [(-half, asphalt), (-lane - 0.75, worn), (-lane, fresh), (-lane + 0.75, worn), (0, fresh),
-                                             (lane - 0.75, worn), (lane, fresh), (lane + 0.75, worn), (half, asphalt)]
-            for (a, b) in zip(across, across.dropFirst()) { ribbon(from: a.0, to: b.0, dy: 0, color: a.1, to: b.1) }
+            ribbon(from: -half, to: half, dy: 0, color: asphalt)
             ribbon(from: half - 0.35, to: half - 0.2, dy: 0.012, color: paint)
             ribbon(from: -half + 0.2, to: -half + 0.35, dy: 0.012, color: paint)
             ribbon(from: -0.07, to: 0.07, dy: 0.012, color: paint, dashed: true)

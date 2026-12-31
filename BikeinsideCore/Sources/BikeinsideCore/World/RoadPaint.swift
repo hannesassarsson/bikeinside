@@ -128,6 +128,7 @@ public enum RoadPaint {
                     let right = Vec3(-s.heading.y, 0, s.heading.x)
                     let v = s.position + right * (p.1 + (q.1 - p.1) * t) + Vec3(0, 0.06 + lift, 0)
                     m.addVertex(Float3(Float(v.x), Float(v.y), Float(v.z)), normal: Float3(0, 1, 0), color: color)
+                    m.uvs.append(SIMD2(Float(p.1 + (q.1 - p.1) * t), Float(p.0 + (q.0 - p.0) * t)))
                 }
             }
             for k in 0..<UInt32(n) {

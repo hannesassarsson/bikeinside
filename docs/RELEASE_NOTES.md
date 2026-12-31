@@ -6,6 +6,7 @@ Första gången: Systeminställningar → Integritet och säkerhet → *Öppna �
 Kräver macOS 15 (Sequoia) eller senare och en smart trainer med Bluetooth (FTMS) – eller cykla med tangentbordet för att prova.
 
 ### Nytt
+- Ny asfalt: man ser stenarna i ytan, slitna hjulspår, skarvar, lagningar, frostsprickor med tjära, grus längs kanten och slitna linjer. I regn blir det pölar, på vintern saltgrått
 - Djurgården runt: den första banan på en riktig plats, byggd av kartdata. 8,6 km över Djurgårdsbron, förbi Nordiska museet, Vasamuseet och Gröna Lund, ut till Blockhusudden, längs kanalen och hem förbi Kaknästornet. Vägen, stränderna och nästan 2 000 hus står där de står på riktigt
 - Mer text i vägen: över 150 olika hejarop och hälsningar, nya för varje tur och många med ditt namn. De står tätt uppför backarna, vid spurterna, utför och på de lugna sträckorna. I mörker lyser de svagt
 - Norrsken på klara kvällar, oftast på vintern

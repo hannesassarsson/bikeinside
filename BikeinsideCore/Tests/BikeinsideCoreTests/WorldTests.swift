@@ -585,6 +585,26 @@ import Testing
         #expect(back.place == "djurgarden" && place.bridges(on: back).count == 2)
     }
 
+    @Test func theRoadKnowsItsOwnCoordinates() {
+        for bp in [RouteLibrary.skogsslingan, RouteLibrary.grusvagen] {
+            let route = RouteBuilder.build(bp)
+            let road = WorldBuilder.buildRoad(route: route, rider: "Hannes")
+            #expect(road.uvs.count == road.vertexCount)
+            // no triangle spans more than a few metres of road, not even where the loop closes
+            var jumps = 0, wrong = 0
+            for k in stride(from: 0, to: road.indices.count, by: 3) {
+                let v = (0..<3).map { road.uvs[Int(road.indices[k + $0])].y }
+                if v.max()! - v.min()! > 5 { jumps += 1 }
+            }
+            for k in stride(from: 0, to: road.vertexCount, by: 37) {
+                let s = route.sample(at: Double(road.uvs[k].y)), right = Vec2(-s.heading.y, s.heading.x)
+                let p = s.position.xz + right * Double(road.uvs[k].x)
+                if (p - Vec2(Double(road.positions[k].x), Double(road.positions[k].z))).length > 0.15 { wrong += 1 }
+            }
+            #expect(jumps == 0 && wrong == 0, "\(jumps) \(wrong)")
+        }
+    }
+
     @Test func theBookNotesWhatIsSeen() {
         var w = SightingWatch()
         let moose = WildlifeActor(kind: .moose, motion: .cheer(at: Vec2(0, 0), facing: 0), phase: 0, scale: 1, variant: 0)

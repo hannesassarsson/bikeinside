@@ -100,9 +100,9 @@ final class WorldScene {
         }
 
         let world = root
-        func add(_ mesh: Mesh, material: CustomMaterial, shadows: Bool) throws {
+        func add(_ mesh: Mesh, material: CustomMaterial, shadows: Bool, twoSided: Bool = true) throws {
             guard !mesh.isEmpty else { return }
-            let e = ModelEntity(mesh: try mesh.meshResource(), materials: [material])
+            let e = ModelEntity(mesh: try mesh.meshResource(twoSided: twoSided), materials: [material])
             e.components.set(DynamicLightShadowComponent(castsShadow: shadows))
             world.addChild(e)
             receivers.append(e)
@@ -110,7 +110,7 @@ final class WorldScene {
         for c in geometry.terrainChunks { try add(c.mesh, material: materials.ground, shadows: false) }
         for c in geometry.sceneryChunks { try add(c.mesh, material: materials.ground, shadows: true) }
         for c in geometry.foliageChunks { try add(c.mesh, material: materials.foliage, shadows: true) }
-        try add(geometry.road, material: materials.ground, shadows: false)
+        try add(geometry.road, material: materials.ground, shadows: false, twoSided: false)
         if !geometry.cuttings.isEmpty { try add(geometry.cuttings, material: materials.ground, shadows: true) }
         try add(geometry.arches, material: materials.ground, shadows: true)
         if let w = geometry.water {

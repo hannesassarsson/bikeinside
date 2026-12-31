@@ -71,19 +71,207 @@ float2 stones(float2 p)
     return float2(sqrt(best), id);
 }
 
-int tagOf(float alpha) { return int(alpha * 255.0 + 0.5); }
+// MARK: Asphalt
+
+struct RoadLook { float3 base; float rough; float spec; };
+
+// 1 while a detail of this size (m) covers a pixel or more, fading to 0 before it would shimmer.
+float seen(float size, float pixel) { return 1.0 - smoothstep(0.45, 1.3, pixel / size); }
+
+// A thin line `off` metres away: full strength up close, thinner than a pixel it just gets fainter.
+float hairline(float off, float width, float pixel)
+{
+    float w = max(width, pixel);
+    return (1.0 - smoothstep(w * 0.5, w * 1.1, abs(off))) * min(width / pixel, 1.0);
+}
+
+// Distance to the nearest edge between cells: crazed asphalt.
+float crazing(float2 p)
+{
+    float2 i = floor(p), f = fract(p);
+    float a = 8.0, b = 8.0;
+    for (int y = -1; y <= 1; y++) {
+        for (int x = -1; x <= 1; x++) {
+            float2 c = float2(x, y);
+            float r = hash21(i + c), k = hash21(i + c + 71.0);
+            float2 q = c + float2(0.15 + 0.7 * r, 0.15 + 0.7 * k) - f;
+            float d = sqrt(dot(q, q));
+            if (d < a) { b = a; a = d; } else if (d < b) { b = d; }
+        }
+    }
+    return b - a;
+}
+
+// The road surface. rc = metres right of the centre line and along the road, xz = world position,
+// px = how many metres a pixel covers across (x) and along (y) the road, sun = its direction over
+// the ground (0 when there is none). Everything a real road collects over the years: chippings in
+// tar, polished wheel tracks, paving joints, patches, frost cracks and grit along the edge.
+RoadLook roadSurface(float2 rc, float2 xz, float2 px, float3 base, bool paint, bool fans, bool salted, bool wet, float2 sun)
+{
+    float u = rc.x, v = rc.y, au = abs(u);
+    float pixel = max(px.x, px.y * 0.6);
+
+    // the road was paved in stretches of different age: 0 new and dark, 1 old, grey and cracked
+    float at = v / 170.0 + 0.35 * vnoise(float2(v * 0.004, 3.0));
+    float part = floor(at);
+    float age = hash21(float2(part, 11.0));
+    float joint = min(fract(at), 1.0 - fract(at)) * 170.0;
+    float tone = mix(0.70, 1.12, age) * (0.95 + 0.10 * hash21(float2(part, 29.0)));
+
+    // wheel tracks: each lane has two, polished by tyres; oil drips between them
+    float lane = au - 1.75;
+    float wander = (vnoise(float2(v * 0.03, u > 0.0 ? 5.0 : 9.0)) - 0.5) * 0.25;
+    float away = (abs(lane + wander) - 0.74) / 0.30;
+    float track = exp(-away * away);
+    float drip = (lane + wander) / 0.30;
+    float oil = exp(-drip * drip) * smoothstep(0.35, 0.75, vnoise(float2(u * 2.0, v * 0.11)));
+
+    float blotch = fbm3(float2(u * 0.55, v * 0.16) + 40.0) - 0.5;     // long, faint stains
+    float mottle = vnoise(rc * float2(4.5, 3.0)) - 0.5;
+    float grain = vnoise(xz * 17.0) - 0.5;
+    float m = tone * (1.0 + blotch * 0.42 + mottle * 0.13 * seen(0.22, pixel) + grain * 0.22 * seen(0.06, pixel));
+    m *= 1.0 + track * (0.13 * age + 0.02) * (0.6 + 0.8 * vnoise(float2(u * 3.0, v * 0.4)));
+    m *= 1.0 - oil * 0.16;
+    float gloss = track * 0.10;
+
+    // patches: squares cut out and filled with new asphalt, with a sealed edge
+    float sideOf = u > 0.0 ? 1.0 : 0.0;
+    float2 slot = float2(floor(v / 26.0), sideOf);
+    float fresh = 0.0, seal = 0.0;
+    bool trench = hash21(float2(slot.x, 77.0)) > 0.90;                 // dug right across for a pipe
+    if (trench) { slot.y = 5.0; }
+    if (trench || hash21(slot + 13.0) > 0.86 - 0.10 * age) {
+        float a = hash21(slot + 31.0), b = hash21(slot + 47.0), c = hash21(slot + 59.0);
+        float2 middle = float2(trench ? 0.0 : (u > 0.0 ? 1.0 : -1.0) * (1.3 + 0.9 * a), (slot.x + 0.25 + 0.5 * b) * 26.0);
+        float2 extent = trench ? float2(9.0, 0.35 + 0.3 * a) : float2(0.45 + 0.75 * b, 0.6 + 2.8 * c * c);
+        float2 q = abs(rc - middle + 0.02 * float2(vnoise(rc * 6.0), vnoise(rc * 6.0 + 9.0))) - extent;
+        float rim = max(q.x, q.y);
+        fresh = 1.0 - smoothstep(-0.5 * px.y - 0.004, 0.5 * px.y + 0.004, rim);
+        seal = hairline(rim, 0.035, max(px.x, q.y > q.x ? px.y : px.x));
+        m = mix(m, (0.60 + 0.16 * c) * (1.0 + mottle * 0.10 + grain * 0.18 * seen(0.06, pixel)), fresh);
+    }
+
+    // cracks
+    float old = smoothstep(0.30, 0.75, age) * (1.0 - fresh);
+    float dark = 0.0, tar = 0.0;
+    if (old > 0.0) {
+        // along the road, at the edge of a wheel track
+        float stretch = floor(v / 47.0);
+        float pick = hash21(float2(stretch, 83.0));
+        float line = (pick > 0.5 ? 1.0 : -1.0) * (0.75 + 2.1 * hash21(float2(stretch, 91.0)));
+        float jag = (vnoise(float2(v * 0.30, 1.0)) - 0.5) * 0.55 + (vnoise(float2(v * 1.9, 2.0)) - 0.5) * 0.16 + (vnoise(float2(v * 8.0, 3.0)) - 0.5) * 0.05;
+        float ends = smoothstep(0.0, 0.10, fract(v / 47.0)) * (1.0 - smoothstep(0.45, 0.62, fract(v / 47.0)));
+        dark = hairline(u - line - jag, 0.008, px.x) * ends * step(0.35, pick);
+        // straight across, where the frost has pulled the road apart; the worst are sealed with tar
+        float gap = 15.0, slab = floor(v / gap);
+        float luck = hash21(float2(slab, 101.0));
+        if (luck > 0.45) {
+            float where = (slab + 0.25 + 0.5 * hash21(float2(slab, 113.0))) * gap;
+            float bend = (vnoise(float2(u * 0.7, slab)) - 0.5) * 0.9 + (vnoise(float2(u * 3.1, slab + 7.0)) - 0.5) * 0.22 + (vnoise(float2(u * 12.0, slab)) - 0.5) * 0.06;
+            float reach = hash21(float2(slab, 127.0));
+            float across = reach > 0.4 ? 1.0 : smoothstep(0.0, 0.3, (reach > 0.2 ? u : -u) + 0.4);
+            float off = v - where - bend;
+            if (luck > 0.80) { tar = hairline(off, 0.075 * (0.7 + 0.6 * vnoise(float2(u * 5.0, slab))), px.y) * across; }
+            else { dark = max(dark, hairline(off, 0.010, px.y) * across); }
+        }
+        // crazed like dried mud where the wheels have run longest
+        float worst = smoothstep(0.70, 0.82, vnoise(float2(u * 0.45 + 7.0, v * 0.075))) * track * smoothstep(0.55, 0.9, age);
+        float fine = seen(0.05, pixel);
+        if (worst * fine > 0.01) {
+            float e = crazing(rc * float2(7.0, 5.5) + 0.3 * grain);
+            dark = max(dark, (1.0 - smoothstep(0.03, 0.12, e)) * worst * fine);
+        }
+    }
+    // joints: between the two lanes, and where one paving job met the next
+    float middleSeam = hairline(u - 0.16 - 0.07 * (vnoise(float2(v * 0.45, 4.0)) - 0.5) - 0.02 * (vnoise(float2(v * 5.0, 8.0)) - 0.5), 0.010, px.x)
+        * (0.15 + 0.75 * smoothstep(0.35, 0.65, vnoise(float2(v * 0.22, 6.0))));
+    float crossSeam = hairline(joint - 0.02 * vnoise(float2(u * 3.0, part)), 0.03, px.y);
+    dark = max(dark, max(middleSeam, crossSeam) * (1.0 - fresh));
+    m *= (1.0 - 0.70 * dark) * (1.0 - 0.45 * seal);
+
+    // the chippings themselves: pale, dark and reddish granite standing up out of the tar
+    float3 tint = float3(1.0);
+    float close = seen(0.020, pixel);
+    float chip = 0.5, bare = 0.0;
+    if (close > 0.0) {
+        float2 i = floor(xz * 48.0), f = fract(xz * 48.0), to = float2(0.0);
+        float best = 8.0;
+        for (int y = -1; y <= 1; y++) {
+            for (int x = -1; x <= 1; x++) {
+                float2 c = float2(x, y);
+                float r = hash21(i + c);
+                float2 q = c + 0.5 + 0.36 * float2(cos(r * 6.283), sin(r * 6.283)) - f;
+                float d = dot(q, q);
+                if (d < best) { best = d; chip = r; to = q; }
+            }
+        }
+        float shown = mix(0.45, 0.85, age) * (1.0 - 0.45 * fresh);      // tar wears off the stones with time
+        float kind = fract(chip * 57.0);
+        bare = (1.0 - smoothstep(0.30, 0.52, sqrt(best))) * step(kind, shown);
+        float pale = fract(chip * 131.0);
+        float stone = 0.80 + 0.75 * pale + 1.1 * step(0.94, pale);
+        // each stone is lit on the side towards the sun
+        float lit = 1.0 - 1.1 * dot(to, sun);
+        m *= mix(1.0, mix(0.80, stone * lit, bare), close * (1.0 - 0.35 * track));
+        tint = mix(tint, float3(1.10, 0.97, 0.90), bare * close * step(0.70, fract(chip * 17.0)));
+    }
+
+    float3 colour = base * m * tint;
+    float rough = 0.90 - gloss, spec = 0.07;
+    colour = mix(colour, float3(0.010, 0.010, 0.011), tar * 0.85);
+    rough = mix(rough, 0.55, tar);
+
+    if (paint) {
+        // painted lines are dirty, chipped off the highest stones and worn where wheels cross them
+        float worn = fbm3(rc * float2(9.0, 3.5)) * 0.62 + 0.38 * vnoise(xz * 33.0) + track * 0.10 + 0.10 * bare * close - (fans ? 0.07 : 0.0);
+        float gone = smoothstep(0.55, 0.70, worn) * 0.75;
+        float grime = 0.84 + 0.22 * blotch + 0.10 * mottle + (fans ? 0.06 : 0.0);
+        float3 coat = base * grime * mix(1.0, 0.90 + 0.16 * bare, close);
+        coat *= 1.0 - 0.60 * max(dark, crossSeam);
+        colour = mix(coat, float3(0.055, 0.053, 0.050) * m, gone);
+        rough = 0.80;
+    } else {
+        // grit blown and washed in from the shoulder leaves a ragged edge
+        float rag = (vnoise(rc * float2(2.0, 0.9) + 60.0) - 0.5) * 0.30 + (vnoise(rc * 5.5) - 0.5) * 0.16 + (vnoise(xz * 21.0) - 0.5) * 0.12 * seen(0.05, pixel);
+        float grit = smoothstep(3.33, 3.45, au + rag);
+        float dust = smoothstep(2.6, 3.5, au + rag * 1.5) * 0.30 + 0.10 * (1.0 - smoothstep(0.0, 0.5, au + rag));
+        float3 gravel = (salted ? float3(0.34, 0.34, 0.35) : float3(0.135, 0.120, 0.096)) * (0.85 + 0.5 * (vnoise(xz * 34.0) - 0.5) + 0.35 * mottle);
+        // single pebbles further in
+        float loose = step(0.965 - 0.10 * smoothstep(2.4, 3.4, au), hash21(floor(xz * 40.0))) * smoothstep(1.6, 3.4, au) * close;
+        colour = mix(colour, gravel, max(max(grit, dust), loose * 0.8));
+        rough = mix(rough, 1.0, grit);
+        spec *= 1.0 - grit;
+    }
+
+    if (wet) {
+        // water stands in the wheel tracks and in the hollows
+        float puddle = smoothstep(0.56, 0.70, fbm3(rc * float2(0.9, 0.28) + 3.0) + 0.12 * track - 0.10 * smoothstep(2.6, 3.5, au));
+        colour *= mix(0.55, 0.38, puddle);
+        rough = mix(0.34 - 0.08 * track, 0.05, puddle);
+        spec = 0.9;
+    }
+    RoadLook look;
+    look.base = colour; look.rough = rough; look.spec = spec;
+    return look;
+}
+// MARK: end of asphalt
+
+// Which way the sun stands: packed into the decimals of the fog distance. 0 = no sun.
+float3 sunFrom(float fogEnd)
+{
+    int code = int(fract(fogEnd) * 2048.0 + 0.5);
+    if (code < 256) { return float3(0.0); }
+    float az = float(code & 255) / 256.0 * 6.2831853;
+    float el = float(code >> 8) * 0.09;
+    return float3(cos(az) * cos(el), sin(el), sin(az) * cos(el));
+}
 
 // The lit material adds a white sheen on rough surfaces seen against a low sun, whatever the
 // specular setting, which bleaches grass and leaves. This works out that sheen (microfacet
-// reflection at full roughness) and takes it off the colour beforehand. The sun's direction is
-// packed into the decimals of the fog distance: 0 = no sun, otherwise height * 256 + compass.
+// reflection at full roughness) and takes it off the colour beforehand.
 float3 unbleached(float3 base, float3 n, float3 nView, float3 toEye, float4x4 toView, float fogEnd)
 {
-    int code = int(fract(fogEnd) * 2048.0 + 0.5);
-    if (code < 256) { return base; }
-    float az = float(code & 255) / 256.0 * 6.2831853;
-    float el = float(code >> 8) * 0.09;
-    float3 sun = float3(cos(az) * cos(el), sin(el), sin(az) * cos(el));
+    float3 sun = sunFrom(fogEnd);
     float nl = dot(n, sun);
     if (nl <= 0.0) { return base; }
     float3 l = normalize((toView * float4(sun, 0.0)).xyz);
@@ -92,6 +280,8 @@ float3 unbleached(float3 base, float3 n, float3 nView, float3 toEye, float4x4 to
     float sheen = 0.5 / (nl + nv) * pow(1.0 - vh, 5.0);
     return max(base - 0.9 * sheen, base * 0.5);
 }
+
+int tagOf(float alpha) { return int(alpha * 255.0 + 0.5); }
 
 float luminance(float3 c) { return dot(c, float3(0.2126, 0.7152, 0.0722)); }
 
@@ -163,41 +353,18 @@ static void bikeinsideShade(realitykit::surface_parameters params, half roughnes
         }
         if (wet) { base *= 0.85; rough = 0.7; }
     } else if (kind == kAsphalt) {
-        bool paint = luminance(base) > 0.35 || max(srgb.r, srgb.g) - srgb.b > 0.25; // white, orange, green
-        float close = 1.0 - smoothstep(5.0, 28.0, d);
-        float patchy = fbm3(xz * 0.21) - 0.5;
-        // stone chippings in the tar
-        float2 chip = stones(xz * 55.0);
-        float speck = (chip.y - 0.5) * smoothstep(0.55, 0.25, chip.x);
-        if (paint) {
-            // worn thin in places
-            float wear = smoothstep(0.52, 0.72, fbm3(xz * 3.1) * 0.7 + chip.y * 0.3 * close + 0.15 * (1.0 - close));
-            base = mix(base * 0.86, float3(0.09), wear * 0.55 * near);
-            if ((tag & 31) > 0) {
-                // words and lines painted by fans have drunk sunlight all day and glow in the dark
-                float night = 1.0 - smoothstep(0.10, 0.22, skyLum);
-                float breathe = 0.80 + 0.20 * sin(time * 0.9 + (xz.x + xz.y) * 0.12);
-                emissive += base * night * breathe * 1.1;
-            }
-        } else {
-            base *= 1.0 + patchy * 0.40 * near + speck * 0.95 * close;
-            // cracks wander across older stretches, some sealed with a band of tar
-            float mid = 1.0 - smoothstep(18.0, 70.0, d);
-            float2 cp = xz * 0.33 + 0.35 * float2(vnoise(xz * 1.9), vnoise(xz * 1.9 + 40.0));
-            float old = smoothstep(0.50, 0.66, vnoise(xz * 0.035 + 11.0));
-            float line = abs(vnoise(cp) - 0.5);
-            float crack = (1.0 - smoothstep(0.004, 0.012, line)) * old * mid;
-            float tar = (1.0 - smoothstep(0.020, 0.028, line)) * old * step(0.55, vnoise(xz * 0.06 - 23.0)) * mid;
-            base *= 1.0 - 0.62 * crack;
-            base = mix(base, float3(0.012), tar * 0.75);
-        }
-        rough = 0.88;
-        spec = 0.07;
-        if (wet) {
-            float puddle = smoothstep(0.55, 0.7, fbm3(xz * 0.4 + 3.0));
-            base *= mix(0.55, 0.38, puddle);
-            rough = mix(0.28, 0.06, puddle);
-            spec = 0.9;
+        // white, orange, yellow, green
+        bool paint = luminance(base) > 0.35 || max(srgb.r, srgb.g) - srgb.b > 0.25;
+        int mark = tag & 31; // 31 = painted by fans, 1 = winter
+        float across = d * 0.0008;
+        float2 px = float2(across, across / max(facing, 0.03));
+        RoadLook look = roadSurface(params.geometry().uv0(), xz, px, base, paint, mark == 31, mark == 1, wet, sunFrom(fogEnd).xz);
+        base = look.base; rough = look.rough; spec = look.spec;
+        if (mark == 31) {
+            // words and lines painted by fans have drunk sunlight all day and glow in the dark
+            float night = 1.0 - smoothstep(0.10, 0.22, skyLum);
+            float breathe = 0.80 + 0.20 * sin(time * 0.9 + (xz.x + xz.y) * 0.12);
+            emissive += base * night * breathe * 1.1;
         }
     } else if (kind == kGravel) {
         spec = 0.02;
@@ -511,8 +678,8 @@ static void bikeinsideSway(realitykit::geometry_parameters params, bool foliage)
     float4 vc = float4(params.geometry().color());
     int tag = int(vc.a * 255.0 + 0.5);
     float sway = float(tag & 31) / 31.0;
-    if (sway <= 0.0) { return; }
     int kind = tag >> 5;
+    if (sway <= 0.0 || kind == kAsphalt) { return; } // on the road these bits mean something else
     if (foliage && kind == kGeneric) { kind = kLeaves; } // trunks move with their crowns
     float4 fog = params.uniforms().custom_parameter();
     float strength = fog.w < 0.0 ? 1.8 : 1.0;

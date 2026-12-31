@@ -60,6 +60,7 @@ public enum SeasonPainter {
                     m.colors[k] = mix(c, Float3(0.80, 0.80, 0.80), 0.55)
                 case .asphalt:
                     m.colors[k] = c * 1.08 + Float3(0.03, 0.03, 0.035) // dry salt film
+                    if SurfaceKind.sway(of: tag) == 0 { m.tags[k] = SurfaceKind.tag(.asphalt, sway: 1) } // tells the shader it is winter
                 case .needles:
                     // snow lies on the upward-facing parts of the branches
                     let up = smooth(0.15, 0.7, n.y)
