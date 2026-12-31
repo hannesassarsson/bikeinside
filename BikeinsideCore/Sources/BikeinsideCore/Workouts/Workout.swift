@@ -82,8 +82,12 @@ public struct Workout: Codable, Equatable, Sendable, Identifiable {
     public var category: Category
     public var steps: [WorkoutStep]
     public var test: TestKind?
+    /// The free test effort starts at the foot of the route's long climb, not on the clock.
+    public var startsAtClimb: Bool?
 
-    public init(id: String, name: String, summary: String, category: Category, steps: [WorkoutStep], test: TestKind? = nil) {
+    public init(id: String, name: String, summary: String, category: Category, steps: [WorkoutStep], test: TestKind? = nil,
+                startsAtClimb: Bool? = nil) {
+        self.startsAtClimb = startsAtClimb
         self.id = id
         self.name = name
         self.summary = summary

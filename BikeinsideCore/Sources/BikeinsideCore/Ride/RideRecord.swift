@@ -184,6 +184,8 @@ public struct RideRecord: Codable, Identifiable, Equatable, Sendable {
     public var samples: [RideSample]
     /// Per-step results for workouts (nil for free rides and older recordings).
     public var intervals: [IntervalResult]?
+    /// Keyboard power was used, so the watts say nothing about the rider (nil in older recordings).
+    public var simulatedPower: Bool?
 
     public init(
         id: UUID = UUID(), startDate: Date, routeId: String, routeName: String, workoutName: String?,

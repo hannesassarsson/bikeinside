@@ -83,6 +83,11 @@ struct SummaryView: View {
                         .appear(delay: 0.1)
                 }
 
+                if isNew, let z = model.zoneRaise, z.rideId == record.id {
+                    ZoneRaiseCard(raise: z)
+                        .appear(delay: 0.12)
+                }
+
                 if let ftp = record.ftpEstimate {
                     Card {
                         HStack(spacing: 16) {

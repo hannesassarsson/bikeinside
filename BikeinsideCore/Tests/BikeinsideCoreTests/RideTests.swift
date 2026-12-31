@@ -322,6 +322,100 @@ enum MiniFITReader {
     }
 }
 
+@Suite struct RideFTPTests {
+    let now = Date(timeIntervalSince1970: 1_800_000_000)
+
+    func ride(daysAgo: Double, minutes: Int, watts: Int, five: Int? = nil, simulated: Bool? = false, test: Double? = nil) -> RideRecord {
+        var p = (0..<minutes * 60).map { watts + ($0 % 2 == 0 ? 6 : -6) }
+        if let five { for i in 300..<600 { p[i] = five } }
+        p[10] += 90
+        let s = p.enumerated().map { RideSample(t: $0.offset, power: $0.element, heartRate: nil, cadence: 90, speed: 8, distance: Double($0.offset) * 8, elevation: 0, grade: 0) }
+        var r = RideRecord(startDate: now.addingTimeInterval(-daysAgo * 86_400), routeId: "x", routeName: "x", workoutName: nil, riderWeightKg: 75, ftp: 200,
+                           elapsedSeconds: p.count, stats: .compute(samples: s, ftp: 200), segments: [], ftpEstimate: test, samples: [])
+        r.simulatedPower = simulated
+        return r
+    }
+
+    @Test func needsAFewRealRides() throws {
+        let rides = [ride(daysAgo: 1, minutes: 40, watts: 220), ride(daysAgo: 3, minutes: 30, watts: 180)]
+        #expect(FTPEstimator.estimate(from: rides, now: now) == nil)
+        #expect(FTPEstimator.estimate(from: rides + [ride(daysAgo: 4, minutes: 10, watts: 300)], now: now) == nil, "too short to count")
+        #expect(FTPEstimator.estimate(from: rides + [ride(daysAgo: 4, minutes: 40, watts: 300, simulated: true)], now: now) == nil)
+        #expect(FTPEstimator.estimate(from: rides + [ride(daysAgo: 90, minutes: 40, watts: 300)], now: now) == nil, "too old")
+        let e = try #require(FTPEstimator.estimate(from: rides + [ride(daysAgo: 5, minutes: 30, watts: 150)], now: now))
+        #expect(abs(e.ftp - 209) <= 1 && e.source == .twentyMinutes)
+        #expect(FTPEstimator.estimate(from: [ride(daysAgo: 1, minutes: 45, watts: 150, test: 240)], now: now)?.source == .test, "a test counts at once")
+    }
+
+    @Test func shortHardEffortsAndLongRidesCount() {
+        #expect(FTPEstimator.evidence(in: ride(daysAgo: 1, minutes: 30, watts: 150, five: 300))?.source == .fiveMinutes)
+        #expect(FTPEstimator.evidence(in: ride(daysAgo: 1, minutes: 70, watts: 200))?.source == .wholeRide)
+        #expect(FTPEstimator.evidence(in: ride(daysAgo: 1, minutes: 30, watts: 900)) == nil, "a broken sensor is not a new FTP")
+    }
+
+    @Test func raisesOnlyOnNewProofAndNeverLowers() {
+        let rides = [ride(daysAgo: 1, minutes: 40, watts: 230), ride(daysAgo: 3, minutes: 30, watts: 180), ride(daysAgo: 6, minutes: 30, watts: 160)]
+        #expect(FTPEstimator.raise(current: 200, rides: rides, since: nil, now: now)?.ftp ?? 0 > 215)
+        #expect(FTPEstimator.raise(current: 260, rides: rides, since: nil, now: now) == nil)
+        #expect(FTPEstimator.raise(current: 200, rides: rides, since: now.addingTimeInterval(-43_200), now: now) == nil, "you set it after those rides")
+    }
+
+    @Test func olderKeyboardRidesAreRecognised() {
+        var r = ride(daysAgo: 1, minutes: 30, watts: 200, simulated: nil)
+        #expect(!FTPEstimator.isSimulated(r))
+        r.stats = .compute(samples: (0..<1800).map { RideSample(t: $0, power: 245, heartRate: nil, cadence: 86, speed: 8, distance: Double($0), elevation: 0, grade: 0) }, ftp: 200)
+        #expect(FTPEstimator.isSimulated(r))
+    }
+
+    @Test func zonesCoverEveryWattOnce() {
+        for ftp in [137.0, 200, 251] {
+            for w in 0...500 {
+                let z = PowerZone.zone(power: Double(w), ftp: ftp), b = z.watts(ftp: ftp)
+                #expect(w >= b.from && w <= b.to ?? .max)
+            }
+        }
+        #expect(PowerZone.barPosition(power: 0, ftp: 200) == 0 && PowerZone.barPosition(power: 900, ftp: 200) == 1)
+        #expect(PowerZone.barPosition(power: 210, ftp: 200) < PowerZone.barPosition(power: 214, ftp: 200))
+    }
+
+    @Test func testRoadIsEvenAndLongEnough() throws {
+        let r = RouteBuilder.build(RouteLibrary.testbacken)
+        let c = try #require(r.segments.first { $0.kind == .climb })
+        #expect(c.name == "Testbacken" && (5_000...7_000).contains(c.startDistance) && c.length > 9_000)
+        for d in stride(from: 0.0, to: c.startDistance - 150, by: 20) { #expect(abs(r.sample(at: d).grade) < 0.01) }
+        for d in stride(from: c.startDistance + 200, to: c.endDistance - 200, by: 20) { #expect(abs(r.sample(at: d).grade - 0.05) < 0.006, "\(d)") }
+        // a very strong, light rider is still climbing after 20 minutes
+        #expect(ClimbCatalog.climbs(in: r)[0].estimatedSeconds(rider: RiderProfile(weightKg: 70, ftp: 420), power: 430) > 1200)
+    }
+
+    @Test(arguments: [130.0, 220, 380])
+    func hillTestStartsAtTheFoot(ftp: Double) throws {
+        let r = RouteBuilder.build(RouteLibrary.testbacken)
+        let foot = try #require(r.segments.first { $0.kind == .climb }).startDistance
+        let e = RideEngine(config: .init(route: r, rider: RiderProfile(ftp: ftp), mode: .workout(WorkoutLibrary.hillTest)))
+        var startedAt: Double?, finishedAt: Double?, t = 0.0
+        while t < 4000, e.workoutStatus?.isFinished == false {
+            let free = e.workoutStatus?.stepIndex.map { WorkoutLibrary.hillTest.steps[$0].isFree } == true
+            if free, startedAt == nil { startedAt = e.distance; #expect(t > 420, "time to warm up: \(t)") }
+            if !free, startedAt != nil, finishedAt == nil { finishedAt = e.distance }
+            if startedAt == nil, t > 100 { e.skipWorkoutStep() ; if e.workoutStatus?.stepIndex.map({ WorkoutLibrary.hillTest.steps[$0].isFree }) == true { #expect(e.distance >= foot) } }
+            let p: Double = if case .erg(let w) = e.trainerTarget { Double(w) } else { ftp * 1.05 }
+            e.tick(dt: 0.25, inputs: RideInputs(power: p, cadence: 90))
+            t += 0.25
+        }
+        #expect(abs((startedAt ?? 0) - foot) < 15)
+        #expect((finishedAt ?? .infinity) < foot + r.segments.first { $0.kind == .climb }!.length, "still climbing at the end")
+        #expect(abs((e.finish(startDate: now).ftpEstimate ?? 0) - ftp) <= 2)
+    }
+
+    @Test func stoppingATestEarlyGivesNoFTP() {
+        let r = RouteBuilder.build(RouteLibrary.sjorundan)
+        let e = RideEngine(config: .init(route: r, rider: RiderProfile(ftp: 200), mode: .workout(WorkoutLibrary.twentyMinuteTest)))
+        for _ in 0..<(40 * 60 * 4) { e.tick(dt: 0.25, inputs: RideInputs(power: 210, cadence: 90)) }
+        #expect(e.testAverage != nil && e.finish(startDate: now).ftpEstimate == nil)
+    }
+}
+
 @Suite struct HoldPowerTests {
     let route = RouteBuilder.build(RouteLibrary.sjorundan)
 
@@ -369,7 +463,7 @@ enum MiniFITReader {
 }
 
 @Suite struct HillAheadTests {
-    @Test(arguments: RouteLibrary.all.map(\.id))
+    @Test(arguments: RouteLibrary.withTestRoad.map(\.id))
     func showsClimbsBeforeTheyStartAndHidesOnTheFlat(id: String) throws {
         let route = RouteBuilder.build(try #require(RouteLibrary.blueprint(id: id)))
         var shown = 0, total = 0, showing = false

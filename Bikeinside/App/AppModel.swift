@@ -51,7 +51,13 @@ final class AppModel {
     var screen: Screen = .home
     var section: Section = .ride
 
-    var profile: RiderProfile { didSet { if profile != oldValue { storage.save(profile, to: "profile.json") } } }
+    var profile: RiderProfile {
+        didSet {
+            guard profile != oldValue else { return }
+            storage.save(profile, to: "profile.json")
+            if profile.ftp != oldValue.ftp { settings.ftpSetDate = Date() }
+        }
+    }
     var settings: AppSettings { didSet { if settings != oldValue { storage.save(settings, to: "settings.json") } } }
     var personalBests: [String: Double] { didSet { storage.save(personalBests, to: "personal-bests.json") } }
     var importedWorkouts: [Workout] { didSet { storage.save(importedWorkouts, to: "workouts.json") } }
@@ -272,10 +278,13 @@ final class AppModel {
         guard !isRiding else { return }
         let settings = settingsOverride ?? self.settings
         let selectedWorkout = freeRide ? nil : (workout ?? self.selectedWorkout)
-        let route = routeOverride ?? route(id: selectedRouteId + (reverseDirection && !isImported ? RouteLibrary.reversedSuffix : ""))
+        // FTP tests are ridden on the road built for them
+        let isTest = selectedWorkout?.test != nil && event == nil
+        let testRoad = isTest && selectedWorkout?.id != WorkoutLibrary.twentyMinuteTest.id ? self.route(id: RouteLibrary.testbacken.id) : nil
+        let route = routeOverride ?? testRoad ?? route(id: selectedRouteId + (reverseDirection && !isImported ? RouteLibrary.reversedSuffix : ""))
         profile = profile.sanitized()
         let mode: RideMode = selectedWorkout.map { .workout($0) } ?? .freeRide
-        let bots = settings.paceGroup == .none ? [] : BotProfile.group(
+        let bots = settings.paceGroup == .none || isTest ? [] : BotProfile.group(
             wattsPerKg: settings.paceGroup.wattsPerKg, count: settings.paceGroup.riderCount,
             seed: UInt64(Date().timeIntervalSince1970))
         let config = RideEngine.Configuration(
@@ -290,7 +299,7 @@ final class AppModel {
         if let event { controller.attach(event: event, account: account) }
         controller.onFinish = { [weak self] record in self?.finishRide(record) }
         controller.onCheckpoint = { [weak self] record in self?.storage.saveCheckpoint(record) }
-        if selectedWorkout != nil, suggestedIntensity < 1 {
+        if selectedWorkout != nil, !isTest, suggestedIntensity < 1 {
             controller.engine.workoutIntensity = suggestedIntensity
         }
         screen = .ride(controller)
@@ -376,6 +385,7 @@ final class AppModel {
         }
         history.insert(record.withoutSamples, at: 0)
         storage.saveRide(record, index: history)
+        updateZones(after: record)
         let update = progression.apply(record, workoutCompleted: workoutCompleted, allRouteIds: RouteLibrary.all.map(\.id))
         if settings.intervalsAutoUpload, intervalsKey != nil { upload(record) }
         screen = .summary(record, isNew: true, update: update)
@@ -397,6 +407,40 @@ final class AppModel {
         section = summaryIsTestRide ? .ride : .history
         summaryIsTestRide = false
     }
+
+    // MARK: Automatic zones and FTP tests
+
+    /// A raise made by the latest ride, shown in its summary where it can be undone.
+    struct ZoneRaise: Equatable {
+        var rideId: UUID
+        var from: Double
+        var to: Double
+        var source: FTPEstimator.Source
+    }
+    private(set) var zoneRaise: ZoneRaise?
+
+    /// What the rides of the last 60 days show, and how many of them count.
+    var ftpEstimate: FTPEstimator.Estimate? { FTPEstimator.estimate(from: history) }
+    var ftpRideCount: Int { FTPEstimator.usable(history, now: Date()).count }
+
+    private func updateZones(after record: RideRecord) {
+        zoneRaise = nil
+        // a test has its own card in the summary, with its own button
+        guard settings.autoZones, record.ftpEstimate == nil, record.simulatedPower != true,
+              let e = FTPEstimator.raise(current: profile.ftp, rides: history, since: settings.ftpSetDate) else { return }
+        let old = profile.ftp
+        applyFTP(e.ftp)
+        zoneRaise = ZoneRaise(rideId: record.id, from: old, to: profile.ftp, source: e.source)
+    }
+
+    func undoZoneRaise() {
+        guard let z = zoneRaise else { return }
+        applyFTP(z.from)
+        zoneRaise = nil
+    }
+
+    /// Starts an FTP test on the test road, alone on the road.
+    func startFTPTest(_ w: Workout) { startRide(settingsOverride: nil, event: nil, workout: w) }
 
     func applyFTP(_ ftp: Double) {
         profile.ftp = ftp

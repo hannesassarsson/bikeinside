@@ -78,7 +78,7 @@ import Testing
         #expect(warm)
     }
 
-    @Test(arguments: RouteLibrary.all.map(\.id))
+    @Test(arguments: RouteLibrary.withTestRoad.map(\.id))
     func worldsHaveZonesAndLandmarks(id: String) throws {
         let route = RouteBuilder.build(try #require(RouteLibrary.blueprint(id: id)))
         let world = WorldBuilder.build(route: route, quality: .low)
@@ -174,7 +174,7 @@ import Testing
         #expect(Primitives.spruce(detail: false).vertexCount <= 30)
     }
 
-    @Test(arguments: RouteLibrary.all.map(\.id))
+    @Test(arguments: RouteLibrary.withTestRoad.map(\.id))
     func worldIsConsistent(id: String) throws {
         let route = RouteBuilder.build(try #require(RouteLibrary.blueprint(id: id)))
         let t0 = Date()
@@ -349,7 +349,7 @@ import Testing
 }
 
 @Suite struct BackdropTests {
-    @Test(arguments: RouteLibrary.all.map(\.id))
+    @Test(arguments: RouteLibrary.withTestRoad.map(\.id))
     func backdropSurroundsTerrainAndFacesInwards(id: String) throws {
         let route = RouteBuilder.build(try #require(RouteLibrary.blueprint(id: id)))
         let world = WorldBuilder.build(route: route)

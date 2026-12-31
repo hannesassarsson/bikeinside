@@ -36,6 +36,8 @@ struct WorkoutsView: View {
                 Label(importError, systemImage: "exclamationmark.triangle.fill").foregroundStyle(Theme.warn)
             }
 
+            FTPTestCard()
+
             ForEach(Workout.Category.allCases, id: \.self) { cat in
                 let items = model.allWorkouts.filter { $0.category == cat }
                 if !items.isEmpty {

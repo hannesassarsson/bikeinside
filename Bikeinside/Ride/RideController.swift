@@ -39,6 +39,8 @@ struct HUDState {
     var canHold = false
     /// The hill you are on, or one starting within 400 m.
     var hill: HillAhead?
+    /// Average so far in a 20-minute FTP effort.
+    var testAverage: Double?
     var ghostGap: Double?
     var ghostLapSeconds: Double?
     /// The next thing to ride towards (within 3 km).
@@ -114,6 +116,8 @@ final class RideController {
         }
     }
     private(set) var autoPedalUsed = false
+    /// Keyboard watts were used, so this ride can't say anything about FTP.
+    @ObservationIgnored private var simulatedPowerUsed = false
     /// Screenshot runs only: a short burst of autotramp power (e.g. a sprint).
     @ObservationIgnored var autoPedalBurst: Double?
     /// The rider's kit, helmet and bike (also sent to riders online).
@@ -335,6 +339,7 @@ final class RideController {
                 virtualPower += (target - virtualPower) * Interp.damp(rate: 3, dt: dt)
             }
             inputs.power = isPaused ? 0 : virtualPower
+            if !isPaused, virtualPower > 0 { simulatedPowerUsed = true }
             if inputs.cadence == nil { inputs.cadence = virtualPower > 0 ? 86 + sin(engine.elapsed * 0.4) * 4 : 0 }
         }
         engine.tick(dt: dt, inputs: inputs)
@@ -350,7 +355,7 @@ final class RideController {
         checkpointAccum += dt
         if checkpointAccum >= 30, engine.samples.count >= 30, !autoPedalUsed {
             checkpointAccum = 0
-            onCheckpoint?(engine.finish(startDate: startDate))
+            onCheckpoint?(finishedRecord())
         }
 
         trainerAccumulator += dt
@@ -415,7 +420,8 @@ final class RideController {
         if hud.hold != nil, h.hold == nil, engine.workoutControlsPower {
             push(Banner(symbol: "figure.indoor.cycle", title: "Passet styr effekten nu", subtitle: "Ditt inställda wattal är släppt", color: Theme.accent))
         }
-        h.hill = engine.route.hillAhead(from: engine.distance, showing: hud.hill != nil)
+        h.hill = hill()
+        h.testAverage = engine.testAverage
         h.elevation = engine.routeSample.elevation
         h.ascent = engine.ascent
         h.kilojoules = engine.kilojoules
@@ -572,6 +578,22 @@ final class RideController {
         return moment
     }
 
+    /// The hill for the bottom card. On a named climb it counts down to that climb's finish,
+    /// so there is one distance on screen, and it stays away once the climb is won.
+    private func hill() -> HillAhead? {
+        let route = engine.route
+        let found = route.hillAhead(from: engine.distance, showing: hud.hill != nil)
+        if let a = engine.activeSegment, a.segment.kind == .climb {
+            let left = a.segment.length * (1 - a.progress)
+            guard left > 1 else { return nil }
+            return HillAhead(distance: 0, grade: route.averageGrade(from: engine.distance, to: engine.distance + left), length: left)
+        }
+        let here = route.isLoop ? route.normalize(engine.distance) : engine.distance
+        if let f = found, f.distance <= 0,
+           route.segments.contains(where: { $0.kind == .climb && here >= $0.endDistance && here - $0.endDistance < 300 }) { return nil }
+        return found
+    }
+
     /// Next segment start within 800 m (when not on one), plus who's on yours online.
     private func segmentHUD(_ h: inout HUDState) {
         let route = engine.route
@@ -716,8 +738,14 @@ final class RideController {
         coach.stop()
         showEndConfirm = false
         bluetooth.setTrainerTarget(.none)
-        let record = engine.finish(startDate: startDate)
+        let record = finishedRecord()
         onFinish?(save ? record : nil)
+    }
+
+    private func finishedRecord() -> RideRecord {
+        var r = engine.finish(startDate: startDate)
+        r.simulatedPower = simulatedPowerUsed
+        return r
     }
 
     func adjustVirtualPower(_ delta: Double) {

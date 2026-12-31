@@ -38,7 +38,7 @@ public enum Season: String, Codable, Sendable, CaseIterable {
 
 /// Recolours generated meshes for a season using their surface tags.
 public enum SeasonPainter {
-    static let snow = Float3(0.93, 0.95, 0.98)
+    static let snow = Float3(0.80, 0.84, 0.90)
 
     public static func apply(_ season: Season, to m: inout Mesh) {
         guard season != .summer, !m.positions.isEmpty else { return }

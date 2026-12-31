@@ -74,6 +74,26 @@ final class ScreenshotDirector {
             capture(name)
         }
 
+        // The FTP test, a few minutes into the climb
+        model.settings.weather = .day
+        model.settings.season = .summer
+        model.startFTPTest(WorkoutLibrary.hillTest)
+        if case .ride(let c) = model.screen {
+            var waited = 0.0
+            while !c.isLoaded && waited < 120 { await wait(0.5); waited += 0.5 }
+            c.virtualFollowsTarget = true
+            var steps = 0
+            while steps < 20_000, (c.engine.testAverage == nil || c.engine.activeSegment.map { $0.progress < 0.15 } ?? true) {
+                c.frame(dt: 0.1)
+                steps += 1
+                if c.engine.testAverage != nil, c.virtualPower < 250 { c.adjustVirtualPower(258 - c.virtualPower) }
+            }
+            await wait(6.0)
+            capture("04b-ftp-test", scene: c)
+            c.finish(save: false)
+            await wait(0.8)
+        }
+
         // Rides in each world
         model.settings.paceGroup = .tempo
         let tours: [(route: String, workout: String?, camera: CameraMode, untilClimb: Bool, weather: WeatherChoice, season: SeasonChoice)] = [

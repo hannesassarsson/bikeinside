@@ -4,7 +4,7 @@ import Foundation
 public enum WorkoutLibrary {
     public static let all: [Workout] = [
         recoverySpin, enduranceHour, tempo3x12, sweetSpot3x10, overUnder, threshold2x20,
-        vo2max5x3, microBursts, sprints, pyramid, rampTest, twentyMinuteTest,
+        vo2max5x3, microBursts, sprints, pyramid, hillTest, rampTest, twentyMinuteTest,
     ]
 
     public static func workout(id: String) -> Workout? { all.first { $0.id == id } }
@@ -124,6 +124,21 @@ public enum WorkoutLibrary {
             id: "ftp-ramp", name: "FTP-ramptest",
             summary: "Effekten ökar 20 W varje minut tills du inte orkar mer. Tryck \"Avsluta\" när du är slut. Din FTP blir 75 % av din bästa minut.",
             category: .test, steps: b.steps, test: .ramp)
+    }()
+
+    /// The 20-minute test on Testbacken: a short warm-up on the flat, then the clock starts
+    /// by itself at the foot of the climb. FTP = 95 % of the 20-minute average.
+    public static let hillTest: Workout = {
+        var b = WorkoutBuilder()
+        b.warmup(minutes: 5)
+        b.intervals(3, on: 30, at: 1.0, off: 45, at: 0.55, label: "Öppnare")
+        b.append(WorkoutStep(kind: .recovery, duration: 420, start: .ftp(0.55), label: "Rulla till startlinjen"))
+        b.free(minutes: 20, label: "20 minuter för fullt")
+        b.cooldown(minutes: 5)
+        return Workout(
+            id: "ftp-hill", name: "FTP-test i Testbacken",
+            summary: "Värm upp på platten. Klockan startar av sig själv vid backens fot, sedan 20 minuter så hårt du kan hålla jämnt. FTP blir 95 % av snittet.",
+            category: .test, steps: b.steps, test: .twentyMinute, startsAtClimb: true)
     }()
 
     /// Classic 20-minute test. FTP = 95 % of the 20-minute average.

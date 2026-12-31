@@ -2,7 +2,7 @@ import Testing
 @testable import BikeinsideCore
 
 @Suite struct RouteTests {
-    @Test(arguments: RouteLibrary.all.map(\.id))
+    @Test(arguments: RouteLibrary.withTestRoad.map(\.id))
     func builtInRoutesAreRideable(id: String) throws {
         let bp = try #require(RouteLibrary.blueprint(id: id))
         let r = RouteBuilder.build(bp)
@@ -28,7 +28,7 @@ import Testing
 
     /// The road never runs into itself: parts of the loop that are far apart
     /// along the road are also far apart on the map (hairpin legs included).
-    @Test(arguments: RouteLibrary.all.map(\.id))
+    @Test(arguments: RouteLibrary.withTestRoad.map(\.id))
     func roadNeverRunsIntoItself(id: String) throws {
         let r = RouteBuilder.build(try #require(RouteLibrary.blueprint(id: id)))
         let n = r.points.count, step = 4

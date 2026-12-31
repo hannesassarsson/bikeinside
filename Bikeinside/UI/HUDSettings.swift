@@ -95,6 +95,8 @@ struct HUDLayout: Codable, Equatable {
     var showRiders = true
     var showGhost = true
     var showLandmarks = true
+    /// The seven power zones as a bar under the numbers, with your place in it.
+    var showZones = true
     var showGears = true
     /// Fade the side panels a little so more of the world shows.
     var dimPanels = false
@@ -117,6 +119,7 @@ struct HUDLayout: Codable, Equatable {
         showRiders = (try? c.decodeIfPresent(Bool.self, forKey: .showRiders)) ?? d.showRiders
         showGhost = (try? c.decodeIfPresent(Bool.self, forKey: .showGhost)) ?? d.showGhost
         showLandmarks = (try? c.decodeIfPresent(Bool.self, forKey: .showLandmarks)) ?? d.showLandmarks
+        showZones = (try? c.decodeIfPresent(Bool.self, forKey: .showZones)) ?? d.showZones
         showGears = (try? c.decodeIfPresent(Bool.self, forKey: .showGears)) ?? d.showGears
         dimPanels = (try? c.decodeIfPresent(Bool.self, forKey: .dimPanels)) ?? d.dimPanels
     }
@@ -182,6 +185,7 @@ struct HUDSettingsForm: View {
             let columns = [GridItem(.flexible(), alignment: .leading), GridItem(.flexible(), alignment: .leading)]
             LazyVGrid(columns: columns, alignment: .leading, spacing: 8) {
                 Toggle("Puls och kadens", isOn: $model.settings.hud.showHeartCadence)
+                Toggle("Zoner", isOn: $model.settings.hud.showZones)
                 Toggle("Karta", isOn: $model.settings.hud.showMiniMap).disabled(model.settings.hud.calm)
                 Toggle(model.settings.hud.calm ? "Kommande backe" : "Höjdprofil", isOn: $model.settings.hud.showElevation)
                 Toggle("Medcyklister", isOn: $model.settings.hud.showRiders)

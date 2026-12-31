@@ -177,7 +177,10 @@ struct HUDOverlay: View {
         return max(1, 3 - panels)
     }
     var showLandmark: Bool {
-        if layout.calm, (hud.nextLandmark?.meters ?? 0) > 500 { return false }
+        if layout.calm, let lm = hud.nextLandmark {
+            // the hill card already counts down to the top
+            if lm.meters > 500 || (lm.kind == .summit && hud.hill != nil && layout.showElevation) { return false }
+        }
         return noCountdown
     }
     private var noCountdown: Bool { (hud.workout?.remainingInStep ?? 99) > 10 || hud.workout?.isFinished == true }
@@ -200,14 +203,15 @@ struct HUDOverlay: View {
                 VStack(alignment: .leading, spacing: 12) {
                     if let ws = hud.workout {
                         WorkoutPanel(status: ws, ftp: ftp, intensity: controller.engine.workoutIntensity, ergEnabled: controller.ergEnabled,
-                                     currentPower: hud.power3s, ergNote: ergNote(controller.engine),
+                                     currentPower: hud.power3s, ergNote: ergNote(controller.engine), testAverage: hud.testAverage,
                                      onAdjustStep: { controller.adjustStep($0) },
                                      onAdjustIntensity: { controller.adjustIntensity($0) })
                     }
                     if let seg = hud.segment {
                         SegmentPanel(segment: seg.segment, progress: seg.progress, seconds: seg.seconds, route: controller.engine.route,
                                      leaders: controller.segmentLeaders[seg.segment.id] ?? [],
-                                     best: hud.segmentBest, rivals: hud.segmentRivals)
+                                     best: hud.segmentBest, rivals: hud.segmentRivals,
+                                     compact: layout.calm && layout.showElevation && seg.segment.kind == .climb)
                     }
                     if controller.racePhase != .idle {
                         RacePanel(controller: controller)
@@ -411,7 +415,7 @@ struct MainMetrics: View {
                     HStack(spacing: 6) {
                         Capsule().fill(Theme.zoneColor(zone)).frame(width: 34, height: 6)
                             .animation(Motion.smooth, value: zone)
-                        Text(layout.bigNumber == .watts ? "Z\(zone.rawValue) · \(perKg) W/kg" : "Z\(zone.rawValue) · \(watts) W")
+                        Text(zoneText(zone, watts: watts, perKg: perKg))
                             .font(.system(size: 12, weight: .semibold))
                             .foregroundStyle(Theme.textSecondary)
                     }
@@ -435,8 +439,17 @@ struct MainMetrics: View {
             .frame(width: 96)
             }
         }
-        .padding(.vertical, 12)
+        .padding(.top, 12)
+        .padding(.bottom, layout.showZones ? 40 : 12)
         .padding(.horizontal, 10)
+        .overlay(alignment: .bottom) {
+            if layout.showZones {
+                ZoneStrip(power: hud.shownPower, ftp: ftp)
+                    .frame(height: 16)
+                    .padding(.horizontal, 14)
+                    .padding(.bottom, 14)
+            }
+        }
         .glass(18)
         .overlay(alignment: .bottom) {
             if hud.draftFactor < 0.9 {
@@ -449,6 +462,15 @@ struct MainMetrics: View {
             }
         }
         .animation(Motion.snappy, value: hud.draftFactor < 0.9)
+    }
+
+    /// With the zone bar on: the zone's name and its limits in watts.
+    private func zoneText(_ zone: PowerZone, watts: Int, perKg: String) -> String {
+        guard layout.showZones else {
+            return layout.bigNumber == .watts ? "Z\(zone.rawValue) · \(perKg) W/kg" : "Z\(zone.rawValue) · \(watts) W"
+        }
+        let b = zone.watts(ftp: ftp)
+        return "\(zone.name) · " + (b.to.map { "\(b.from)–\($0) W" } ?? "över \(b.from) W")
     }
 
     /// The current interval's instruction, shown right under the power number.
@@ -716,6 +738,8 @@ struct WorkoutPanel: View {
     let ergEnabled: Bool
     let currentPower: Double
     var ergNote: String? = nil
+    /// Average so far in a 20-minute FTP effort.
+    var testAverage: Double? = nil
     var onAdjustStep: ((Double) -> Void)? = nil
     var onAdjustIntensity: ((Double) -> Void)? = nil
 
@@ -762,6 +786,9 @@ struct WorkoutPanel: View {
                             .monospacedDigit()
                     }
                 }
+                if step.isFree, w.test == .twentyMinute {
+                    TestPace(average: testAverage, ftp: ftp)
+                }
                 if let t = status.targetWatts, !ergEnabled {
                     ComplianceBar(target: t, actual: currentPower)
                 }
@@ -795,6 +822,58 @@ struct WorkoutPanel: View {
         }
         .padding(14)
         .glass()
+    }
+}
+
+/// Pacing during the 20-minute FTP effort: the average so far and the FTP it would give.
+struct TestPace: View {
+    let average: Double?
+    let ftp: Double
+
+    var body: some View {
+        if let a = average {
+            HStack(alignment: .firstTextBaseline) {
+                Text("Snitt \(Int(a.rounded())) W")
+                Spacer()
+                Text("ger FTP \(Int((a * 0.95).rounded())) W").foregroundStyle(Theme.accent)
+            }
+            .font(.system(size: 15, weight: .heavy, design: .rounded))
+            .monospacedDigit()
+        }
+        Text("Börja runt \(Int((ftp * 1.03 / 5).rounded()) * 5) W och öka på slutet om du har mer.")
+            .font(.system(size: 11, weight: .semibold))
+            .foregroundStyle(Theme.textSecondary)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+}
+
+/// The seven power zones side by side. Yours is lit, and the marker shows where in it you are.
+struct ZoneStrip: View {
+    let power: Double
+    let ftp: Double
+
+    var body: some View {
+        let zone = PowerZone.zone(power: power, ftp: ftp)
+        GeometryReader { geo in
+            HStack(spacing: 2) {
+                ForEach(PowerZone.allCases, id: \.self) { z in
+                    RoundedRectangle(cornerRadius: 4, style: .continuous)
+                        .fill(Theme.zoneColor(z).opacity(z == zone ? 1 : 0.28))
+                        .overlay {
+                            Text("Z\(z.rawValue)")
+                                .font(.system(size: 10, weight: .heavy, design: .rounded))
+                                .foregroundStyle(z == zone ? Color.black : Color.white.opacity(0.65))
+                        }
+                }
+            }
+            Capsule().fill(.white)
+                .frame(width: 3, height: geo.size.height + 6)
+                .shadow(color: .black.opacity(0.6), radius: 2)
+                .offset(x: geo.size.width * PowerZone.barPosition(power: power, ftp: ftp) - 1.5, y: -3)
+        }
+        .animation(Motion.smooth, value: power)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Zon \(zone.rawValue), \(zone.name)")
     }
 }
 
@@ -1155,6 +1234,8 @@ struct SegmentPanel: View {
     var leaders: [LeaderboardService.Entry] = []
     var best: Double? = nil
     var rivals: [(name: String, progress: Double)] = []
+    /// The hill card already shows how steep and how far, so only the race is left here.
+    var compact = false
 
     var body: some View {
         let isClimb = segment.kind == .climb
@@ -1169,17 +1250,19 @@ struct SegmentPanel: View {
                 Spacer()
                 Text(Format.duration(seconds)).font(.system(size: 15, weight: .bold, design: .rounded)).monospacedDigit()
             }
-            ProgressView(value: progress)
-                .tint(isClimb ? Theme.accent : Theme.good)
-            HStack {
-                Text("\(Int((segment.length * (1 - progress)).rounded())) m kvar")
-                Spacer()
-                if isClimb {
-                    Text("snitt \(Format.percent(route.averageGrade(from: segment.startDistance, to: segment.endDistance)))")
+            if !compact {
+                ProgressView(value: progress)
+                    .tint(isClimb ? Theme.accent : Theme.good)
+                HStack {
+                    Text("\(Int((segment.length * (1 - progress)).rounded())) m kvar")
+                    Spacer()
+                    if isClimb {
+                        Text("snitt \(Format.percent(route.averageGrade(from: segment.startDistance, to: segment.endDistance)))")
+                    }
                 }
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(Theme.textSecondary)
             }
-            .font(.system(size: 11, weight: .semibold))
-            .foregroundStyle(Theme.textSecondary)
             // Race track: you vs the record, your best and riders online on this segment.
             PaceTrack(progress: progress,
                       record: record.map { SegmentPace.position(seconds: seconds, target: $0.seconds) },

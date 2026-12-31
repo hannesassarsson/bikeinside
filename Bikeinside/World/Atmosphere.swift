@@ -131,7 +131,7 @@ struct Atmosphere {
     }
 
     /// Extra sky light when the sky itself is dark, so the road stays readable.
-    var ambientBoost: Float { isNight ? 2.0 : (sunDirection.y > -0.2 ? 0.45 : 0) }
+    var ambientBoost: Float { isNight ? 2.8 : (sunDirection.y > -0.2 ? 0.45 : 0) }
 
     /// Light bounced up from grass and forest, or from snow.
     func groundLight(_ season: Season) -> SIMD3<Double> {

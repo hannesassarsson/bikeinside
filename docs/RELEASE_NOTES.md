@@ -6,6 +6,10 @@ Första gången: Systeminställningar → Integritet och säkerhet → *Öppna �
 Kräver macOS 15 (Sequoia) eller senare och en smart trainer med Bluetooth (FTMS) – eller cykla med tangentbordet för att prova.
 
 ### Nytt
+- Zoner under turen: en rad med dina sju wattzoner under siffrorna, där zonen du ligger i lyser och en markör visar var i den du är. Zonens namn och wattgränser står under wattsiffran
+- Automatiska zoner: efter tre pass räknar Pedly ut din FTP från dina bästa 5 och 20 minuter och dina långa pass. Visar ett pass att du är starkare höjs zonerna av sig själva, och du kan ångra i sammanfattningen. De sänks aldrig automatiskt. Se läget under Profil
+- FTP-test i Testbacken: en egen bana med sex platta kilometer uppvärmning och sedan en jämn stigning på 5 % i nästan en mil. Klockan startar av sig själv vid backens fot, och du ser snittet och vilken FTP det ger medan du kör. Finns under Träningspass
+- I namngivna backar visas sträckan till toppen på ett ställe i stället för tre
 - Lugnare skärm: under turen syns bara det som behövs just nu. Lutningen kommer fram när en backe är inom 400 meter och ligger kvar till toppen, med hur brant den är och hur långt det är kvar. Karta, distans, höjdprofil och statusrader är borta som standard. Vill du ha tillbaka dem stänger du av Lugn vy under reglageknappen
 - Wattsiffran byter värde var 1,5 sekund med en mjuk puls, i stället för att ändras hela tiden
 - ERG i fri cykling: tryck på ERG (eller E) så håller trainern ditt valda wattal även i backarna. Ändra med − och +, växlingsknapparna eller styrkorset. Pedly minns wattalet till nästa tur

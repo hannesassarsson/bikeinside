@@ -79,15 +79,24 @@ public enum PowerZone: Int, CaseIterable, Sendable {
     public static func zone(power: Double, ftp: Double) -> PowerZone {
         guard ftp > 0 else { return .z1 }
         let r = power / ftp
-        switch r {
-        case ..<0.55: return .z1
-        case ..<0.76: return .z2
-        case ..<0.91: return .z3
-        case ..<1.06: return .z4
-        case ..<1.21: return .z5
-        case ..<1.51: return .z6
-        default: return .z7
-        }
+        return allCases.last { r >= $0.lowerFraction } ?? .z1
+    }
+
+    /// Where the zone starts, as a fraction of FTP.
+    public var lowerFraction: Double { [0, 0.55, 0.76, 0.91, 1.06, 1.21, 1.51][rawValue - 1] }
+
+    /// First and last whole watt in the zone (no last watt in Z7).
+    public func watts(ftp: Double) -> (from: Int, to: Int?) {
+        let from = Int((lowerFraction * ftp - 1e-9).rounded(.up))
+        return (from, PowerZone(rawValue: rawValue + 1).map { Int(($0.lowerFraction * ftp - 1e-9).rounded(.up)) - 1 })
+    }
+
+    /// Where a power sits on a bar with seven equally wide zones, 0…1.
+    public static func barPosition(power: Double, ftp: Double) -> Double {
+        guard ftp > 0 else { return 0 }
+        let z = zone(power: power, ftp: ftp)
+        let lo = z.lowerFraction, hi = PowerZone(rawValue: z.rawValue + 1)?.lowerFraction ?? 2.2
+        return (Double(z.rawValue - 1) + Interp.clamp((power / ftp - lo) / (hi - lo), 0, 1)) / Double(allCases.count)
     }
 
     public var name: String {

@@ -8,6 +8,12 @@ public struct HillAhead: Equatable, Sendable {
     public var grade: Double
     /// Metres of climbing road left.
     public var length: Double
+
+    public init(distance: Double, grade: Double, length: Double) {
+        self.distance = distance
+        self.grade = grade
+        self.length = length
+    }
 }
 
 extension Route {

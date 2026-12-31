@@ -114,7 +114,13 @@ struct ProfileView: View {
 
             Card {
                 VStack(alignment: .leading, spacing: 10) {
-                    SectionTitle("Dina zoner")
+                    HStack {
+                        SectionTitle("Dina zoner")
+                        Spacer()
+                        Button { model.startFTPTest(WorkoutLibrary.hillTest) } label: { Label("Gör FTP-test", systemImage: "stopwatch") }
+                            .buttonStyle(SecondaryButtonStyle())
+                    }
+                    AutoZonesRow()
                     HStack(spacing: 8) {
                         ForEach(PowerZone.allCases, id: \.self) { z in
                             let bounds = zoneBounds(z)
@@ -135,12 +141,8 @@ struct ProfileView: View {
     }
 
     private func zoneBounds(_ z: PowerZone) -> String {
-        let ftp = model.profile.ftp
-        let edges = [0, 0.55, 0.76, 0.91, 1.06, 1.21, 1.51]
-        let i = z.rawValue - 1
-        let lo = Int((edges[i] * ftp).rounded())
-        if i == edges.count - 1 { return "\(lo)+ W" }
-        return "\(lo)–\(Int((edges[i + 1] * ftp).rounded()) - 1) W"
+        let b = z.watts(ftp: model.profile.ftp)
+        return b.to.map { "\(b.from)–\($0) W" } ?? "\(b.from)+ W"
     }
 }
 

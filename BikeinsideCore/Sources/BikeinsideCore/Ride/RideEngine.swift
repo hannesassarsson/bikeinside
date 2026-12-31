@@ -384,8 +384,39 @@ public final class RideEngine {
                            windResistance: min(cw * k * k * k * soft, 2.54))
     }
 
+    // MARK: FTP test
+
+    /// The test effort waits for the foot of the climb: which step it is and where that is.
+    private lazy var climbStart: (step: Int, distance: Double)? = {
+        guard case .workout(let w) = config.mode, w.startsAtClimb == true,
+              let step = w.steps.firstIndex(where: \.isFree), step > 0,
+              let climb = route.segments.first(where: { $0.kind == .climb && $0.length > 4000 }) else { return nil }
+        return (step, climb.startDistance)
+    }()
+    private var climbStarted = false
+    /// Power for every second of a 20-minute test effort.
+    private var testPowers: [Double] = []
+
+    /// Average so far in the 20-minute test effort, nil before it starts.
+    public var testAverage: Double? {
+        testPowers.count >= 5 ? testPowers.reduce(0, +) / Double(testPowers.count) : nil
+    }
+
+    /// Keeps the warm-up and the road together: the last easy step lasts exactly until the climb.
+    private func alignTestWithClimb() {
+        guard let c = climbStart, !climbStarted, case .workout(let w) = config.mode else { return }
+        let start = w.startTime(ofStep: c.step), rest = w.steps[c.step - 1].duration
+        if distance >= c.distance {
+            workoutElapsed = start
+            climbStarted = true
+        } else if workoutElapsed >= start - rest {
+            workoutElapsed = start - Interp.clamp((c.distance - distance) / max(speed, 2), 0.05, rest - 0.05)
+        }
+    }
+
     public func skipWorkoutStep() {
         guard let ws = workoutStatus, let i = ws.stepIndex else { return }
+        if let c = climbStart, !climbStarted, i + 1 >= c.step { return } // the climb decides when the test starts
         workoutElapsed = ws.workout.startTime(ofStep: i + 1)
     }
 
@@ -465,6 +496,7 @@ public final class RideEngine {
                     intervalAcc[i] = a
                 }
                 workoutElapsed += dt
+                alignTestWithClimb()
             }
         }
 
@@ -629,6 +661,10 @@ public final class RideEngine {
                 cadence: cadence.map { Int($0.rounded()) }, speed: speed, distance: distance,
                 elevation: s.elevation, grade: s.grade))
             nextSampleAt += 1
+            if case .workout(let w) = config.mode, w.test == .twentyMinute, testPowers.count < 1200,
+               let i = w.position(at: workoutElapsed)?.index, w.steps[i].isFree {
+                testPowers.append(power)
+            }
         }
     }
 
@@ -726,8 +762,13 @@ public final class RideEngine {
         if case .workout(let w) = config.mode {
             workoutName = w.name
             if let test = w.test {
-                let needed = test == .ramp ? 60 : 1200
-                if samples.count >= needed { ftpEstimate = RideStats.ftpEstimate(test: test, samples: samples) }
+                switch test {
+                case .ramp:
+                    if samples.count >= 60 { ftpEstimate = RideStats.ftpEstimate(test: test, samples: samples) }
+                case .twentyMinute:
+                    // only a completed effort counts; stopping early must not give a low FTP
+                    if testPowers.count >= 1190, let avg = testAverage { ftpEstimate = (avg * 0.95).rounded() }
+                }
             }
         }
         return RideRecord(

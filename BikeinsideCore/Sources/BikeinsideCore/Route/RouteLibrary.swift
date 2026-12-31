@@ -9,6 +9,9 @@ public enum RouteLibrary {
         gruvbyn, slottsrundan, kalfjallsvagen, raukkusten,
     ]
 
+    /// The worlds plus the FTP test road, which has its own button instead of a place among them.
+    public static let withTestRoad: [RouteBlueprint] = all + [testbacken]
+
     /// Suffix marking the reversed version of a route.
     public static let reversedSuffix = "-rev"
 
@@ -17,7 +20,7 @@ public enum RouteLibrary {
         if id.hasSuffix(reversedSuffix) {
             return blueprint(id: String(id.dropLast(reversedSuffix.count)))?.reversed()
         }
-        return all.first { $0.id == id }
+        return withTestRoad.first { $0.id == id }
     }
 
     /// Elevation keys given at control-point indices, turned into loop fractions

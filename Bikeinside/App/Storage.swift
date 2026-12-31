@@ -7,6 +7,10 @@ struct AppSettings: Codable, Equatable {
     var ergEnabled: Bool = true
     /// The power ERG last held in free riding (nil = 65 % of FTP).
     var ergWatts: Double?
+    /// Raise FTP, and with it the zones, when rides prove a higher one.
+    var autoZones: Bool = true
+    /// When FTP was last set; only later rides may raise it by themselves.
+    var ftpSetDate: Date?
     var autoPause: Bool = true
     var paceGroup: PaceGroup = .tempo
     var cameraMode: CameraMode = .chase
@@ -67,6 +71,8 @@ struct AppSettings: Codable, Equatable {
         let d = AppSettings()
         trainerDifficulty = try c.decodeIfPresent(Double.self, forKey: .trainerDifficulty) ?? d.trainerDifficulty
         ergEnabled = try c.decodeIfPresent(Bool.self, forKey: .ergEnabled) ?? d.ergEnabled
+        autoZones = (try? c.decodeIfPresent(Bool.self, forKey: .autoZones)) ?? d.autoZones
+        ftpSetDate = try? c.decodeIfPresent(Date.self, forKey: .ftpSetDate)
         ergWatts = try? c.decodeIfPresent(Double.self, forKey: .ergWatts)
         autoPause = try c.decodeIfPresent(Bool.self, forKey: .autoPause) ?? d.autoPause
         paceGroup = try c.decodeIfPresent(PaceGroup.self, forKey: .paceGroup) ?? d.paceGroup
