@@ -110,7 +110,7 @@ struct Atmosphere {
         var a = self
         let old = simd_normalize(sunDirection)
         let before = asin(min(1, -old.y))
-        let height = min(before, 31 * .pi / 180)
+        let height = min(before, 39 * .pi / 180) // lower than this, the ground turns pale against the sun
         a.sunDirection = SIMD3(-Float(towards.x) * cos(height), -sin(height), -Float(towards.y) * cos(height))
         // a lower sun lights flat ground less, so it shines a bit stronger
         a.sunIntensity *= min(1.15, sin(before) / sin(height))

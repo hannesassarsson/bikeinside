@@ -116,12 +116,9 @@ final class ScreenshotDirector {
             ("raukkusten", nil, .chase, false, .day, .summer),
             ("djurgarden", nil, .chase, false, .day, .summer),
             (ClimbCatalog.all.first { $0.name == "Högberget" }?.challengeRouteId ?? "hogakusten", nil, .chase, true, .day, .summer),
-            // Höga kusten once more with the ground drawn in strips (see `probe` in WorldShaders.metal)
-            ("hogakusten", nil, .chase, true, .day, .summer),
         ] + (gpxRouteId.map { [($0, nil, .chase, false, .day, .spring)] } ?? [])
         var lastController: RideController?
         for (i, tour) in tours.enumerated() {
-            WorldMaterials.probing = tour.route == "hogakusten" && tours[..<i].contains { $0.route == "hogakusten" }
             model.selectedRouteId = tour.route
             model.selectedWorkoutId = tour.workout
             model.settings.cameraMode = tour.camera
@@ -168,7 +165,7 @@ final class ScreenshotDirector {
                 c.sendCheer(Cheer.presets[0])
             }
             await wait(2.5) // let real frames render and HUD/camera settle
-            capture(String(format: "%02d", 5 + i) + "-cykla-\(tour.route)-\(tour.weather.rawValue)-\(tour.season.rawValue)" + (WorldMaterials.probing ? "-prov" : ""), scene: c)
+            capture(String(format: "%02d", 5 + i) + "-cykla-\(tour.route)-\(tour.weather.rawValue)-\(tour.season.rawValue)", scene: c)
             if i == 0 {
                 c.cameraMode = .side
                 await wait(1.5)
@@ -223,7 +220,7 @@ final class ScreenshotDirector {
                     capture(name("d-norrsken"), scene: c)
                 }
                 if tour.route == "milrundan", let at = c.world?.fairiesSeenFrom {
-                    await roll(to: at + 20)
+                    await roll(to: at)
                     capture(name("d-alvor"), scene: c)
                 }
                 if i == 0, let pole = c.world?.landmark(.maypole) {
@@ -285,7 +282,11 @@ final class ScreenshotDirector {
             capture("12-plan-statistik")
             model.section = .profile
             await wait(1.5)
-            capture("14-samlarbok")
+            let book = ImageRenderer(content: CollectionBook(progression: model.progression).frame(width: 900).padding(20).background(Color.black))
+            book.scale = 2
+            if let image = book.cgImage {
+                try? NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:])?.write(to: dir.appendingPathComponent("14-samlarbok.png"))
+            }
             model.section = .leaderboards
             await wait(3)
             capture("13-topplistor")

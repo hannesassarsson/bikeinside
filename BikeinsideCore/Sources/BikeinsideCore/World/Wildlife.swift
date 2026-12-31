@@ -263,9 +263,9 @@ public enum Wildlife {
         var best: (score: Double, d: Double, p: Vec2)?
         for d in stride(from: min(500, route.length * 0.1), to: route.length * 0.95, by: 60) {
             let s = route.sample(at: d), right = Vec2(-s.heading.y, s.heading.x)
-            for off in [-34.0, -26, 26, 34] {
+            for off in [-28.0, -23, 23, 28] {
                 let p = s.position.xz + right * off
-                guard terrain.contains(x: p.x, z: p.y), terrain.roadDistance(x: p.x, z: p.y) > 18 else { continue }
+                guard terrain.contains(x: p.x, z: p.y), terrain.roadDistance(x: p.x, z: p.y) > 17 else { continue }
                 let h = terrain.height(x: p.x, z: p.y)
                 if let w = terrain.waterLevel, h < w + 1 { continue }
                 var rough = 0.0
@@ -283,9 +283,9 @@ public enum Wildlife {
         let count = 7
         let actors = (0..<count).map { k in
             WildlifeActor(kind: .fairy, motion: .dance(center: b.p, radius: 5.5, speed: 1.6), phase: Double(k) / Double(count) * 2 * .pi,
-                          scale: Float(0.95 + 0.06 * Double(k % 3)), variant: k)
+                          scale: Float(1.45 + 0.1 * Double(k % 3)), variant: k)
         }
-        return (max(0, b.d - 45), actors)
+        return (max(0, b.d - 65), actors)
     }
 
     /// People dancing round the midsummer pole.

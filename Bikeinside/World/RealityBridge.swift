@@ -101,8 +101,6 @@ struct WorldMaterials {
     /// Northern lights; the custom value's x is their strength.
     let aurora: CustomMaterial
     let fairy: CustomMaterial
-    /// Set by the screenshot run only: draws the ground in strips with different shading.
-    static var probing = false
 
     /// `wet` makes roads dark and glossy with puddles and the wind stronger (rain).
     init(fogColor: SIMD3<Float>, fogEnd end: Float, wet: Bool = false, sun: SIMD3<Float>? = nil) throws {
@@ -113,13 +111,13 @@ struct WorldMaterials {
         if let s = sun.map({ simd_normalize($0) }) {
             var turn = atan2(s.z, s.x) / (2 * .pi)
             if turn < 0 { turn += 1 }
-            let height = min(max(Int((asin(s.y) / 0.09).rounded()), 1), 7)
+            let height = min(max(Int((asin(s.y) / 0.10).rounded()), 1), 7)
             fogEnd += Float(height * 256 + Int(turn * 256) % 256) / 2048
         }
         // The sign of the fog distance carries the wet flag (see WorldShaders.metal).
         let fog = SIMD4<Float>(fogColor.x, fogColor.y, fogColor.z, wet ? -fogEnd : fogEnd)
         let wind = CustomMaterial.GeometryModifier(named: "bikeinsideWind", in: library)
-        var g = try CustomMaterial(surfaceShader: CustomMaterial.SurfaceShader(named: Self.probing ? "bikeinsideProbe" : "bikeinsideSurface", in: library),
+        var g = try CustomMaterial(surfaceShader: CustomMaterial.SurfaceShader(named: "bikeinsideSurface", in: library),
                                    geometryModifier: wind, lightingModel: .lit)
         g.custom.value = fog
         ground = g
