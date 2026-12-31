@@ -491,11 +491,12 @@ final class RideController {
                 // not published (test ride or publishing off): say where it would have placed
                 summit?.place = "Skulle ge plats \(SegmentPace.rank(of: r.seconds, among: others)) (publiceras inte)"
             }
-            push(Banner(
+            // the big moment already says it, unless an interval change covers it
+            if stepFlash != nil { push(Banner(
                 symbol: r.isPersonalBest ? "trophy.fill" : "stopwatch",
                 title: "\(r.name): \(Format.duration(r.seconds))",
                 subtitle: (r.isPersonalBest ? "Nytt personbästa! " : "") + "\(Int(r.averagePower)) W snitt",
-                color: r.isPersonalBest ? Theme.warn : .white))
+                color: r.isPersonalBest ? Theme.warn : .white)) }
         case .lapCompleted(let lap, let secs):
             push(Banner(symbol: "arrow.triangle.2.circlepath", title: "Varv \(lap) klart", subtitle: Format.duration(secs), color: Theme.accentSecondary))
         case .workoutStep(let index, let step):

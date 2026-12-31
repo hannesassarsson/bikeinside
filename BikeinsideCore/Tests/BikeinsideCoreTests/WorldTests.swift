@@ -519,9 +519,10 @@ import Testing
         try write(crowd, "crowd.bin")
         let r = RouteBuilder.build(RouteLibrary.skogsslingan), w = WorldBuilder.build(route: r)
         let seg = try #require(r.segments.first)
-        let s = r.sample(at: seg.startDistance - 24)
-        let yaw = Float(atan2(-s.heading.x, -s.heading.y)) // ride along −Z
-        func local(_ m: Mesh, reach: Float) -> Mesh {
+        let s0 = r.sample(at: seg.startDistance - 24)
+        func local(_ m: Mesh, reach: Float) -> Mesh { near(m, s0, reach: reach) }
+        func near(_ m: Mesh, _ s: RouteSample, reach: Float) -> Mesh {
+            let yaw = Float(atan2(-s.heading.x, -s.heading.y)) // ride along −Z
             var o = Mesh()
             let c = Float3(Float(s.position.x), Float(s.position.y), Float(s.position.z))
             for k in stride(from: 0, to: m.indices.count, by: 3) {
@@ -543,8 +544,11 @@ import Testing
         }
         scene.uvs = []
         try write(scene, "start.bin")
-        // a village with its power line
-        let v = try #require(w.terrain.clearings.first)
-        print("[dump] clearing \(v.kind) at \(v.routeDistance) of \(r.length)")
+        // a rock cutting: the start of Åskrönet on Långbacken
+        let r2 = RouteBuilder.build(RouteLibrary.langbacken), w2 = WorldBuilder.build(route: r2)
+        let at = r2.sample(at: try #require(r2.segments.first { $0.name == "Åskrönet" }).startDistance - 20)
+        var rock = Mesh()
+        for m in [w2.road, w2.cuttings] + w2.terrainChunks.map(\.mesh) { rock.append(near(m, at, reach: 200)) }
+        try write(rock, "rock.bin")
     }
 }

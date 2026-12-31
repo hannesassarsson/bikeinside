@@ -1011,40 +1011,51 @@ struct SummitView: View {
 
     var body: some View {
         VStack(spacing: 6) {
-            Image(systemName: moment.isClimb ? "mountain.2.fill" : "bolt.fill")
-                .font(.system(size: 34, weight: .bold))
-                .foregroundStyle(moment.isClimb ? Theme.accent : Theme.good)
-                .symbolEffect(.bounce, value: shine)
-            Text(moment.isClimb ? "TOPPEN!" : "SPURT!")
-                .font(.system(size: 52, weight: .heavy, design: .rounded))
-                .foregroundStyle(LinearGradient(colors: [.white, Theme.accent], startPoint: .top, endPoint: .bottom))
-                .shadow(color: Theme.accent.opacity(0.6), radius: 20)
-            Text("\(moment.name) · \(moment.time)")
-                .font(.system(size: 18, weight: .bold, design: .rounded))
-            Text(moment.detail)
-                .font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(Theme.textSecondary)
+            HStack(spacing: 14) {
+                Image(systemName: moment.isClimb ? "mountain.2.fill" : "bolt.fill")
+                    .font(.system(size: 26, weight: .bold))
+                    .foregroundStyle(moment.isClimb ? Theme.accent : Theme.good)
+                    .symbolEffect(.bounce, value: shine)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(moment.name).font(.system(size: 17, weight: .bold, design: .rounded))
+                    Text(moment.detail)
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(Theme.textSecondary)
+                }
+                Text(moment.time)
+                    .font(.system(size: 34, weight: .heavy, design: .rounded))
+                    .monospacedDigit()
+                    .foregroundStyle(LinearGradient(colors: [.white, Theme.accent], startPoint: .top, endPoint: .bottom))
+                    .shadow(color: Theme.accent.opacity(0.6), radius: 14)
+            }
             if let place = moment.place {
                 Text(place)
-                    .font(.system(size: 16, weight: .heavy, design: .rounded))
+                    .font(.system(size: 14, weight: .heavy, design: .rounded))
                     .foregroundStyle(Theme.warn)
-                    .padding(.horizontal, 12).padding(.vertical, 4)
+                    .padding(.horizontal, 12).padding(.vertical, 3)
                     .background(Theme.warn.opacity(0.15), in: Capsule())
                     .transition(.scale.combined(with: .opacity))
             }
         }
         .animation(.spring(response: 0.4, dampingFraction: 0.6), value: moment.place)
-        .padding(.horizontal, 40)
-        .padding(.vertical, 22)
-        .glass(26)
-        .overlay(RoundedRectangle(cornerRadius: 26, style: .continuous).strokeBorder(Theme.accent.opacity(0.7), lineWidth: 2))
-        .offset(y: -60)
+        .padding(.horizontal, 22)
+        .padding(.vertical, 12)
+        .glass(20)
+        .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(Theme.accent.opacity(0.7), lineWidth: 2))
+        .underMetrics()
         .onAppear { shine = true }
     }
 }
 
+private extension View {
+    /// Right below the main numbers, clear of the rider in the middle of the screen.
+    func underMetrics() -> some View {
+        frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top).padding(.top, 230)
+    }
+}
+
 /// Full-screen cue at a step change: the screen edges glow in the new zone
-/// colour and the new target pops up in the middle.
+/// colour and the new target pops up below the numbers.
 struct StepFlashView: View {
     let flash: RideController.StepFlash
     @State private var pulse = false
@@ -1056,23 +1067,25 @@ struct StepFlashView: View {
                 .blur(radius: 18)
                 .opacity(pulse ? 0.35 : 0.9)
                 .ignoresSafeArea()
-            VStack(spacing: 6) {
-                Text(flash.title.uppercased())
-                    .font(.system(size: 15, weight: .heavy)).tracking(1.5)
-                    .foregroundStyle(.white.opacity(0.85))
+            HStack(spacing: 16) {
                 Text(flash.target)
-                    .font(.system(size: 64, weight: .heavy, design: .rounded))
+                    .font(.system(size: 40, weight: .heavy, design: .rounded))
                     .foregroundStyle(flash.color)
-                    .shadow(color: flash.color.opacity(0.6), radius: 18)
-                Text(flash.detail)
-                    .font(.system(size: 14, weight: .semibold))
-                    .foregroundStyle(Theme.textSecondary)
+                    .shadow(color: flash.color.opacity(0.6), radius: 14)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(flash.title.uppercased())
+                        .font(.system(size: 13, weight: .heavy)).tracking(1.2)
+                        .foregroundStyle(.white.opacity(0.85))
+                    Text(flash.detail)
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(Theme.textSecondary)
+                }
             }
-            .padding(.horizontal, 34)
-            .padding(.vertical, 20)
-            .glass(24)
+            .padding(.horizontal, 24)
+            .padding(.vertical, 10)
+            .glass(20)
             .scaleEffect(pulse ? 1 : 0.85)
-            .offset(y: -40)
+            .underMetrics()
         }
         .onAppear {
             withAnimation(.spring(response: 0.45, dampingFraction: 0.6)) { pulse = true }

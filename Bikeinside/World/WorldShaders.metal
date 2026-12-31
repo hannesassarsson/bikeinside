@@ -118,6 +118,7 @@ static void bikeinsideShade(realitykit::surface_parameters params, half roughnes
         emissive += float3(1.0, 0.97, 0.9) * sparkle * day * 1.6;
         if (wet) { rough = 0.35; }
     } else if (kind == kTerrain) {
+        rough = 1.0;
         spec = 0.0; // soil and grass don't mirror a low sun; without this they turn white against it
         // drifts of drier and lusher ground, clumps, then single blades close by
         float dry = fbm3(xz * 0.045 + 31.0) + 0.5 * (fbm3(xz * 0.31) - 0.5);
@@ -192,7 +193,7 @@ static void bikeinsideShade(realitykit::surface_parameters params, half roughnes
         float leaf = vnoise(float2(xz.x + world.y, xz.y - world.y) * 3.0) - 0.5;
         base *= 1.0 + v * 0.22 + leaf * 0.16 * near;
         if (kind == kLeaves) { base.g *= 1.0 + v * 0.1; }
-        rough = 0.75;
+        rough = 0.95;
         spec = 0.04;
         if (wet) { base *= 0.88; rough = 0.45; spec = 0.5; }
     } else if (kind == kGlow) {

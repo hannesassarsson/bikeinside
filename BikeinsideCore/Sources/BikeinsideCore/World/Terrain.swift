@@ -503,10 +503,10 @@ public struct Terrain: Sendable {
         let slope = 1 - Double(n.y) // 0 flat … 1 vertical
         col = mix(col, rock, Interp.smoothstep(0.18, 0.34, slope + v * 0.04))
         if style.graniteShore {
-            let granite = Float3(0.66, 0.56, 0.52)
+            let granite = Float3(0.53, 0.46, 0.42) // brighter than this turns white in full sun
             let nearShore = waterLevel.map { 1 - Interp.smoothstep($0 + 2, $0 + 7, p.y) } ?? 0
             let exposed = Interp.smoothstep(0.15, 0.45, v + 0.25 * slope * 4)
-            col = mix(col, granite * Float(0.9 + 0.2 * v), max(nearShore * 0.85, exposed * 0.7))
+            col = mix(col, granite * Float(0.9 + 0.2 * v), max(nearShore * 0.85, exposed * 0.45))
         }
         if let sl = style.snowLine {
             let snowAmount = Interp.smoothstep(sl - 40, sl + 40, p.y + v * 40) * (1 - Interp.smoothstep(0.35, 0.5, slope))

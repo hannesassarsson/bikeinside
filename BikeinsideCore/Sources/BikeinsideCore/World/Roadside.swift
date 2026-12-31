@@ -74,7 +74,8 @@ public enum Roadside {
     private static func buildRock(route: Route, terrain: Terrain, columns: [Int], relief: [Double], side: Double,
                                   crag: ValueNoise2D, base: Float3, into m: inout Mesh) {
         let half = Terrain.roadHalfWidth
-        let rows = 12
+        let faceRows = 9, rows = 14 // most rows on the face itself
+        let tintNoise = ValueNoise2D(seed: terrain.seed &+ 5)
         let inner = half + 1.75, outer = faceReach(terrain)
         let cut = relief.map { $0 > cutThreshold }
         let count = columns.count
@@ -86,6 +87,7 @@ public enum Roadside {
         }
         var grid = [[Float3]](repeating: [], count: count)
         var colors = [[Float3]](repeating: [], count: count)
+        var turf = [Float3](repeating: Float3(), count: count)
         for (c, i) in columns.enumerated() where active(c) {
             let p = route.points[i], h = route.headings[i]
             let right = Vec2(-h.y, h.x) * side
@@ -96,25 +98,41 @@ public enum Roadside {
             let topQ = p.xz + right * outer
             let topH = terrain.height(x: topQ.x, z: topQ.y)
             let rise = max(0, topH - (p.y - 0.45))
-            let faceWidth = min(outer - inner, max(1.2, rise * 0.38))
+            // the crest rises and dips along the road and steps back in places, so the face
+            // reads as blasted rock instead of a wall
+            let roll = crag.fbm(along / 26, 7.3, octaves: 3)
+            let crest = Interp.clamp(0.78 + 0.55 * roll, 0.42, 1.0)
+            let faceWidth = min(outer - inner - 2, max(1.4, rise * (0.45 + 0.35 * abs(crag.fbm(along / 17, 40.7, octaves: 2)))))
+            // what grows on top is the same as on the hillside behind
+            let tc = min(max(Int(((topQ.x - terrain.originX) / terrain.cellSize).rounded()), 0), terrain.cols - 1)
+            let tr = min(max(Int(((topQ.y - terrain.originZ) / terrain.cellSize).rounded()), 0), terrain.rows - 1)
+            turf[c] = terrain.surfaceColor(node: terrain.index(tc, tr), position: Vec3(topQ.x, topH, topQ.y), normal: Float3(0, 1, 0), tint: tintNoise)
             for k in 0..<rows {
-                let u = Double(k) / Double(rows - 1)
-                // rows packed towards the road where the face is
-                let off = inner + (outer - inner) * u * u
+                let off: Double
+                if k < faceRows {
+                    off = inner + faceWidth * Double(k) / Double(faceRows - 1)
+                } else {
+                    let u = Double(k - faceRows + 1) / Double(rows - faceRows)
+                    off = inner + faceWidth + (outer - inner - faceWidth) * u
+                }
                 var q = p.xz + right * off
-                let face = (p.y - 0.45) + rise * Interp.smoothstep(0, faceWidth, off - inner)
+                let climb = Interp.smoothstep(0, faceWidth, off - inner) * crest
+                    + Interp.smoothstep(faceWidth * 0.8, outer - inner, off - inner) * (1 - crest)
+                let face = (p.y - 0.45) + rise * climb
                 let ground = max(terrain.height(x: q.x, z: q.y), face)
                 let steep = Interp.smoothstep(1.5, 6, ground - p.y)
                 // crags: blocky relief pushed out from the slope towards the road
                 let blocks = crag.fbm(along / 5.5, ground / 3.2, octaves: 3) * 0.5 + 0.5
-                let push = k == 0 || k == rows - 1 ? 0 : (0.25 + 0.95 * blocks) * steep * edge
+                let chips = crag.fbm(along / 1.7, ground / 1.1 + 90, octaves: 2)
+                let onFace = k < faceRows ? 1.0 : 0.25
+                let push = k == 0 || k == rows - 1 ? 0 : max(0, 0.15 + 1.5 * blocks + 0.45 * chips) * steep * edge * onFace
                 q = q - right * min(push, off - inner)
                 let s = steep * edge
                 let y = ground + (k == 0 || k == rows - 1 ? -0.3 : (0.18 + 0.35 * blocks) * s - 0.3 * (1 - s))
                 col.append(Float3(Float(q.x), Float(y), Float(q.y)))
                 // strata: horizontal bands, lichen-darkened low down and in cracks
                 let band = sin(ground * 1.7 + crag.fbm(along / 30, 2.1) * 3) * 0.5 + 0.5
-                let shade = Float(0.72 + 0.26 * band + 0.16 * blocks)
+                let shade = Float(0.72 + 0.20 * band + 0.20 * blocks + 0.12 * chips)
                 var c3 = base * shade
                 if blocks < 0.35 { c3 = c3 * 0.72 } // cracks and shadowed ledges
                 if route.theme != .mountain && ground - p.y < 2 { c3 = c3 * Float3(0.92, 1.0, 0.88) } // mossy foot
@@ -138,10 +156,13 @@ public enum Roadside {
                 let len = max(0.001, (toRoad.x * toRoad.x + toRoad.z * toRoad.z).squareRoot())
                 let flip = nrm.x * toRoad.x / len + nrm.z * toRoad.z / len + nrm.y * 0.5 < 0
                 if flip { nrm = nrm * -1 }
-                let i0 = m.addVertex(a, normal: nrm, color: ca)
-                let i1 = m.addVertex(b, normal: nrm, color: cb)
-                let i2 = m.addVertex(cc, normal: nrm, color: ccol)
-                let i3 = m.addVertex(dd, normal: nrm, color: cd)
+                // soil and grass gather on ledges and cover the top
+                let green = Float(Interp.smoothstep(0.62, 0.86, Double(nrm.y)))
+                func grown(_ rock: Float3, _ column: Int) -> Float3 { rock + (turf[column] - rock) * green }
+                let i0 = m.addVertex(a, normal: nrm, color: grown(ca, c))
+                let i1 = m.addVertex(b, normal: nrm, color: grown(cb, d))
+                let i2 = m.addVertex(cc, normal: nrm, color: grown(ccol, d))
+                let i3 = m.addVertex(dd, normal: nrm, color: grown(cd, c))
                 if flip {
                     m.indices.append(contentsOf: [i0, i2, i1, i0, i3, i2])
                 } else {

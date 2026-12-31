@@ -496,6 +496,9 @@ public enum WorldBuilder {
         // Wooden fences along the fields, on the field side of the road.
         if let fence = nature.fence {
             let length: Float = 2.4
+            // the model keeps its own proportions; stretch it to the panel length and 1.1 m tall
+            let b = fence.bounds
+            let size = Float3(length / max(b.max.x - b.min.x, 0.01), 1.1 / max(b.max.y, 0.01), 1)
             for c in terrain.clearings where c.kind == .farmland {
                 var d = c.routeDistance - c.radius
                 while d < c.routeDistance + c.radius {
@@ -507,7 +510,7 @@ public enum WorldBuilder {
                     guard (pos - c.center).length < c.radius * 0.95, let spot = usable(pos.x, pos.y, clearance: Terrain.roadHalfWidth + 3) else { continue }
                     meshes[chunkIndex(pos.x, pos.y)].append(fence, transform: MeshTransform(
                         translation: Float3(Float(pos.x), Float(spot.h) - 0.05, Float(pos.y)),
-                        yaw: Float(atan2(-s.heading.y, s.heading.x)), uniformScale: length))
+                        yaw: Float(atan2(-s.heading.y, s.heading.x)), scale: size))
                 }
             }
         }

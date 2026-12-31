@@ -6,6 +6,8 @@ Första gången: Systeminställningar → Integritet och säkerhet → *Öppna �
 Kräver macOS 15 (Sequoia) eller senare och en smart trainer med Bluetooth (FTMS) – eller cykla med tangentbordet för att prova.
 
 ### Nytt
+- Resultatet efter en backe eller spurt, och nytt mål vid intervallbyte, visas nu direkt under siffrorna i stället för mitt över cyklisten
+- Bergskärningar ser ut som sprängt berg med ojämn kant, avsatser och gräs på toppen
 - Solen syns på himlen: en skiva med sken som står där du ofta cyklar mot den. På natten är det en måne
 - Längre skuggor: solen står lägre, träd och hus har skuggor även på långt håll och varje cyklist har en mjuk skugga under sig
 - Målat på vägen: segmentets namn, en färgad startlinje och pilar där det börjar, 500 och 200 meter kvar och en rutig mållinje
