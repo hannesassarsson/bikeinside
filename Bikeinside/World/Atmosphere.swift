@@ -113,7 +113,7 @@ struct Atmosphere {
         let height = min(before, 31 * .pi / 180)
         a.sunDirection = SIMD3(-Float(towards.x) * cos(height), -sin(height), -Float(towards.y) * cos(height))
         // a lower sun lights flat ground less, so it shines a bit stronger
-        a.sunIntensity *= min(1.3, sin(before) / sin(height))
+        a.sunIntensity *= min(1.15, sin(before) / sin(height))
         return a
     }
 
@@ -153,7 +153,9 @@ struct Atmosphere {
     }
 
     /// Extra sky light when the sky itself is dark, so the road stays readable.
-    var ambientBoost: Float { isNight ? 2.8 : (sunDirection.y > -0.2 ? 0.45 : 0) }
+    /// On clear days it fills the long shadows, so the road stays readable behind a rock face.
+    var ambientBoost: Float { isNight ? 2.8 : (sunDirection.y > -0.2 ? 0.45 : (showsSun ? shadeFill : 0)) }
+    private var shadeFill: Float { sunIntensity < 9000 ? 0.2 : 0.45 } // snow (weaker sun) already bounces light
 
     /// Light bounced up from grass and forest, or from snow.
     func groundLight(_ season: Season) -> SIMD3<Double> {

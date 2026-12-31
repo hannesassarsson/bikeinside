@@ -118,6 +118,7 @@ static void bikeinsideShade(realitykit::surface_parameters params, half roughnes
         emissive += float3(1.0, 0.97, 0.9) * sparkle * day * 1.6;
         if (wet) { rough = 0.35; }
     } else if (kind == kTerrain) {
+        spec = 0.0; // soil and grass don't mirror a low sun; without this they turn white against it
         // drifts of drier and lusher ground, clumps, then single blades close by
         float dry = fbm3(xz * 0.045 + 31.0) + 0.5 * (fbm3(xz * 0.31) - 0.5);
         float clump = fbm3(xz * 1.3) - 0.5;
@@ -163,8 +164,8 @@ static void bikeinsideShade(realitykit::surface_parameters params, half roughnes
             base *= 1.0 - 0.62 * crack;
             base = mix(base, float3(0.012), tar * 0.75);
         }
-        rough = 0.82;
-        spec = 0.3;
+        rough = 0.88;
+        spec = 0.07;
         if (wet) {
             float puddle = smoothstep(0.55, 0.7, fbm3(xz * 0.4 + 3.0));
             base *= mix(0.55, 0.38, puddle);
@@ -172,6 +173,7 @@ static void bikeinsideShade(realitykit::surface_parameters params, half roughnes
             spec = 0.9;
         }
     } else if (kind == kGravel) {
+        spec = 0.02;
         float close = 1.0 - smoothstep(5.0, 30.0, d);
         float2 small = stones(xz * 30.0), large = stones(xz * 11.0);
         float gaps = smoothstep(0.35, 0.62, small.x);
@@ -191,7 +193,7 @@ static void bikeinsideShade(realitykit::surface_parameters params, half roughnes
         base *= 1.0 + v * 0.22 + leaf * 0.16 * near;
         if (kind == kLeaves) { base.g *= 1.0 + v * 0.1; }
         rough = 0.75;
-        spec = kind == kLeaves ? 0.35 : 0.2;
+        spec = 0.04;
         if (wet) { base *= 0.88; rough = 0.45; spec = 0.5; }
     } else if (kind == kGlow) {
         // windows light up when it is dark
@@ -382,7 +384,7 @@ void bikeinsideFoliage(realitykit::surface_parameters params)
     float near = 1.0 - smoothstep(30.0, 260.0, d);
 
     base = min(base * leaf, float3(0.92));
-    float rough = 0.78, spec = 0.18;
+    float rough = 0.82, spec = 0.03;
     float3 through = float3(0.0);
     if (solid) {
         // bark: streaks along the trunk
@@ -394,7 +396,7 @@ void bikeinsideFoliage(realitykit::surface_parameters params)
         base *= 1.0 + v * 0.28 * near;
         // daylight soaking through the leaves
         through = base * float3(1.10, 1.15, 0.60) * fog.rgb * (kind == kNeedles ? 0.05 : 0.14);
-        spec = kind == kLeaves ? 0.28 : 0.18;
+        spec = kind == kLeaves ? 0.06 : 0.03;
         if (wet) { base *= 0.88; rough = 0.45; spec = 0.5; }
     }
 
