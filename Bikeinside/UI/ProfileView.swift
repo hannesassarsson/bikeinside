@@ -44,7 +44,11 @@ struct ProfileView: View {
                 Card {
                     VStack(alignment: .leading, spacing: 14) {
                         SectionTitle("Åkning")
-                        Toggle("ERG-läge i träningspass", isOn: $model.settings.ergEnabled)
+                        VStack(alignment: .leading, spacing: 4) {
+                            Toggle("ERG-läge i träningspass", isOn: $model.settings.ergEnabled)
+                            Text("I fri cykling slår du på ERG med E och låser wattalet du håller med L, eller med knapparna nere till vänster under turen.")
+                                .font(.system(size: 11)).foregroundStyle(Theme.textSecondary)
+                        }
                         Toggle("ERG-skydd (mjukstart och sänkt effekt vid låg kadens)", isOn: $model.settings.ergProtection)
                         VStack(alignment: .leading, spacing: 4) {
                             Picker("Antal växlar", selection: $model.settings.gearCount) {

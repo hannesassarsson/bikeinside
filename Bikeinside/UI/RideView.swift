@@ -94,7 +94,8 @@ struct RideView: View {
         case "3": controller.cameraMode = .firstPerson
         case "4": controller.cameraMode = .side
         case "5": controller.cameraMode = .drone
-        case "e": controller.ergEnabled.toggle()
+        case "e": controller.toggleErg()
+        case "l": controller.togglePowerLock()
         case "+", "=": controller.adjustIntensity(0.05)
         case "-": controller.adjustIntensity(-0.05)
         case "n": controller.skipStep()
@@ -175,7 +176,11 @@ struct HUDOverlay: View {
         let panels = (hud.workout != nil ? 2 : 0) + (hud.segment != nil ? 1 : 0) + (controller.racePhase != .idle ? 1 : 0) + (hud.ghostGap != nil ? 1 : 0)
         return max(1, 3 - panels)
     }
-    var showLandmark: Bool { (hud.workout?.remainingInStep ?? 99) > 10 || hud.workout?.isFinished == true }
+    var showLandmark: Bool {
+        if layout.calm, (hud.nextLandmark?.meters ?? 0) > 500 { return false }
+        return noCountdown
+    }
+    private var noCountdown: Bool { (hud.workout?.remainingInStep ?? 99) > 10 || hud.workout?.isFinished == true }
 
     var body: some View {
         // Drawn at 1/scale size and scaled up, so "Stor" makes everything bigger but still fits.
@@ -222,9 +227,9 @@ struct HUDOverlay: View {
 
                 Spacer(minLength: 0)
                 VStack(spacing: 22) {
-                    MainMetrics(hud: hud, ftp: ftp, layout: layout)
+                    MainMetrics(hud: hud, ftp: ftp, layout: layout, weight: controller.riderWeight)
                         .appear(delay: 0.3, from: .top, distance: 30)
-                    if let up = hud.upcomingSegment, controller.summit == nil {
+                    if let up = hud.upcomingSegment, controller.summit == nil, !layout.calm || up.meters <= 400 {
                         UpcomingSegmentChip(segment: up.segment, meters: up.meters, record: up.record, best: up.best)
                             .transition(.move(edge: .top).combined(with: .opacity))
                     } else if let lm = hud.nextLandmark, controller.summit == nil, showLandmark, layout.showLandmarks {
@@ -238,19 +243,22 @@ struct HUDOverlay: View {
                 }
                 .animation(Motion.snappy, value: (hud.workout?.remainingInStep ?? 99) <= 10)
                 .animation(Motion.smooth, value: hud.nextLandmark?.name)
+                .animation(Motion.smooth, value: showLandmark)
                 .animation(Motion.smooth, value: hud.upcomingSegment?.segment.id)
                 Spacer(minLength: 0)
 
                 VStack(alignment: .trailing, spacing: 12) {
-                    TopRightControls(controller: controller)
-                    if let mp = controller.multiplayer, mp.status == .online {
+                    TopRightControls(controller: controller, calm: layout.calm)
+                    // cheers and races need someone to share them with; in the calm view they wait for that
+                    if let mp = controller.multiplayer, mp.status == .online,
+                       !layout.calm || controller.event != nil || hud.leaderboard.contains(where: \.isRemote) {
                         OnlineBar(controller: controller)
                     }
                     if controller.event != nil {
                         EventChatPanel(controller: controller)
                     }
                     if hud.leaderboard.count > 1, layout.showRiders {
-                        RidersPanel(rows: hud.leaderboard)
+                        RidersPanel(rows: hud.leaderboard, around: layout.calm ? 1 : 3)
                             .transition(.move(edge: .trailing).combined(with: .opacity))
                     }
                 }
@@ -278,13 +286,18 @@ struct HUDOverlay: View {
                         WorkoutTimeline(status: ws, ftp: ftp)
                             .transition(.move(edge: .bottom).combined(with: .opacity))
                     }
-                    if layout.showElevation {
+                    if layout.calm {
+                        if layout.showElevation, let hill = hud.hill {
+                            HillCard(hill: hill, grade: hud.grade, route: controller.engine.route, distance: hud.distance)
+                                .transition(.move(edge: .bottom).combined(with: .opacity))
+                        }
+                    } else if layout.showElevation {
                         ElevationStrip(route: controller.engine.route, fraction: hud.routeFraction, others: hud.botRouteFractions, grade: hud.grade, elevation: hud.elevation)
                     }
                 }
                 .frame(maxWidth: 720)
                 .frame(maxWidth: .infinity)
-                if layout.showMiniMap {
+                if layout.showMiniMap, !layout.calm {
                     MiniMap(route: controller.engine.route, player: hud.routeFraction, others: hud.botRouteFractions)
                         .frame(width: 330, height: 190)
                         .opacity(layout.dimPanels ? 0.78 : 1)
@@ -301,6 +314,8 @@ struct HUDOverlay: View {
             }
         }
         .animation(Motion.smooth, value: controller.showHelp)
+        .animation(Motion.smooth, value: hud.hill != nil)
+        .animation(Motion.smooth, value: layout.calm)
         .animation(Motion.smooth, value: controller.coachCaption)
     }
 }
@@ -354,7 +369,7 @@ private func ergNote(_ e: RideEngine) -> String? {
     switch e.ergAdjustment {
     case .none: return nil
     case .softStart: return "Mjukstart – effekten trappas upp"
-    case .ramping: return "Trappar upp till \(Int(e.workoutStatus?.targetWatts ?? 0)) W"
+    case .ramping: return "Trappar upp till \(Int(e.workoutStatus?.targetWatts ?? e.holdWatts ?? 0)) W"
     case .lowCadence: return "Låg kadens – sänkt till \(Int(e.ergCommand ?? 0)) W. Öka kadensen!"
     }
 }
@@ -363,16 +378,21 @@ struct MainMetrics: View {
     let hud: HUDState
     let ftp: Double
     var layout = HUDLayout()
+    var weight = 75.0
 
     var body: some View {
-        let zone = PowerZone.zone(power: hud.power3s, ftp: ftp)
-        let watts = layout.shownPower(hud.power3s)
-        let big = layout.bigNumber == .watts ? "\(watts)" : Format.number(hud.wattsPerKg, decimals: 1)
+        // Everything about the power changes together, once per beat.
+        let zone = PowerZone.zone(power: hud.shownPower, ftp: ftp)
+        let watts = layout.shownPower(hud.shownPower)
+        let perKg = Format.number(hud.shownPower / max(weight, 1), decimals: 1)
+        let big = layout.bigNumber == .watts ? "\(watts)" : perKg
         HStack(spacing: 0) {
             slot(layout.left1)
             divider
-            slot(layout.left2)
-            divider
+            if !layout.calm {
+                slot(layout.left2)
+                divider
+            }
             VStack(spacing: 2) {
                 HStack(alignment: .firstTextBaseline, spacing: 4) {
                     Text(big)
@@ -382,13 +402,16 @@ struct MainMetrics: View {
                         .animation(Motion.snappy, value: big)
                     Text(layout.bigNumber == .watts ? "W" : "W/kg").font(.system(size: 20, weight: .bold, design: .rounded)).foregroundStyle(Theme.textSecondary)
                 }
+                .modifier(PowerPulse(beat: hud.powerBeat, active: hud.shownPower >= 1, color: Theme.zoneColor(zone)))
                 if let target = workoutTarget {
-                    TargetLine(target: target, power: hud.power3s, ftp: ftp)
+                    TargetLine(target: target, power: hud.shownPower, ftp: ftp)
+                } else if let hold = hud.hold {
+                    HoldLine(watts: hold.watts, kind: hold.kind, ftp: ftp)
                 } else {
                     HStack(spacing: 6) {
                         Capsule().fill(Theme.zoneColor(zone)).frame(width: 34, height: 6)
                             .animation(Motion.smooth, value: zone)
-                        Text(layout.bigNumber == .watts ? "Z\(zone.rawValue) · \(Format.number(hud.wattsPerKg, decimals: 1)) W/kg" : "Z\(zone.rawValue) · \(watts) W")
+                        Text(layout.bigNumber == .watts ? "Z\(zone.rawValue) · \(perKg) W/kg" : "Z\(zone.rawValue) · \(watts) W")
                             .font(.system(size: 12, weight: .semibold))
                             .foregroundStyle(Theme.textSecondary)
                     }
@@ -456,34 +479,202 @@ struct MainMetrics: View {
     }
 }
 
+/// A soft pulse each time the power number gets its new value.
+private struct PowerPulse: ViewModifier {
+    let beat: Int
+    let active: Bool
+    let color: Color
+    @State private var lit = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func body(content: Content) -> some View {
+        content
+            .scaleEffect(lit && !reduceMotion ? 1.06 : 1)
+            .shadow(color: color.opacity(lit ? 0.75 : 0), radius: 14)
+            .onChange(of: beat) {
+                guard active else { return }
+                withAnimation(.easeOut(duration: 0.16)) { lit = true } completion: {
+                    withAnimation(.easeInOut(duration: 0.6)) { lit = false }
+                }
+            }
+    }
+}
+
+/// "ERG 200 W" or "LÅST 183 W" under the big power number.
+struct HoldLine: View {
+    let watts: Double
+    let kind: PowerHold
+    let ftp: Double
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Label(kind == .erg ? "ERG" : "LÅST", systemImage: kind == .erg ? "bolt.fill" : "lock.fill")
+                .font(.system(size: 9, weight: .heavy))
+                .foregroundStyle(.black)
+                .padding(.horizontal, 6).padding(.vertical, 2)
+                .background(Theme.zoneColor(power: watts, ftp: ftp), in: Capsule())
+            Text("\(Int(watts.rounded())) W")
+                .font(.system(size: 13, weight: .heavy, design: .rounded))
+                .monospacedDigit()
+                .contentTransition(.numericText(value: watts))
+        }
+        .animation(Motion.snappy, value: watts)
+    }
+}
+
+/// ERG and watt lock for free riding: two buttons, or the held power with − and +.
+struct PowerHoldControl: View {
+    let controller: RideController
+
+    var body: some View {
+        let hud = controller.hud
+        VStack(alignment: .leading, spacing: 6) {
+            if let hold = hud.hold {
+                HStack(spacing: 8) {
+                    Label("\(Int(hold.watts.rounded())) W", systemImage: hold.kind == .erg ? "bolt.fill" : "lock.fill")
+                        .font(.system(size: 20, weight: .heavy, design: .rounded))
+                        .monospacedDigit()
+                        .foregroundStyle(Theme.accent)
+                        .contentTransition(.numericText(value: hold.watts))
+                        .animation(Motion.snappy, value: hold.watts)
+                    Spacer(minLength: 0)
+                    Button { controller.adjustHold(-5) } label: { Image(systemName: "minus").frame(height: 17) }
+                        .help("5 W lättare (, eller växla ner)")
+                    Button { controller.adjustHold(5) } label: { Image(systemName: "plus").frame(height: 17) }
+                        .help("5 W tyngre (. eller växla upp)")
+                    Button("Släpp") { controller.releaseHold() }
+                        .help("Trainern följer vägen igen")
+                }
+                if let note = ergNote(controller.engine) {
+                    Label(note, systemImage: "shield.lefthalf.filled")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(Theme.warn)
+                }
+            } else {
+                HStack(spacing: 8) {
+                    Button { controller.toggleErg() } label: { Label("ERG", systemImage: "bolt.fill") }
+                        .help("Trainern håller ditt valda wattal, även i backarna (E)")
+                    Button { controller.togglePowerLock() } label: { Label("Lås watt", systemImage: "lock.fill") }
+                        .help("Lås wattalet du håller just nu (L)")
+                }
+            }
+        }
+        .buttonStyle(SecondaryButtonStyle(horizontalPadding: 12))
+        .animation(Motion.snappy, value: hud.hold == nil)
+    }
+}
+
+/// The hill ahead or under your wheels: how steep, how far. Only there when you need it.
+struct HillCard: View {
+    let hill: HillAhead
+    let grade: Double
+    let route: Route
+    let distance: Double
+
+    var body: some View {
+        let onIt = hill.distance <= 0
+        let shown = onIt ? grade : hill.grade
+        HStack(spacing: 14) {
+            VStack(alignment: .leading, spacing: 0) {
+                Text(Format.number(shown * 100, decimals: onIt ? 1 : 0) + " %")
+                    .font(.system(size: 28, weight: .heavy, design: .rounded))
+                    .monospacedDigit()
+                    .foregroundStyle(Theme.gradeColor(shown))
+                Text(onIt ? "lutning nu" : "i snitt")
+                    .font(.system(size: 10, weight: .semibold)).foregroundStyle(Theme.textSecondary)
+            }
+            .frame(width: 96, alignment: .leading)
+            HillProfile(heights: heights)
+                .fill(LinearGradient(colors: [Theme.gradeColor(hill.grade), Theme.gradeColor(hill.grade).opacity(0.25)], startPoint: .top, endPoint: .bottom))
+                .frame(height: 40)
+            VStack(alignment: .trailing, spacing: 0) {
+                Text(meters(onIt ? hill.length : hill.distance))
+                    .font(.system(size: 18, weight: .heavy, design: .rounded))
+                    .monospacedDigit()
+                Text(onIt ? "till toppen" : "till backen")
+                    .font(.system(size: 10, weight: .semibold)).foregroundStyle(Theme.textSecondary)
+            }
+            .frame(width: 84, alignment: .trailing)
+        }
+        .padding(.horizontal, 14).padding(.vertical, 10)
+        .frame(maxWidth: 460)
+        .glass()
+    }
+
+    private var heights: [Double] {
+        let start = distance + hill.distance
+        return (0...40).map { route.sample(at: start + hill.length * Double($0) / 40).elevation }
+    }
+
+    private func meters(_ m: Double) -> String {
+        m >= 1000 ? "\(Format.km(m, decimals: 1)) km" : "\(Int((m / 10).rounded()) * 10) m"
+    }
+}
+
+private struct HillProfile: Shape {
+    let heights: [Double]
+
+    func path(in rect: CGRect) -> Path {
+        let lo = heights.min() ?? 0, span = max((heights.max() ?? 1) - lo, 4)
+        var p = Path()
+        p.move(to: CGPoint(x: rect.minX, y: rect.maxY))
+        for (i, h) in heights.enumerated() {
+            p.addLine(to: CGPoint(x: rect.minX + rect.width * CGFloat(i) / CGFloat(max(heights.count - 1, 1)),
+                                  y: rect.maxY - 3 - (rect.height - 3) * CGFloat((h - lo) / span)))
+        }
+        p.addLine(to: CGPoint(x: rect.maxX, y: rect.maxY))
+        p.closeSubpath()
+        return p
+    }
+}
+
 struct TopRightControls: View {
     let controller: RideController
+    /// Camera, photo, autotramp and help move into one menu.
+    var calm = false
     @State private var showDisplay = false
 
     var body: some View {
         HStack(spacing: 6) {
-            Button { controller.autoPedal.toggle() } label: {
-                Label("Auto", systemImage: "figure.outdoor.cycle")
-                    .foregroundStyle(controller.autoPedal ? Color.black : Color.white)
+            if !calm || controller.autoPedal {
+                Button { controller.autoPedal.toggle() } label: {
+                    Label("Auto", systemImage: "figure.outdoor.cycle")
+                        .foregroundStyle(controller.autoPedal ? Color.black : Color.white)
+                }
+                .background(controller.autoPedal ? Theme.accentSecondary : .clear, in: Capsule())
+                .animation(Motion.snappy, value: controller.autoPedal)
+                .help("Autotramp: appen trampar åt dig så du kan titta runt (A). Teståkningen sparas inte.")
             }
-            .background(controller.autoPedal ? Theme.accentSecondary : .clear, in: Capsule())
-            .animation(Motion.snappy, value: controller.autoPedal)
-            .help("Autotramp: appen trampar åt dig så du kan titta runt (A). Teståkningen sparas inte.")
-            Button { controller.cycleCamera() } label: {
-                Label(controller.cameraMode.title, systemImage: "video.fill")
-                    .contentTransition(.interpolate)
-            }
-            .help("Byt kamera (C eller 1–5)")
-            Button { controller.takePhoto() } label: {
-                HStack(spacing: 4) {
-                    Image(systemName: "camera.fill")
-                    if controller.photoCount > 0 {
-                        Text("\(controller.photoCount)").monospacedDigit().contentTransition(.numericText())
+            if calm {
+                Menu {
+                    Button("Byt kamera (\(controller.cameraMode.title))", systemImage: "video.fill") { controller.cycleCamera() }
+                    Button("Ta en bild", systemImage: "camera.fill") { controller.takePhoto() }
+                    Button(controller.autoPedal ? "Stäng av autotramp" : "Autotramp (test, sparas inte)", systemImage: "figure.outdoor.cycle") { controller.autoPedal.toggle() }
+                    Button("Kortkommandon", systemImage: "keyboard") { controller.showHelp.toggle() }
+                } label: {
+                    Image(systemName: "ellipsis")
+                }
+                .menuStyle(.button)
+                .menuIndicator(.hidden)
+                .fixedSize()
+                .help("Kamera, bild, autotramp och kortkommandon")
+            } else {
+                Button { controller.cycleCamera() } label: {
+                    Label(controller.cameraMode.title, systemImage: "video.fill")
+                        .contentTransition(.interpolate)
+                }
+                .help("Byt kamera (C eller 1–5)")
+                Button { controller.takePhoto() } label: {
+                    HStack(spacing: 4) {
+                        Image(systemName: "camera.fill")
+                        if controller.photoCount > 0 {
+                            Text("\(controller.photoCount)").monospacedDigit().contentTransition(.numericText())
+                        }
                     }
                 }
+                .animation(Motion.snappy, value: controller.photoCount)
+                .help("Ta en bild (P). Bilderna sparas i Bilder → Pedly.")
             }
-            .animation(Motion.snappy, value: controller.photoCount)
-            .help("Ta en bild (P). Bilderna sparas i Bilder → Pedly.")
             Button { controller.togglePause() } label: {
                 Image(systemName: controller.isPaused ? "play.fill" : "pause.fill")
             }
@@ -506,10 +697,12 @@ struct TopRightControls: View {
                 }
                 .frame(width: 500, height: 560)
             }
-            Button { controller.showHelp.toggle() } label: {
-                Image(systemName: "keyboard")
+            if !calm {
+                Button { controller.showHelp.toggle() } label: {
+                    Image(systemName: "keyboard")
+                }
+                .help("Kortkommandon (H)")
             }
-            .help("Kortkommandon (H)")
         }
         .buttonStyle(SecondaryButtonStyle(horizontalPadding: 11))
         .fixedSize()
@@ -1123,11 +1316,13 @@ struct UpcomingSegmentChip: View {
 
 struct RidersPanel: View {
     let rows: [RideEngine.LeaderboardRow]
+    /// How many riders to show ahead of and behind you.
+    var around = 3
 
     var body: some View {
         // show the riders closest to the player
         let idx = rows.firstIndex { $0.isPlayer } ?? 0
-        let lo = max(0, idx - 3), hi = min(rows.count, idx + 4)
+        let lo = max(0, idx - around), hi = min(rows.count, idx + around + 1)
         VStack(alignment: .leading, spacing: 4) {
             Text("NÄRA DIG")
                 .font(.system(size: 10, weight: .bold))
@@ -1174,6 +1369,7 @@ struct StatusPanel: View {
 
     var body: some View {
         let hud = controller.hud
+        let calm = model.settings.hud.calm
         VStack(alignment: .leading, spacing: 8) {
             if hud.isAutoPaused && !controller.isPaused {
                 Label("Autopaus – börja trampa", systemImage: "pause.circle.fill")
@@ -1186,9 +1382,11 @@ struct StatusPanel: View {
                         .font(.system(size: 13, weight: .bold))
                         .foregroundStyle(Theme.accentSecondary)
                         .contentTransition(.numericText())
-                    Text("Appen trampar åt dig. Tryck A eller Auto för att sluta.")
-                        .font(.system(size: 11))
-                        .foregroundStyle(Theme.textSecondary)
+                    if !calm {
+                        Text("Appen trampar åt dig. Tryck A eller Auto för att sluta.")
+                            .font(.system(size: 11))
+                            .foregroundStyle(Theme.textSecondary)
+                    }
                 }
             } else if controller.usesVirtualPower {
                 VStack(alignment: .leading, spacing: 4) {
@@ -1199,13 +1397,14 @@ struct StatusPanel: View {
                         .foregroundStyle(Theme.textSecondary)
                 }
             } else {
-                HStack(spacing: 10) {
-                    deviceDot(.trainer)
-                    deviceDot(.powerMeter)
-                    deviceDot(.heartRate)
-                    deviceDot(.cadence)
+                // calm: the devices only show when one of them has lost its connection
+                let roles: [SensorRole] = [.trainer, .powerMeter, .heartRate, .cadence]
+                if !calm || roles.contains(where: { controller.bluetooth.links[$0].map { $0.status != .connected } ?? false }) {
+                    HStack(spacing: 10) {
+                        ForEach(roles, id: \.self) { deviceDot($0) }
+                    }
                 }
-                if !hud.trainerMode.isEmpty, controller.bluetooth.trainerControllable {
+                if !calm, !hud.trainerMode.isEmpty, controller.bluetooth.trainerControllable {
                     Text("Trainer: \(hud.trainerMode)")
                         .font(.system(size: 11, weight: .semibold, design: .monospaced))
                         .foregroundStyle(Theme.textSecondary)
@@ -1219,7 +1418,7 @@ struct StatusPanel: View {
                     .font(.system(size: 11, weight: .semibold, design: .monospaced))
                     .foregroundStyle(controller.fps < 30 ? Theme.warn : Theme.textSecondary)
             }
-            if let mp = controller.multiplayer {
+            if let mp = controller.multiplayer, !calm {
                 let others = hud.leaderboard.filter(\.isRemote).count
                 Label(mp.status == .online ? "Online – \(others) till på rutten" : mp.status.label,
                       systemImage: mp.status == .online ? "person.2.fill" : "wifi.exclamationmark")
@@ -1229,12 +1428,17 @@ struct StatusPanel: View {
             if !hud.trainerMode.hasPrefix("ERG"), model.settings.hud.showGears {
                 GearControl(controller: controller)
             }
+            if hud.canHold {
+                PowerHoldControl(controller: controller)
+            }
+            if !calm {
             HStack(spacing: 14) {
                 Label("+\(Int(hud.ascent.rounded())) m", systemImage: "arrow.up.right")
                 if hud.lap > 0 { Label("Varv \(hud.lap)", systemImage: "arrow.triangle.2.circlepath") }
             }
             .font(.system(size: 12, weight: .semibold))
             .foregroundStyle(Theme.textSecondary)
+            }
         }
         .padding(12)
         .glass()
@@ -1314,7 +1518,7 @@ struct HelpPanel: View {
     var body: some View {
         let keys: [(String, String)] = [
             ("↑ / ↓", "Simulerad effekt ±10 W (shift ±50)"), ("← / →", "Virtuell växel lättare / tyngre"), ("Mellanslag", "Pausa / fortsätt"),
-            ("C, 1–5", "Kameravinklar"), ("E", "ERG på/av"), ("+ / −", "Passintensitet ±5 %"),
+            ("C, 1–5", "Kameravinklar"), ("E", "ERG på/av"), ("L", "Lås / släpp nuvarande watt"), ("+ / −", "Passintensitet ±5 % (ERG/wattlås ±5 W)"),
             ("N", "Hoppa till nästa steg"), ("J", "Skicka \"Heja!\" (online)"), ("A", "Autotramp av/på (test)"), ("P", "Ta en bild"), (", .", "Bara detta intervall −/+ 5 W"), ("Esc", "Avsluta åkningen"), ("H", "Visa/dölj hjälp"),
         ]
         LazyVGrid(columns: [GridItem(.fixed(110), alignment: .trailing), GridItem(.flexible(), alignment: .leading)], spacing: 6) {

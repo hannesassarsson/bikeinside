@@ -105,6 +105,7 @@ final class ScreenshotDirector {
             model.settings.season = tour.season
             // show off the display settings on one ride: big overlay, W/kg and distance to go
             if tour.route == "kalfjallsvagen" {
+                model.settings.hud.calm = false
                 model.settings.hud.size = .large
                 model.settings.hud.bigNumber = .wattsPerKg
                 model.settings.hud.left2 = .ascent
@@ -135,6 +136,9 @@ final class ScreenshotDirector {
                 // stop just before the biggest group of sea stacks
                 if tour.route == "raukkusten", c.engine.distance > c.engine.route.length * 0.32 { break }
             }
+            // ERG on the flat and the watt lock on a climb
+            if tour.route == "storsjoleden" { c.toggleErg(); c.adjustHold(5) }
+            if tour.route == "slottsrundan" { c.togglePowerLock() }
             if tour.route == "milrundan" {
                 c.startRace(distance: 5000)
                 c.sendCheer(Cheer.presets[0])

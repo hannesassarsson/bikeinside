@@ -32,7 +32,8 @@ Har du ingen trainer inkopplad kan du cykla med piltangenterna (↑/↓ ändrar 
 | ↑ / ↓ | Simulerad effekt ±10 W (shift: ±50 W) |
 | Mellanslag | Pausa / fortsätt |
 | C, 1–5 | Kameravinklar |
-| E | ERG på/av |
+| E | ERG på/av (i fri cykling: håll valt wattal) |
+| L | Lås / släpp wattalet du håller just nu |
 | + / − | Passintensitet ±5 % |
 | N | Hoppa till nästa steg i passet |
 | Esc | Avsluta åkningen |

@@ -6,6 +6,10 @@ Första gången: Systeminställningar → Integritet och säkerhet → *Öppna �
 Kräver macOS 15 (Sequoia) eller senare och en smart trainer med Bluetooth (FTMS) – eller cykla med tangentbordet för att prova.
 
 ### Nytt
+- Lugnare skärm: under turen syns bara det som behövs just nu. Lutningen kommer fram när en backe är inom 400 meter och ligger kvar till toppen, med hur brant den är och hur långt det är kvar. Karta, distans, höjdprofil och statusrader är borta som standard. Vill du ha tillbaka dem stänger du av Lugn vy under reglageknappen
+- Wattsiffran byter värde var 1,5 sekund med en mjuk puls, i stället för att ändras hela tiden
+- ERG i fri cykling: tryck på ERG (eller E) så håller trainern ditt valda wattal även i backarna. Ändra med − och +, växlingsknapparna eller styrkorset. Pedly minns wattalet till nästa tur
+- Wattlås: tryck på Lås watt (L, eller B på kontrollen) så låses effekten du håller just då. Tryck igen för att släppa
 - Helt ny cyklist: en riktig människokropp med muskler, ansikte, öron och fingrar som greppar reglagen. Tröja, bibshorts, strumpor och fingerlösa handskar är egna plagg med sömmar, plus hjälm med ventiler och hakband, sportglasögon och skor formade efter foten
 - Helt ny cykel: aeroram, höga kolfiberhjul med ekrar, skivbromsar, reglage, lindat styre, växlar, kedja och flaskor. Sadelhöjden följer din längd
 - Riktiga material: lacken och hjälmen blänker, metallen speglar himlen, däck och tyg är matta

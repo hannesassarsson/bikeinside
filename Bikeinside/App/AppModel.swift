@@ -286,6 +286,7 @@ final class AppModel {
             gearBaseRatio: settings.gearBaseRatio, releaseErgOnSprints: settings.releaseErgOnSprints,
             gearCount: settings.gearCount)
         let controller = RideController(config: config, bluetooth: bluetooth, settings: settings)
+        controller.onErgWatts = { [weak self] w in self?.settings.ergWatts = w }
         if let event { controller.attach(event: event, account: account) }
         controller.onFinish = { [weak self] record in self?.finishRide(record) }
         controller.onCheckpoint = { [weak self] record in self?.storage.saveCheckpoint(record) }

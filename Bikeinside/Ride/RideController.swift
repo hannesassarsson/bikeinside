@@ -30,6 +30,15 @@ struct HUDState {
     var leaderboard: [RideEngine.LeaderboardRow] = []
     var botRouteFractions: [Double] = []
     var trainerMode: String = ""
+    /// The big power number: a new value every 1.5 s, with `powerBeat` ticking for the pulse.
+    var shownPower: Double = 0
+    var powerBeat = 0
+    /// Free-ride ERG or watt lock: the power being held, and which of the two it is.
+    var hold: (watts: Double, kind: PowerHold)?
+    /// ERG and watt lock can be used now (no workout sets the power).
+    var canHold = false
+    /// The hill you are on, or one starting within 400 m.
+    var hill: HillAhead?
     var ghostGap: Double?
     var ghostLapSeconds: Double?
     /// The next thing to ride towards (within 3 km).
@@ -41,6 +50,9 @@ struct HUDState {
     /// Your personal best on the active segment before this attempt.
     var segmentBest: Double?
 }
+
+/// How a held power was started: ERG aims at a chosen power, the lock at what you were riding.
+enum PowerHold { case erg, lock }
 
 /// Celebration when a segment is done: "TOPPEN!" on climbs, "SPURT!" on sprints,
 /// with the leaderboard place filled in when the server answers.
@@ -152,6 +164,14 @@ final class RideController {
 
     @ObservationIgnored var onFinish: ((RideRecord?) -> Void)?
     @ObservationIgnored private var hudAccumulator = 0.0
+    static let powerBeatSeconds = 1.5
+    @ObservationIgnored private var powerBeatClock = 0.0
+    @ObservationIgnored private var shownPower = 0.0
+    @ObservationIgnored private var powerBeat = 0
+    @ObservationIgnored private var holdKind = PowerHold.erg
+    /// The power ERG starts at in free riding (remembered between rides).
+    @ObservationIgnored private var ergWatts: Double
+    @ObservationIgnored var onErgWatts: ((Double) -> Void)?
     @ObservationIgnored private var trainerAccumulator = 0.0
     @ObservationIgnored private let showNames: Bool
     @ObservationIgnored let weather: WeatherChoice
@@ -189,6 +209,7 @@ final class RideController {
         gear = engine.gear
         self.bluetooth = bluetooth
         ftp = config.rider.ftp
+        ergWatts = settings.ergWatts ?? (config.rider.ftp * 0.65 / 5).rounded() * 5
         riderWeight = config.rider.weightKg
         cameraMode = settings.cameraMode
         ergEnabled = config.ergEnabled
@@ -289,7 +310,7 @@ final class RideController {
         var inputs = bluetooth.inputs()
         if autoPedal {
             // Steady endurance pace, or the workout target, with a little natural wobble.
-            let target = autoPedalBurst ?? engine.workoutStatus?.targetWatts ?? (ftp * 0.72).rounded()
+            let target = autoPedalBurst ?? (engine.ergActive ? engine.ergCommand : nil) ?? engine.workoutStatus?.targetWatts ?? (ftp * 0.72).rounded()
             autoPedalPower += (target - autoPedalPower) * Interp.damp(rate: autoPedalBurst == nil ? 1.5 : 6, dt: dt)
             inputs.power = isPaused ? 0 : max(0, autoPedalPower + sin(engine.elapsed * 0.7) * 6)
             inputs.cadence = isPaused ? 0 : 88 + sin(engine.elapsed * 0.4) * 3
@@ -308,7 +329,9 @@ final class RideController {
         if dropout {
             inputs.power = 0
         } else if inputs.power == nil {
-            if virtualFollowsTarget, ergEnabled, let target = engine.workoutStatus?.targetWatts {
+            if engine.holdWatts != nil, let target = engine.ergCommand {
+                virtualPower += (target - virtualPower) * Interp.damp(rate: 3, dt: dt)
+            } else if virtualFollowsTarget, ergEnabled, let target = engine.workoutStatus?.targetWatts {
                 virtualPower += (target - virtualPower) * Interp.damp(rate: 3, dt: dt)
             }
             inputs.power = isPaused ? 0 : virtualPower
@@ -350,6 +373,12 @@ final class RideController {
         }
         if isLoaded { checkPhotos() }
 
+        if !isPaused { powerBeatClock += dt }
+        if powerBeatClock >= Self.powerBeatSeconds {
+            powerBeatClock = 0
+            shownPower = engine.power3s
+            powerBeat += 1
+        }
         hudAccumulator += dt
         if hudAccumulator >= 0.1 {
             hudAccumulator = 0
@@ -379,6 +408,14 @@ final class RideController {
         h.distance = engine.distance
         h.timerTime = engine.timerTime
         h.grade = engine.grade
+        h.shownPower = shownPower
+        h.powerBeat = powerBeat
+        h.canHold = !engine.workoutControlsPower
+        h.hold = engine.holdWatts.map { ($0, holdKind) }
+        if hud.hold != nil, h.hold == nil, engine.workoutControlsPower {
+            push(Banner(symbol: "figure.indoor.cycle", title: "Passet styr effekten nu", subtitle: "Ditt inställda wattal är släppt", color: Theme.accent))
+        }
+        h.hill = engine.route.hillAhead(from: engine.distance, showing: hud.hill != nil)
         h.elevation = engine.routeSample.elevation
         h.ascent = engine.ascent
         h.kilojoules = engine.kilojoules
@@ -684,11 +721,92 @@ final class RideController {
     }
 
     func adjustVirtualPower(_ delta: Double) {
+        if engine.holdWatts != nil { adjustHold(delta); return }
         virtualFollowsTarget = false
         virtualPower = Interp.clamp(virtualPower + delta, 0, 1500)
     }
 
+    // MARK: ERG and watt lock in free riding
+
+    /// E: ERG on/off. In a workout it is the workout's ERG, otherwise it holds your chosen power.
+    func toggleErg() {
+        if let ws = engine.workoutStatus, !ws.isFinished, ws.targetWatts != nil {
+            ergEnabled.toggle()
+        } else if engine.holdWatts != nil, holdKind == .erg {
+            releaseHold()
+        } else {
+            startHold(ergWatts, kind: .erg)
+        }
+    }
+
+    /// L: locks the power you are riding at right now, or lets it go.
+    func togglePowerLock() {
+        if engine.holdWatts != nil {
+            releaseHold()
+            return
+        }
+        let now = engine.power3s.rounded()
+        guard now >= RideEngine.holdRange.lowerBound else {
+            push(Banner(symbol: "lock.open", title: "Börja trampa först", subtitle: "Wattlåset låser effekten du håller just då", color: Theme.warn))
+            return
+        }
+        startHold(now, kind: .lock)
+    }
+
+    func releaseHold() {
+        guard engine.holdWatts != nil else { return }
+        engine.setHold(nil)
+        push(Banner(symbol: "lock.open.fill", title: holdKind == .erg ? "ERG av" : "Wattlåset släppt",
+                    subtitle: "Trainern följer vägen igen", color: .white))
+        sendHold()
+    }
+
+    func adjustHold(_ delta: Double) {
+        guard let w = engine.holdWatts else { return }
+        // step to even fives, so a lock at 183 W goes to 185 and then 190
+        let step = abs(delta)
+        let target = delta > 0 ? (w / step).rounded(.down) * step + step : (w / step).rounded(.up) * step - step
+        engine.setHold(target)
+        rememberErg()
+        sendHold()
+    }
+
+    private func startHold(_ watts: Double, kind: PowerHold) {
+        if engine.workoutControlsPower {
+            push(Banner(symbol: "figure.indoor.cycle", title: "Passet styr effekten", subtitle: "Ändra intervallet med − och + i stället", color: Theme.warn))
+            return
+        }
+        // Holding a power needs a trainer that can be told what to do (or the simulated legs).
+        if !usesVirtualPower && !autoPedal {
+            guard bluetooth.trainerControllable, bluetooth.trainerFeatures?.supportsPowerTarget != false else {
+                push(Banner(symbol: "exclamationmark.triangle.fill", title: "Trainern kan inte hålla watt",
+                            subtitle: "ERG och wattlås kräver en ansluten trainer med ERG-styrning", color: Theme.warn))
+                return
+            }
+        }
+        holdKind = kind
+        engine.setHold(watts)
+        rememberErg()
+        push(Banner(symbol: kind == .erg ? "bolt.fill" : "lock.fill",
+                    title: kind == .erg ? "ERG \(Int(watts)) W" : "Låst på \(Int(watts)) W",
+                    subtitle: "Trainern håller effekten, även i backarna", color: Theme.accent))
+        sendHold()
+    }
+
+    private func rememberErg() {
+        guard holdKind == .erg, let w = engine.holdWatts else { return }
+        ergWatts = w
+        onErgWatts?(w)
+    }
+
+    private func sendHold() {
+        coach.play("Pop")
+        bluetooth.setTrainerTarget(isPaused ? .none : engine.trainerTarget)
+        publishHUD()
+    }
+
     func adjustIntensity(_ delta: Double) {
+        if engine.holdWatts != nil { adjustHold(delta > 0 ? 5 : -5); return }
         engine.workoutIntensity += delta
         coach.play("Pop")
         bluetooth.setTrainerTarget(isPaused ? .none : engine.trainerTarget)
@@ -697,6 +815,7 @@ final class RideController {
 
     /// Makes only the running interval easier/harder.
     func adjustStep(_ watts: Double) {
+        if engine.holdWatts != nil { adjustHold(watts); return }
         engine.adjustCurrentStep(byWatts: watts)
         coach.play("Pop")
         bluetooth.setTrainerTarget(isPaused ? .none : engine.trainerTarget)

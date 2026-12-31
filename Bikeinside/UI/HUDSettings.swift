@@ -78,6 +78,9 @@ enum HUDBigNumber: String, Codable, CaseIterable, Identifiable {
 
 /// Everything you can choose about the ride overlay.
 struct HUDLayout: Codable, Equatable {
+    /// Calm view: only what matters right now. The hill appears when one is coming, places
+    /// when they are close, and the map, distance and status details stay away.
+    var calm = true
     /// The two small numbers left of the power and the one to the right of it.
     var left1: HUDMetric = .speed
     var left2: HUDMetric = .distance
@@ -101,6 +104,7 @@ struct HUDLayout: Codable, Equatable {
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         let d = HUDLayout()
+        calm = (try? c.decodeIfPresent(Bool.self, forKey: .calm)) ?? d.calm
         left1 = (try? c.decodeIfPresent(HUDMetric.self, forKey: .left1)) ?? d.left1
         left2 = (try? c.decodeIfPresent(HUDMetric.self, forKey: .left2)) ?? d.left2
         right1 = (try? c.decodeIfPresent(HUDMetric.self, forKey: .right1)) ?? d.right1
@@ -132,6 +136,12 @@ struct HUDSettingsForm: View {
     var body: some View {
         @Bindable var model = model
         VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: 3) {
+                Toggle("Lugn vy", isOn: $model.settings.hud.calm)
+                Text("Visar bara det som behövs just nu. Lutningen kommer fram när en backe närmar sig. Stäng av för karta, höjdprofil och fler siffror hela tiden.")
+                    .font(.system(size: 11)).foregroundStyle(Theme.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             HStack(spacing: 12) {
                 Text("Watt").frame(width: 120, alignment: .leading)
                 Picker("", selection: $model.settings.powerAverageSeconds) {
@@ -165,15 +175,15 @@ struct HUDSettingsForm: View {
                 .frame(width: 300)
             }
             metricPicker("Vänster 1", $model.settings.hud.left1)
-            metricPicker("Vänster 2", $model.settings.hud.left2)
+            metricPicker("Vänster 2", $model.settings.hud.left2).disabled(model.settings.hud.calm)
             metricPicker("Höger", $model.settings.hud.right1)
             Divider().opacity(0.4)
             Text("VISA UNDER TUREN").font(.system(size: 10, weight: .heavy)).foregroundStyle(Theme.textSecondary)
             let columns = [GridItem(.flexible(), alignment: .leading), GridItem(.flexible(), alignment: .leading)]
             LazyVGrid(columns: columns, alignment: .leading, spacing: 8) {
                 Toggle("Puls och kadens", isOn: $model.settings.hud.showHeartCadence)
-                Toggle("Karta", isOn: $model.settings.hud.showMiniMap)
-                Toggle("Höjdprofil", isOn: $model.settings.hud.showElevation)
+                Toggle("Karta", isOn: $model.settings.hud.showMiniMap).disabled(model.settings.hud.calm)
+                Toggle(model.settings.hud.calm ? "Kommande backe" : "Höjdprofil", isOn: $model.settings.hud.showElevation)
                 Toggle("Medcyklister", isOn: $model.settings.hud.showRiders)
                 Toggle("Spöket", isOn: $model.settings.hud.showGhost)
                 Toggle("Platser längs vägen", isOn: $model.settings.hud.showLandmarks)

@@ -5,6 +5,8 @@ import Foundation
 struct AppSettings: Codable, Equatable {
     var trainerDifficulty: Double = 0.5
     var ergEnabled: Bool = true
+    /// The power ERG last held in free riding (nil = 65 % of FTP).
+    var ergWatts: Double?
     var autoPause: Bool = true
     var paceGroup: PaceGroup = .tempo
     var cameraMode: CameraMode = .chase
@@ -65,6 +67,7 @@ struct AppSettings: Codable, Equatable {
         let d = AppSettings()
         trainerDifficulty = try c.decodeIfPresent(Double.self, forKey: .trainerDifficulty) ?? d.trainerDifficulty
         ergEnabled = try c.decodeIfPresent(Bool.self, forKey: .ergEnabled) ?? d.ergEnabled
+        ergWatts = try? c.decodeIfPresent(Double.self, forKey: .ergWatts)
         autoPause = try c.decodeIfPresent(Bool.self, forKey: .autoPause) ?? d.autoPause
         paceGroup = try c.decodeIfPresent(PaceGroup.self, forKey: .paceGroup) ?? d.paceGroup
         cameraMode = try c.decodeIfPresent(CameraMode.self, forKey: .cameraMode) ?? d.cameraMode

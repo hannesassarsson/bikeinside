@@ -322,6 +322,74 @@ enum MiniFITReader {
     }
 }
 
+@Suite struct HoldPowerTests {
+    let route = RouteBuilder.build(RouteLibrary.sjorundan)
+
+    func erg(_ e: RideEngine) -> Int? { if case .erg(let w) = e.trainerTarget { return w } else { return nil } }
+    func ride(_ e: RideEngine, seconds: Double, power: Double, cadence: Double = 90) {
+        for _ in 0..<Int(seconds * 10) { e.tick(dt: 0.1, inputs: RideInputs(power: power, cadence: cadence)) }
+    }
+
+    @Test func holdsPowerInFreeRideUntilReleased() {
+        let e = RideEngine(config: .init(route: route, rider: RiderProfile(ftp: 250)))
+        ride(e, seconds: 30, power: 180)
+        #expect(erg(e) == nil)
+        #expect(e.setHold(180))
+        #expect(erg(e) == 180, "locking the current power changes nothing under your feet")
+        e.setHold(240)
+        #expect(erg(e) == 180)
+        ride(e, seconds: 1, power: 185)
+        #expect((181...239).contains(erg(e) ?? 0), "ramps up")
+        ride(e, seconds: 5, power: 235)
+        #expect(erg(e) == 240 && e.ergActive)
+        ride(e, seconds: 4, power: 200, cadence: 45)
+        #expect(erg(e) == 168 && e.ergAdjustment == .lowCadence)
+        ride(e, seconds: 8, power: 200, cadence: 90)
+        #expect(erg(e) == 240)
+        e.setHold(5000)
+        #expect(e.holdWatts == RideEngine.holdRange.upperBound)
+        e.setHold(nil)
+        ride(e, seconds: 0.2, power: 200)
+        #expect(erg(e) == nil && !e.ergActive && e.ergCommand == nil)
+    }
+
+    @Test func workoutTargetsWinOverAHold() {
+        let w = Workout(id: "t", name: "t", summary: "", category: .custom, steps: [
+            WorkoutStep(kind: .free, duration: 60, start: .ftp(1), label: "fritt"),
+            WorkoutStep(kind: .work, duration: 60, start: .watts(200), label: "x"),
+        ])
+        let e = RideEngine(config: .init(route: route, rider: RiderProfile(ftp: 200), mode: .workout(w)))
+        ride(e, seconds: 10, power: 150)
+        #expect(e.setHold(150), "free steps can be held")
+        #expect(erg(e) == 150)
+        ride(e, seconds: 65, power: 150)
+        #expect(e.holdWatts == nil && erg(e) == 200)
+        #expect(!e.setHold(120))
+    }
+}
+
+@Suite struct HillAheadTests {
+    @Test(arguments: RouteLibrary.all.map(\.id))
+    func showsClimbsBeforeTheyStartAndHidesOnTheFlat(id: String) throws {
+        let route = RouteBuilder.build(try #require(RouteLibrary.blueprint(id: id)))
+        var shown = 0, total = 0, showing = false
+        for d in stride(from: 0.0, to: route.length, by: 25) {
+            let h = route.hillAhead(from: d, showing: showing)
+            showing = h != nil
+            if let h {
+                shown += 1
+                #expect(h.length > 0 && h.distance >= 0 && h.distance <= 400)
+                if h.distance > 0 { #expect(h.grade > 0.01) }
+            }
+            total += 1
+        }
+        #expect(shown > 0 && shown < total, "\(id): \(shown)/\(total)")
+        for c in route.segments where c.kind == .climb {
+            #expect(route.hillAhead(from: c.startDistance + c.length * 0.3) != nil, "\(id) \(c.name)")
+        }
+    }
+}
+
 @Suite struct ErgProtectionTests {
     let route = RouteBuilder.build(RouteLibrary.sjorundan)
 

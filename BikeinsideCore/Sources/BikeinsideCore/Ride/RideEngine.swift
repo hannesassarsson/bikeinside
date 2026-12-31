@@ -181,6 +181,32 @@ public final class RideEngine {
         return nil
     }
 
+    /// The running workout step's power target, when the workout is in charge of ERG.
+    private var workoutErgTarget: Double? {
+        guard config.ergEnabled, let ws = workoutStatus, !ws.isFinished else { return nil }
+        return ws.targetWatts
+    }
+
+    /// True while the workout sets the trainer's power, so a held power can't be used.
+    public var workoutControlsPower: Bool { workoutErgTarget != nil }
+
+    /// Free-ride ERG and watt lock: the power the trainer holds whatever the road does.
+    public private(set) var holdWatts: Double?
+    public static let holdRange: ClosedRange<Double> = 50...1000
+
+    /// Starts, changes or (nil) releases the held power. Returns false while a workout
+    /// controls the power itself.
+    @discardableResult
+    public func setHold(_ watts: Double?) -> Bool {
+        guard let watts else { holdWatts = nil; return true }
+        guard workoutErgTarget == nil else { return false }
+        let target = Interp.clamp(watts.rounded(), Self.holdRange.lowerBound, Self.holdRange.upperBound)
+        // take over from what you are doing now instead of jumping to the target
+        if holdWatts == nil { ergCommand = Interp.clamp(power3s, target * 0.5, target) }
+        holdWatts = target
+        return true
+    }
+
     /// The trainer is holding a power target right now (gears then nudge the target instead).
     public var ergActive: Bool {
         if case .erg = trainerTarget { return true }
@@ -341,6 +367,9 @@ public final class RideEngine {
             let watts = config.ergProtection ? (ergCommand ?? t) : t
             return .erg(watts: Int(watts.rounded()))
         }
+        if workoutErgTarget == nil, let t = holdWatts {
+            return .erg(watts: Int((config.ergProtection ? (ergCommand ?? t) : t).rounded()))
+        }
         let rho = CyclingPhysics.airDensity(altitude: routeSample.elevation)
         let cw = 0.5 * rho * params.cda * draftFactor
         let slope = grade * Interp.clamp(config.trainerDifficulty, 0, 1)
@@ -452,12 +481,16 @@ public final class RideEngine {
     }
 
     /// ERG protection: soft start over the first 20 s, upward changes ramped at
-    /// 40 W/s (downward instant), and a 30 % back-off while cadence is below 55 rpm
+    /// 40 W/s (20 W/s for a held power; downward instant), and a 30 % back-off while cadence is below 55 rpm
     /// so the rider can spin back up instead of grinding to a halt.
     private func updateErg(dt: Double) {
-        guard config.ergEnabled, let ws = workoutStatus, !ws.isFinished, let target = ws.targetWatts else {
+        let fromWorkout = workoutErgTarget
+        if fromWorkout != nil { holdWatts = nil } // the workout takes over
+        guard let target = fromWorkout ?? holdWatts else {
             ergCommand = nil
             ergAdjustment = .none
+            lowCadenceTime = 0
+            cadenceGuardActive = false
             return
         }
         guard config.ergProtection else {
@@ -467,7 +500,7 @@ public final class RideEngine {
         }
         var goal = target * (0.5 + 0.5 * resumeRamp)
         var reason = ErgAdjustment.none
-        if workoutElapsed < 20 {
+        if fromWorkout != nil, workoutElapsed < 20 {
             goal = target * (0.5 + 0.5 * workoutElapsed / 20)
             reason = .softStart
         }
@@ -482,7 +515,7 @@ public final class RideEngine {
         }
         let current = ergCommand ?? goal
         if goal > current {
-            ergCommand = min(goal, current + 40 * dt)
+            ergCommand = min(goal, current + (fromWorkout != nil ? 40 : 20) * dt)
             if reason == .none && goal - ergCommand! > 1 { reason = .ramping }
         } else {
             ergCommand = goal

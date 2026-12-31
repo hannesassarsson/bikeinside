@@ -19,10 +19,10 @@ enum ControllerMapping {
         ([.shiftUp], "Växla upp (höger växlingsknapp/paddel, + på Click)", "Tyngre växel"),
         ([.shiftDown], "Växla ner (vänster växlingsknapp/paddel, − på Click)", "Lättare växel"),
         ([.left, .right], "Styrkors vänster / höger", "Byt kameravinkel"),
-        ([.up, .down], "Styrkors upp / ner", "Intervallet +5 / −5 W (i pass)"),
+        ([.up, .down], "Styrkors upp / ner", "+5 / −5 W i pass, ERG och wattlås"),
         ([.y], "Y", "Paus / fortsätt"),
         ([.a], "A", "Heja (online)"),
-        ([.b], "B", "ERG av / på (i pass)"),
+        ([.b], "B", "Lås / släpp watt (i pass: ERG av / på)"),
         ([.z, .powerUp], "Z / power-up", "Skicka \"Bra jobbat!\""),
     ]
 
@@ -55,12 +55,12 @@ extension RideController {
             let all = CameraMode.allCases
             cameraMode = all[(all.firstIndex(of: cameraMode)! + all.count - 1) % all.count]
         case .up:
-            if engine.workoutStatus != nil { adjustStep(5) } else { adjustVirtualPower(10) }
+            if engine.workoutStatus != nil || engine.holdWatts != nil { adjustStep(5) } else { adjustVirtualPower(10) }
         case .down:
-            if engine.workoutStatus != nil { adjustStep(-5) } else { adjustVirtualPower(-10) }
+            if engine.workoutStatus != nil || engine.holdWatts != nil { adjustStep(-5) } else { adjustVirtualPower(-10) }
         case .y: togglePause()
         case .a: sendCheer(Cheer.presets[0])
-        case .b: if engine.workoutStatus != nil { ergEnabled.toggle() }
+        case .b: if engine.workoutControlsPower { toggleErg() } else { togglePowerLock() }
         case .z where bluetooth.hasClickV2: shiftGear(-1)
         case .z, .powerUp: sendCheer(Cheer.presets[1])
         case .onOff: break
