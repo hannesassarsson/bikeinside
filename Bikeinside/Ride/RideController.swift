@@ -253,9 +253,9 @@ final class RideController {
         let report: @Sendable (Double) -> Void = { [weak self] p in
             Task { @MainActor in self?.loadProgress = p }
         }
-        let quality = self.quality, season = self.season
+        let quality = self.quality, season = self.season, name = engine.config.rider.name
         let geometry = await Task.detached(priority: .userInitiated) {
-            WorldBuilder.build(route: route, quality: quality, season: season, progress: report)
+            WorldBuilder.build(route: route, quality: quality, season: season, rider: name, progress: report)
         }.value
         let rider = engine.config.rider
         let bots = engine.config.bots

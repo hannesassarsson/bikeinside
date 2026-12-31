@@ -456,7 +456,7 @@ import Testing
     @Test(arguments: RouteLibrary.withTestRoad.map(\.id))
     func segmentsArePaintedOnTheRoad(id: String) throws {
         let r = RouteBuilder.build(try #require(RouteLibrary.blueprint(id: id)))
-        let marks = RoadPaint.marks(route: r)
+        let marks = RoadPaint.marks(route: r, rider: "Åsa Öberg")
         for s in r.segments {
             let name = s.name.uppercased()
             #expect(name.allSatisfy { RoadFont.strokes[$0] != nil }, "every letter can be painted: \(name)")
@@ -464,11 +464,41 @@ import Testing
             #expect(marks.contains { if case .startLine = $0.item { return abs($0.from + 0.8 - s.startDistance) < 0.01 } else { return false } }, "\(name)")
         }
         let m = RoadPaint.build(route: r, marks: marks)
-        #expect(m.vertexCount < 40_000)
+        #expect(m.vertexCount < 60_000, "\(m.vertexCount)")
+        let fans = RoadPaint.writings(route: r, rider: "Åsa Öberg")
+        #expect(fans.count >= 3)
+        #expect(fans.allSatisfy { $0.text.allSatisfy { RoadFont.strokes[$0] != nil } })
+        #expect(fans.contains { $0.text == "HEJA ÅSA!" } == r.segments.contains { $0.kind == .climb && $0.length > 200 })
+        #expect(!RoadPaint.writings(route: r, rider: nil).contains { $0.text.contains("ÅSA") })
         for p in stride(from: 0, to: m.vertexCount, by: 7).map({ m.positions[$0] }) {
             let near = r.points.min { hypot($0.x - Double(p.x), $0.z - Double(p.z)) < hypot($1.x - Double(p.x), $1.z - Double(p.z)) }!
             #expect(hypot(near.x - Double(p.x), near.z - Double(p.z)) < Terrain.roadHalfWidth, "paint on the road, not beside it")
             #expect(abs(near.y - Double(p.y)) < 0.35)
+        }
+    }
+
+    @Test func namesThatCannotBePaintedAreLeftOut() {
+        #expect(RoadPaint.paintable("Hannes A") == "HANNES")
+        for n in [nil, "", "X", "李雷", "Maximiliana-Josefina", "R2D2 "] { #expect(RoadPaint.paintable(n) == nil) }
+    }
+
+    @Test(arguments: ["skogsslingan", "langbacken", "hogakusten", "serpentinen"])
+    func thePedlyBalloonIsInView(id: String) throws {
+        let r = RouteBuilder.build(try #require(RouteLibrary.blueprint(id: id)))
+        let t = WorldBuilder.build(route: r, quality: .low).terrain
+        #expect(Wildlife.pedlyBalloons(route: r, terrain: t, luck: 0.25) == nil)
+        #expect(Wildlife.pedlyBalloons(route: r, terrain: t, luck: 0.2)?.actors.count == 1)
+        let b = try #require(Wildlife.pedlyBalloons(route: r, terrain: t, luck: 0.01))
+        #expect(b.actors.count == 3)
+        let s = r.sample(at: b.seenFrom)
+        for a in b.actors {
+            for time in [0.0, 300, 3000] {
+                let p = a.pose(at: time, ground: t.height).position
+                let to = Vec2(Double(p.x), Double(p.z)) - s.position.xz
+                let off = acos(to.normalized.dot(s.heading)) * 180 / .pi
+                #expect(off < 45, "\(off)° to the side")
+                if t.contains(x: Double(p.x), z: Double(p.z)) { #expect(Double(p.y) > t.height(x: Double(p.x), z: Double(p.z)) + 30) }
+            }
         }
     }
 
@@ -517,7 +547,8 @@ import Testing
             }
         }
         try write(crowd, "crowd.bin")
-        let r = RouteBuilder.build(RouteLibrary.skogsslingan), w = WorldBuilder.build(route: r)
+        try write(WildlifeMeshes.balloon(variant: WildlifeMeshes.pedlyVariant), "balloon.bin")
+        let r = RouteBuilder.build(RouteLibrary.skogsslingan), w = WorldBuilder.build(route: r, rider: "Hannes")
         let seg = try #require(r.segments.first)
         let s0 = r.sample(at: seg.startDistance - 24)
         func local(_ m: Mesh, reach: Float) -> Mesh { near(m, s0, reach: reach) }
@@ -544,6 +575,14 @@ import Testing
         }
         scene.uvs = []
         try write(scene, "start.bin")
+        for (k, x) in RoadPaint.writings(route: r, rider: "Hannes").enumerated() {
+            print("[dump] \(k) \(Int(x.distance)) \(x.text)")
+            if x.text.contains("HANNES") {
+                var o = near(w.road, r.sample(at: x.distance - 12), reach: 80)
+                for c in w.terrainChunks { o.append(near(c.mesh, r.sample(at: x.distance - 12), reach: 80)) }
+                try write(o, "heja.bin")
+            }
+        }
         // a rock cutting: the start of Åskrönet on Långbacken
         let r2 = RouteBuilder.build(RouteLibrary.langbacken), w2 = WorldBuilder.build(route: r2)
         let at = r2.sample(at: try #require(r2.segments.first { $0.name == "Åskrönet" }).startDistance - 20)

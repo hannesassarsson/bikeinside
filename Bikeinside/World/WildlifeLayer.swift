@@ -83,7 +83,7 @@ final class WildlifeLayer {
                 root.addChild(model(try res("hare") { WildlifeMeshes.hare() }, shadows: true))
                 range = 450
             case .balloon:
-                root.addChild(model(try res("balloon-\(a.variant % 3)") { WildlifeMeshes.balloon(variant: a.variant) }, shadows: false))
+                root.addChild(model(try res("balloon-\(a.variant)") { WildlifeMeshes.balloon(variant: a.variant) }, shadows: false))
                 range = 9000
             case .sailboat:
                 root.addChild(model(try res("boat-\(a.variant % 3)") { WildlifeMeshes.sailboat(variant: a.variant) }, shadows: false))

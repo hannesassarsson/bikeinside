@@ -78,7 +78,7 @@ public enum WorldQuality: String, Codable, Sendable, CaseIterable {
 }
 
 public enum WorldBuilder {
-    public static func build(route: Route, quality: WorldQuality = .high, season: Season = .summer,
+    public static func build(route: Route, quality: WorldQuality = .high, season: Season = .summer, rider: String? = nil,
                              progress: (@Sendable (Double) -> Void)? = nil) -> WorldGeometry {
         progress?(0.05)
         // Long routes get a coarser grid so the node count (memory, time) stays bounded.
@@ -98,7 +98,7 @@ public enum WorldBuilder {
         var (scenery, foliage, casters) = buildScenery(route: route, terrain: terrain, quality: quality, season: season, landmarks: plan.landmarks,
                                    roadside: roadside, stats: &stats)
         progress?(0.85)
-        var road = buildRoad(route: route)
+        var road = buildRoad(route: route, rider: rider)
         var arches = buildArches(route: route)
         for i in chunks.indices { SeasonPainter.apply(season, to: &chunks[i].mesh) }
         for i in scenery.indices { SeasonPainter.apply(season, to: &scenery[i].mesh) }
@@ -139,7 +139,7 @@ public enum WorldBuilder {
     // MARK: Road
 
     /// Asphalt ribbon with edge lines and a dashed centre line (3 m line, 9 m gap).
-    public static func buildRoad(route: Route) -> Mesh {
+    public static func buildRoad(route: Route, rider: String? = nil) -> Mesh {
         var m = Mesh()
         let n = route.points.count
         let half = Float(Terrain.roadHalfWidth)
@@ -147,7 +147,7 @@ public enum WorldBuilder {
         let shoulder = Float3(0.40, 0.38, 0.34)
         let paint = Float3(0.92, 0.92, 0.88)
         let lift: Float = 0.06
-        let marks = RoadPaint.marks(route: route)
+        let marks = RoadPaint.marks(route: route, rider: rider)
         m.reserve(vertices: n * 16, indices: n * 30)
 
         func frame(_ i: Int) -> (p: Float3, side: Float3) {

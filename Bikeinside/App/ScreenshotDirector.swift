@@ -196,6 +196,22 @@ final class ScreenshotDirector {
                 await wait(1.2)
                 capture(String(format: "%02d", 5 + i) + "c-segmentstart-\(tour.route)", scene: c)
             }
+            // what fans have painted (the rider's own name), and the Pedly balloons
+            if i == 0 || tour.route == "langbacken" {
+                func roll(to at: Double) async {
+                    var n = 0
+                    while n < 40_000, !(18...22).contains(at - c.engine.route.normalize(c.engine.distance)) { c.frame(dt: 0.1); n += 1 }
+                    await wait(4.5) // banners fade
+                }
+                if let mine = RoadPaint.writings(route: c.engine.route, rider: c.engine.config.rider.name).first(where: { $0.text.contains("HANNES") }) {
+                    await roll(to: mine.distance)
+                    capture(String(format: "%02d", 5 + i) + "d-heja-\(tour.route)", scene: c)
+                }
+                if let at = c.world?.balloonSeenFrom {
+                    await roll(to: at + 20)
+                    capture(String(format: "%02d", 5 + i) + "e-ballong-\(tour.route)", scene: c)
+                }
+            }
             // the crowd at the top of Långbacken, and life on the lake, from the drone camera
             if tour.route == "langbacken" || tour.route == "sjorundan" || tour.route == "skogsslingan" && i == 0 {
                 c.cameraMode = .drone

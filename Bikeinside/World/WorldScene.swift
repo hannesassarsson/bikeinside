@@ -29,6 +29,8 @@ final class WorldScene {
     private var confetti: Entity?
     /// Birds, animals, balloons, boats and roadside fans.
     private var wildlife: WildlifeLayer?
+    /// Where on the route the Pedly balloon is best seen, on the rides it is out.
+    private(set) var balloonSeenFrom: Double?
     private let route: Route
     private let terrain: Terrain
     private let atmosphere: Atmosphere
@@ -181,8 +183,15 @@ final class WorldScene {
 
         // Life in the world: birds and balloons only by day, boats and balloons only when it's calm.
         let calm = !(atmosphere.rain || atmosphere.snow) && weather != .fog
-        let actors = Wildlife.plan(route: route, terrain: geometry.terrain, season: geometry.season,
+        var actors = Wildlife.plan(route: route, terrain: geometry.terrain, season: geometry.season,
                                    daylight: !atmosphere.isNight, calm: calm)
+        // with a bit of luck the Pedly balloon is out (always in CI's screenshots)
+        let shooting = ProcessInfo.processInfo.environment["BIKEINSIDE_SCREENSHOTS"] != nil
+        if calm, !atmosphere.isNight,
+           let b = Wildlife.pedlyBalloons(route: route, terrain: geometry.terrain, luck: shooting ? 0.04 : Double.random(in: 0..<1)) {
+            actors += b.actors
+            balloonSeenFrom = b.seenFrom
+        }
         wildlife = try WildlifeLayer(actors: actors, route: route, terrain: geometry.terrain, material: materials.ground,
                                      parent: root, ibl: ibl)
 

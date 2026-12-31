@@ -6,6 +6,8 @@ Första gången: Systeminställningar → Integritet och säkerhet → *Öppna �
 Kräver macOS 15 (Sequoia) eller senare och en smart trainer med Bluetooth (FTMS) – eller cykla med tangentbordet för att prova.
 
 ### Nytt
+- Mer text i vägen: publiken har målat hejarop uppför backarna och små hälsningar på de lugna sträckorna, i vitt, gult, rosa och ljusblått. Strax före toppen står ditt eget namn
+- Pedly-ballongen: på ungefär var fjärde tur svävar en stor luftballong med Pedly på bredvid vägen, och har du riktig tur är de tre. Den flyger när det är ljust och lugnt väder
 - Resultatet efter en backe eller spurt, och nytt mål vid intervallbyte, visas nu direkt under siffrorna i stället för mitt över cyklisten
 - Bergskärningar ser ut som sprängt berg med ojämn kant, avsatser och gräs på toppen
 - Solen syns på himlen: en skiva med sken som står där du ofta cyklar mot den. På natten är det en måne

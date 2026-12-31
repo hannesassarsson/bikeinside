@@ -2,20 +2,26 @@ import Foundation
 
 /// Paint on the road where segments start and finish: the segment's name, a coloured start line
 /// with arrows, distances left, and a chequered finish line. Drawn as thin geometry draped over
-/// the road, with letters stretched along it so they read from the saddle.
-enum RoadPaint {
+/// the road, with letters stretched along it so they read from the saddle. Between them fans have
+/// been out with their own paint: cheers up the climbs and small surprises on the quiet stretches.
+public enum RoadPaint {
     static let white = Float3(0.92, 0.92, 0.88), black = Float3(0.07, 0.07, 0.08)
     static let climb = Float3(0.95, 0.42, 0.08), sprint = Float3(0.10, 0.66, 0.32)
     /// Paint stays between the edge lines.
     static let halfWidth = Terrain.roadHalfWidth - 0.45
 
+    /// Colours fans paint with.
+    static let chalk = [white, Float3(0.98, 0.80, 0.16), Float3(0.98, 0.50, 0.66), Float3(0.52, 0.82, 0.96)]
+    static let climbCheers = ["HEJA HEJA!", "KÄMPA!", "DU ÄR STARK", "ANDAS", "TRAMPA PÅ!", "ÄLSKA BACKEN", "BRA JOBBAT!", "HÅLL I!", "UPP UPP UPP", "♥♥♥", "SÅ JA!", "STARKA BEN"]
+    static let dreams = ["DRÖM VIDARE", "HEJ DU! ☺", "TITTA UPP!", "NJUT ♥", "PEDLY", "MEDVIND?", "VILKEN DAG!", "BARA CYKLA", "LÄNGE LEVE ♥", "FIKA SNART?", "LE LITE ☺", "HÄR ÄR DU"]
+
     enum Item: Equatable {
-        case text(String), startLine(Float3), finishLine, arrows(Float3)
+        case text(String), cheer(String, Float3), startLine(Float3), finishLine, arrows(Float3)
 
         /// Metres of road it covers.
         var length: Double {
             switch self {
-            case .text: return 4.5
+            case .text, .cheer: return 4.5
             case .startLine: return 1.6
             case .finishLine: return 1.4
             case .arrows: return 9
@@ -26,7 +32,7 @@ enum RoadPaint {
     struct Mark { var from: Double; var item: Item; var to: Double { from + item.length } }
 
     /// Everything painted on the route, never on top of each other. Lines win over words.
-    static func marks(route: Route) -> [Mark] {
+    static func marks(route: Route, rider: String? = nil) -> [Mark] {
         var wanted: [Mark] = [Mark(from: -0.7, item: .finishLine)]
         if !route.isLoop { wanted.append(Mark(from: route.length - 1.7, item: .finishLine)) }
         for s in route.segments {
@@ -42,6 +48,7 @@ enum RoadPaint {
                 wanted.append(Mark(from: s.endDistance - left, item: .text("\(Int(left)) M")))
             }
         }
+        wanted += cheers(route: route, rider: rider)
         var out: [Mark] = []
         for m in wanted {
             if !route.isLoop, m.from < 0 || m.to > route.length { continue }
@@ -53,6 +60,55 @@ enum RoadPaint {
             if clear { out.append(m) }
         }
         return out
+    }
+
+    /// What fans have written, the same on every ride of a route apart from the rider's own name.
+    private static func cheers(route: Route, rider: String?) -> [Mark] {
+        var rng = SeededRandom(seed: route.seed &+ 0xC4EE_2)
+        func color() -> Float3 { chalk[min(Int(rng.unit() * Double(chalk.count)), chalk.count - 1)] }
+        /// Goes through the whole list before anything comes back.
+        func deck(_ words: [String]) -> () -> String {
+            var left: [String] = []
+            return {
+                if left.isEmpty { left = words }
+                return left.remove(at: min(Int(rng.unit() * Double(left.count)), left.count - 1))
+            }
+        }
+        let climbing = deck(climbCheers), dreaming = deck(dreams)
+        var out: [Mark] = []
+        for s in route.segments where s.length > 200 {
+            if s.kind == .climb {
+                if let name = paintable(rider) { out.append(Mark(from: s.endDistance - 90, item: .cheer("HEJA \(name)!", chalk[1]))) }
+                out.append(Mark(from: s.endDistance + 45, item: .cheer("SNYGGT! ☺", color())))
+                if s.length > 600 { out.append(Mark(from: s.startDistance + s.length * 0.85, item: .cheer("SNART UPPE!", color()))) }
+                let gap = max(240, s.length / 16)
+                for d in stride(from: s.startDistance + 130, to: s.endDistance - 110, by: gap) {
+                    out.append(Mark(from: d + rng.range(-25, 25), item: .cheer(climbing(), color())))
+                }
+            } else {
+                out.append(Mark(from: s.startDistance + s.length * 0.45, item: .cheer("FULL GAS!", chalk[1])))
+            }
+        }
+        for d in stride(from: 700.0, to: route.length - 300, by: 1300) {
+            let at = d + rng.range(-250, 250), word = dreaming(), c = color()
+            guard !route.segments.contains(where: { at > $0.startDistance - 80 && at < $0.endDistance + 120 }) else { continue }
+            out.append(Mark(from: at, item: .cheer(word, c)))
+        }
+        return out
+    }
+
+    /// The rider's first name in capitals, if it fits on the road and every letter can be painted.
+    static func paintable(_ name: String?) -> String? {
+        guard let first = name?.split(whereSeparator: \.isWhitespace).first?.uppercased(), (2...9).contains(first.count),
+              first.allSatisfy({ $0.isLetter && RoadFont.strokes[$0] != nil }) else { return nil }
+        return first
+    }
+
+    /// Where fans have painted and what it says, in the order it is ridden.
+    public static func writings(route: Route, rider: String?) -> [(distance: Double, text: String)] {
+        marks(route: route, rider: rider).compactMap { m in
+            if case .cheer(let t, _) = m.item { return (m.from, t) } else { return nil }
+        }.sorted { $0.distance < $1.distance }
     }
 
     static func build(route: Route, marks: [Mark]) -> Mesh {
@@ -101,7 +157,10 @@ enum RoadPaint {
                     let y = d + Double(k) * 3
                     for s in [-1.0, 1.0] { quad((y, s * 1.5), (y + 1, s * 1.5), (y + 2.6, 0), (y + 1.6, 0), color) }
                 }
-            case .text(let text):
+            case .text, .cheer:
+                var text = "", color = white
+                if case .text(let t) = mark.item { text = t }
+                if case .cheer(let t, let c) = mark.item { text = t; color = c }
                 let glyphs = text.map { RoadFont.strokes[$0] ?? [] }
                 let advance = min(1.15, 2 * (w - 0.3) / Double(max(glyphs.count, 1)))
                 let letter = advance * 0.72, long = mark.item.length
@@ -113,7 +172,7 @@ enum RoadPaint {
                             let a = Vec2(p.0 / 4, p.1 / 4), b = Vec2(q.0 / 4, q.1 / 4)
                             let along = (b - a).normalized * 0.09, across = Vec2(-along.y, along.x)
                             func at(_ v: Vec2) -> (Double, Double) { (d + v.y / 1.5 * long, x + v.x * letter) }
-                            quad(at(a - along - across), at(a - along + across), at(b + along + across), at(b + along - across), white)
+                            quad(at(a - along - across), at(a - along + across), at(b + along + across), at(b + along - across), color)
                         }
                     }
                     x += advance
@@ -171,5 +230,9 @@ enum RoadFont {
         "9": [[(0, 1), (1, 0), (3, 0), (4, 1), (4, 5), (3, 6), (1, 6), (0, 5), (0, 3.6), (1, 2.6), (4, 2.6)]],
         "-": [[(0.8, 3), (3.2, 3)]],
         " ": [],
+        "!": [[(2, 6), (2, 2)], [(2, 0.5), (2, 0)]],
+        "?": [[(0, 5), (1, 6), (3, 6), (4, 5), (4, 4), (2, 2.8), (2, 2)], [(2, 0.5), (2, 0)]],
+        "♥": [[(2, 0), (0, 3), (0, 5), (1, 6), (2, 5), (3, 6), (4, 5), (4, 3), (2, 0)]],
+        "☺": [[(1, 0), (0, 1.2), (0, 4.8), (1, 6), (3, 6), (4, 4.8), (4, 1.2), (3, 0), (1, 0)], [(1.3, 3.7), (1.3, 4.3)], [(2.7, 3.7), (2.7, 4.3)], [(1, 2.4), (1.6, 1.6), (2.4, 1.6), (3, 2.4)]],
     ]
 }

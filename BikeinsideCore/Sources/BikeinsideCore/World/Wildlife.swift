@@ -190,6 +190,53 @@ extension WildlifeActor {
 }
 
 public enum Wildlife {
+    /// The Pedly balloon, for lucky riders: about one ride in four, and now and then three at once.
+    /// - Parameter luck: 0..<1, drawn once per ride. Below 0.05 there are three, below 0.25 one.
+    /// - Returns: the balloons, and how far along the route they are best seen (ahead, to one side).
+    public static func pedlyBalloons(route: Route, terrain: Terrain, luck: Double) -> (seenFrom: Double, actors: [WildlifeActor])? {
+        guard luck < 0.25, route.length > 1500 else { return nil }
+        let ahead = 230.0, aside = 125.0, scale = 1.5
+        func place(_ d: Double, _ side: Double, _ ahead: Double, _ aside: Double) -> Vec2 {
+            let s = route.sample(at: d)
+            return s.position.xz + s.heading * ahead + Vec2(-s.heading.y, s.heading.x) * (side * aside)
+        }
+        func height(_ p: Vec2, over d: Double) -> Double {
+            max(terrain.height(x: p.x, z: p.y), route.sample(at: d).position.y) + 42
+        }
+        let sun = SunPath.direction(for: route)
+        var best: (score: Double, d: Double, side: Double)?
+        for d in stride(from: max(600, route.length * 0.08), to: route.length * 0.92, by: 100) {
+            let s = route.sample(at: d)
+            // a straight run-up gives time to notice it
+            var bend = 0.0
+            for back in [60.0, 120, 180, 240] { bend += 1 - route.sample(at: d - back).heading.dot(s.heading) }
+            for side in [-1.0, 1] {
+                let p = place(d, side, ahead, aside)
+                guard terrain.contains(x: p.x, z: p.y) else { continue }
+                let top = height(p, over: d), eye = s.position.y + 2.5
+                var hidden = 0.0
+                for k in 1...12 {
+                    let t = Double(k) / 14, q = s.position.xz + (p - s.position.xz) * t
+                    guard terrain.contains(x: q.x, z: q.y) else { continue }
+                    let clear = eye + (top - eye) * t - terrain.height(x: q.x, z: q.y)
+                    if clear < 1 { hidden += 1 }
+                    if clear < 18, terrain.roadDistance(x: q.x, z: q.y) > 7 { hidden += 0.35 * terrain.forestDensity(x: q.x, z: q.y) }
+                }
+                let glare = max(0, (p - s.position.xz).normalized.dot(sun) - 0.9) * 5
+                let score = -hidden - bend * 4 - glare
+                if best == nil || score > best!.score { best = (score, d, side) }
+            }
+        }
+        guard let b = best else { return nil }
+        let spots: [(ahead: Double, aside: Double, up: Double)] = luck < 0.05 ? [(ahead, aside, 0.0), (ahead + 150, aside + 160, 25), (ahead + 330, aside + 60, 45)] : [(ahead, aside, 0.0)]
+        let actors = spots.enumerated().map { k, o in
+            let p = place(b.d, b.side, o.ahead, o.aside)
+            return WildlifeActor(kind: .balloon, motion: .drift(center: p, radius: 18, altitude: height(p, over: b.d) + o.up, speed: 0.5, bob: 4),
+                                 phase: Double(k) * 140, scale: Float(scale), variant: WildlifeMeshes.pedlyVariant)
+        }
+        return (b.d, actors)
+    }
+
     /// Chooses the animals, balloons and boats for a route.
     /// - Parameters:
     ///   - daylight: false at night (no balloons, birds or boats; animals still graze).
@@ -635,6 +682,7 @@ public enum WildlifeMeshes {
     /// Hot-air balloon (~22 m tall): striped envelope, ropes, wicker basket and a burner flame.
     public static func balloon(variant: Int) -> Mesh {
         var m = Mesh()
+        if variant == pedlyVariant { return pedlyBalloon() }
         let palettes: [[Float3]] = [
             [Float3(0.92, 0.22, 0.18), Float3(0.98, 0.80, 0.20), Float3(0.95, 0.95, 0.92)],
             [Float3(0.15, 0.45, 0.85), Float3(0.98, 0.98, 0.96), Float3(0.95, 0.55, 0.15)],
@@ -666,6 +714,85 @@ public enum WildlifeMeshes {
         }
         m.with(.glow) { m in
             Primitives.blob(into: &m, center: Float3(0, 3.2, 0), radius: Float3(0.28, 0.5, 0.28), color: Float3(1.0, 0.62, 0.18))
+        }
+        return m
+    }
+
+    public static let pedlyVariant = 3
+
+    /// The balloon you are lucky to see: orange and cream with PEDLY round its widest part.
+    static func pedlyBalloon() -> Mesh {
+        var m = Mesh()
+        let orange = Float3(0.98, 0.47, 0.12), deep = Float3(0.93, 0.36, 0.09), cream = Float3(0.98, 0.94, 0.85), navy = Float3(0.08, 0.14, 0.28)
+        let gores = 24, facets = 3, rows = 28, bottom: Float = 6, tall: Float = 19
+        /// Radius at height `u` (0 mouth … 1 crown): a narrow mouth, widest above the middle.
+        func radius(_ u: Float) -> Float {
+            u < 0.6 ? 1.7 + 7.8 * sin(u / 0.6 * .pi / 2) : 9.5 * max(0, 1 - pow((u - 0.6) / 0.4, 2)).squareRoot()
+        }
+        func normal(_ a: Float, _ u: Float) -> Float3 {
+            let e: Float = 0.01, lo = max(u - e, 0), hi = min(u + e, 0.999)
+            let slope = (radius(hi) - radius(lo)) / ((hi - lo) * tall)
+            return Mesh.normalize(Float3(cos(a), -slope, -sin(a)))
+        }
+        func point(_ a: Float, _ u: Float, out: Float = 0) -> Float3 {
+            let r = radius(u) + out
+            return Float3(cos(a) * r, bottom + u * tall, -sin(a) * r)
+        }
+        for k in 0..<gores {
+            for f in 0..<facets {
+                for i in 0..<rows {
+                    // rows packed towards the crown, where it curves most
+                    let u0 = sin(Float(i) / Float(rows) * .pi / 2), u1 = sin(Float(i + 1) / Float(rows) * .pi / 2)
+                    let mid = (u0 + u1) / 2
+                    let c = mid < 0.12 ? navy : (mid > 0.40 && mid < 0.80 ? cream : (k % 2 == 0 ? orange : deep))
+                    let base = UInt32(m.vertexCount)
+                    for (df, u) in [(0, u0), (1, u0), (1, u1), (0, u1)] {
+                        let across = Float(f + df) / Float(facets)
+                        let a = (Float(k) + across) / Float(gores) * 2 * .pi
+                        // each panel swells a little between its seams
+                        let swell = 0.22 * sin(across * .pi) * radius(u) / 9.5
+                        m.addVertex(point(a, u, out: swell), normal: normal(a, u), color: c)
+                    }
+                    m.indices.append(contentsOf: [base, base + 1, base + 2, base, base + 2, base + 3])
+                }
+            }
+        }
+        // the name, twice round
+        let word = "PEDLY", letter: Float = 2.3, advance: Float = 3.15, height: Float = 4.4, stroke: Float = 0.36, wide: Float = 9.5
+        for side in 0..<2 {
+            for (n, ch) in word.enumerated() {
+                let left = Float(side) * .pi + (Float(n) * advance - (Float(word.count) * advance - (advance - letter)) / 2) / wide
+                for line in RoadFont.strokes[ch] ?? [] {
+                    for (p, q) in zip(line, line.dropFirst()) {
+                        // x along the balloon, y up, in metres
+                        let a = Vec2(p.0 / 4 * Double(letter), p.1 / 6 * Double(height)), b = Vec2(q.0 / 4 * Double(letter), q.1 / 6 * Double(height))
+                        let along = (b - a).normalized * Double(stroke), across = Vec2(-along.y, along.x)
+                        let from = a - along, to = b + along
+                        let steps = max(1, Int(((to - from).length / 0.6).rounded(.up)))
+                        let base = UInt32(m.vertexCount)
+                        for s in 0...steps {
+                            let c = from + (to - from) * (Double(s) / Double(steps))
+                            for v in [c - across, c + across] {
+                                let ang = left + Float(v.x) / wide, u = 0.60 + (Float(v.y) - height / 2) / tall
+                                m.addVertex(point(ang, u, out: 0.3), normal: normal(ang, u), color: navy)
+                            }
+                        }
+                        for s in 0..<UInt32(steps) {
+                            let i = base + 2 * s
+                            m.indices.append(contentsOf: [i, i + 2, i + 3, i, i + 3, i + 1])
+                        }
+                    }
+                }
+            }
+        }
+        let wicker = Float3(0.45, 0.32, 0.18), rope = Float3(0.25, 0.22, 0.2)
+        Primitives.box(into: &m, min: Float3(-0.85, 0, -0.85), max: Float3(0.85, 1.15, 0.85), color: wicker, bottom: true)
+        Primitives.box(into: &m, min: Float3(-0.92, 1.1, -0.92), max: Float3(0.92, 1.25, 0.92), color: navy, bottom: true)
+        for (x, z) in [(Float(-0.8), Float(-0.8)), (0.8, -0.8), (-0.8, 0.8), (0.8, 0.8)] {
+            Primitives.tube(into: &m, from: Float3(x, 1.2, z), to: Float3(x * 1.5, 6, z * 1.5), radius: 0.035, sides: 3, color: rope)
+        }
+        m.with(.glow) { m in
+            Primitives.blob(into: &m, center: Float3(0, 3.6, 0), radius: Float3(0.35, 0.9, 0.35), color: Float3(1.0, 0.62, 0.18))
         }
         return m
     }
