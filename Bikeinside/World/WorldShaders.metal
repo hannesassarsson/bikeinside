@@ -73,6 +73,26 @@ float2 stones(float2 p)
 
 int tagOf(float alpha) { return int(alpha * 255.0 + 0.5); }
 
+// The lit material adds a white sheen on rough surfaces seen against a low sun, whatever the
+// specular setting, which bleaches grass and leaves. This works out that sheen (microfacet
+// reflection at full roughness) and takes it off the colour beforehand. The sun's direction is
+// packed into the decimals of the fog distance: 0 = no sun, otherwise height * 256 + compass.
+float3 unbleached(float3 base, float3 n, float3 nView, float3 toEye, float4x4 toView, float fogEnd)
+{
+    int code = int(fract(fogEnd) * 2048.0 + 0.5);
+    if (code < 256) { return base; }
+    float az = float(code & 255) / 256.0 * 6.2831853;
+    float el = float(code >> 8) * 0.09;
+    float3 sun = float3(cos(az) * cos(el), sin(el), sin(az) * cos(el));
+    float nl = dot(n, sun);
+    if (nl <= 0.0) { return base; }
+    float3 l = normalize((toView * float4(sun, 0.0)).xyz);
+    float nv = max(abs(dot(nView, toEye)), 0.02);
+    float vh = clamp(dot(toEye, normalize(l + toEye)), 0.0, 1.0);
+    float sheen = 0.5 / (nl + nv) * pow(1.0 - vh, 5.0);
+    return max(base - 0.9 * sheen, base * 0.5);
+}
+
 float luminance(float3 c) { return dot(c, float3(0.2126, 0.7152, 0.0722)); }
 
 } // namespace
@@ -214,6 +234,9 @@ static void bikeinsideShade(realitykit::surface_parameters params, half roughnes
         rough = min(rough, 0.45);
     }
 
+    if (!water && !wet && kind != kAsphalt && kind != kGlow) {
+        base = unbleached(base, n, nView, -view / max(d, 1e-3), params.uniforms().world_to_view(), fogEnd);
+    }
     float f = smoothstep(fogEnd * 0.15, fogEnd, d);
     f = f * (2.0 - f); // ease out: thicker haze towards the horizon
     float hf = clamp(f, 0.0, 1.0);
@@ -464,6 +487,12 @@ void bikeinsideFoliage(realitykit::surface_parameters params)
         through = base * float3(1.10, 1.15, 0.60) * fog.rgb * (kind == kNeedles ? 0.05 : 0.14);
         spec = kind == kLeaves ? 0.06 : 0.03;
         if (wet) { base *= 0.88; rough = 0.45; spec = 0.5; }
+    }
+    if (!wet) {
+        float3 n = normalize(params.geometry().normal());
+        float3 nView = normalize((params.uniforms().world_to_view() * float4(n, 0.0)).xyz);
+        rough = 1.0;
+        base = unbleached(base, n, nView, -view / max(d, 1e-3), params.uniforms().world_to_view(), fogEnd);
     }
 
     float f = smoothstep(fogEnd * 0.15, fogEnd, d);

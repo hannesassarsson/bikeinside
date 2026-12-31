@@ -43,6 +43,8 @@ public struct WildlifeActor: Sendable, Equatable {
         case crossing(from: Vec2, to: Vec2, speed: Double, routeDistance: Double)
         /// Standing at the roadside facing `facing` (radians), jumping and waving.
         case cheer(at: Vec2, facing: Double)
+        /// Hanging almost still in the air with its side towards `facing` (radians), swaying a little.
+        case hover(at: Vec2, altitude: Double, facing: Double)
         /// Gliding round a small ring just above the grass, now one way and now the other.
         case dance(center: Vec2, radius: Double, speed: Double)
     }
@@ -127,6 +129,9 @@ extension WildlifeActor {
             return WildlifePose(position: Float3(Float(at.x), Float(ground(at.x, at.y) + hop), Float(at.y)),
                                 yaw: Float(facing + sway), roll: 0, pitch: 0,
                                 limbPhase: Float(t * (burst ? 7.5 : 4.5)), limbAmount: 1, visible: true)
+        case let .hover(at, alt, facing):
+            return WildlifePose(position: Float3(Float(at.x + 6 * sin(t * 0.03)), Float(alt + 3 * sin(t * 2 * .pi / 40)), Float(at.y + 6 * cos(t * 0.04))),
+                                yaw: Float(facing + 0.22 * sin(t * 0.06)), roll: 0, pitch: 0, limbPhase: 0, limbAmount: 0, visible: true)
         case let .dance(c, r, v):
             // everyone in the ring shares the clock; the phase is the place in it
             let clock = t - phase, turn = 24.0
@@ -215,7 +220,7 @@ public enum Wildlife {
             return s.position.xz + s.heading * ahead + Vec2(-s.heading.y, s.heading.x) * (side * aside)
         }
         func height(_ p: Vec2, over d: Double) -> Double {
-            max(terrain.height(x: p.x, z: p.y), route.sample(at: d).position.y) + 42
+            max(terrain.height(x: p.x, z: p.y), route.sample(at: d).position.y) + 36
         }
         let sun = SunPath.direction(for: route)
         var best: (score: Double, d: Double, side: Double)?
@@ -245,7 +250,9 @@ public enum Wildlife {
         let spots: [(ahead: Double, aside: Double, up: Double)] = luck < 0.05 ? [(ahead, aside, 0.0), (ahead + 150, aside + 160, 25), (ahead + 330, aside + 60, 45)] : [(ahead, aside, 0.0)]
         let actors = spots.enumerated().map { k, o in
             let p = place(b.d, b.side, o.ahead, o.aside)
-            return WildlifeActor(kind: .balloon, motion: .drift(center: p, radius: 18, altitude: height(p, over: b.d) + o.up, speed: 0.5, bob: 4),
+            // the name is centred on the mesh's +X, which should point back at the rider coming up the road
+            let to = route.sample(at: b.d - 60).position.xz - p
+            return WildlifeActor(kind: .balloon, motion: .hover(at: p, altitude: height(p, over: b.d) + o.up, facing: atan2(-to.y, to.x)),
                                  phase: Double(k) * 140, scale: Float(scale), variant: WildlifeMeshes.pedlyVariant)
         }
         return (b.d, actors)

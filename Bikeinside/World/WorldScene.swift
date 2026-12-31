@@ -65,7 +65,8 @@ final class WorldScene {
         var atmo = Atmosphere.forTheme(route.theme).with(weather).with(geometry.season).with(sunTowards: SunPath.direction(for: route))
         atmo.fogEnd *= Float(quality.viewScale)
         atmosphere = atmo
-        let materials = try WorldMaterials(fogColor: atmosphere.fogLinear, fogEnd: atmosphere.fogEnd, wet: atmosphere.rain)
+        let materials = try WorldMaterials(fogColor: atmosphere.fogLinear, fogEnd: atmosphere.fogEnd, wet: atmosphere.rain,
+                                           sun: atmosphere.showsSun && !atmosphere.isNight ? -atmosphere.sunDirection : nil)
 
         // Sky dome (unlit, follows the camera) + image-based ambient light from the same sky.
         // Night skies get a sharper texture so stars are points, not blobs.

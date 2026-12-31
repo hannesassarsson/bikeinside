@@ -571,6 +571,9 @@ import Testing
                 let to = Vec2(Double(p.x), Double(p.z)) - s.position.xz
                 let off = acos(to.normalized.dot(s.heading)) * 180 / .pi
                 #expect(off < 45, "\(off)° to the side")
+                // the name faces the rider
+                let yaw = Double(a.pose(at: time, ground: t.height).yaw), name = Vec2(cos(yaw), -sin(yaw))
+                #expect(name.dot(to.normalized) < -0.85)
                 if t.contains(x: Double(p.x), z: Double(p.z)) { #expect(Double(p.y) > t.height(x: Double(p.x), z: Double(p.z)) + 30) }
             }
         }

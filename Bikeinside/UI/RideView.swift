@@ -493,6 +493,9 @@ struct MainMetrics: View {
             Text(value)
                 .font(.system(size: 26, weight: .bold, design: .rounded))
                 .monospacedDigit()
+                .lineLimit(1)
+                .minimumScaleFactor(0.6) // past an hour the time gets longer
+                .padding(.horizontal, 4)
             Text(unit.uppercased())
                 .font(.system(size: 10, weight: .semibold))
                 .foregroundStyle(Theme.textSecondary)
