@@ -110,7 +110,7 @@ struct Atmosphere {
         case .winter:
             if !isNight {
                 a.horizon = a.horizon + (SIMD3(0.88, 0.90, 0.94) - a.horizon) * 0.45
-                a.sunIntensity *= 0.55 // snow is bright enough by itself
+                a.sunIntensity *= 0.4 // snow is bright enough by itself
             }
             if a.rain {
                 a.rain = false // it snows instead: no wet roads
@@ -131,7 +131,7 @@ struct Atmosphere {
     }
 
     /// Extra sky light when the sky itself is dark, so the road stays readable.
-    var ambientBoost: Float { isNight ? 1.3 : (sunDirection.y > -0.2 ? 0.45 : 0) }
+    var ambientBoost: Float { isNight ? 2.0 : (sunDirection.y > -0.2 ? 0.45 : 0) }
 
     /// Light bounced up from grass and forest, or from snow.
     func groundLight(_ season: Season) -> SIMD3<Double> {

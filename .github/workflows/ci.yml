@@ -75,6 +75,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          # GitHub now and then answers with a passing 5xx: try a few times before giving up
+          retry() { for n in 1 2 3 4; do "$@" && return 0; sleep $((n * 10)); done; return 1; }
           CT=$(git log -1 --format=%ct)
           ZIP="Pedly-$CT.zip"
           cp Pedly.zip "$ZIP"
@@ -84,10 +86,10 @@ jobs:
           if ! gh release view testbygge >/dev/null 2>&1; then
             gh release create testbygge --prerelease --verify-tag --title "Senaste testbygge" --notes "$NOTES"
           fi
-          gh release upload testbygge "$ZIP" Pedly.dmg --clobber
-          gh release edit testbygge --prerelease --title "Senaste testbygge" --notes "$NOTES"
+          retry gh release upload testbygge "$ZIP" Pedly.dmg --clobber
+          retry gh release edit testbygge --prerelease --title "Senaste testbygge" --notes "$NOTES"
           for a in $(gh release view testbygge --json assets --jq '.assets[].name'); do
-            case "$a" in "$ZIP"|Pedly.dmg) ;; *) gh release delete-asset testbygge "$a" -y ;; esac
+            case "$a" in "$ZIP"|Pedly.dmg) ;; *) retry gh release delete-asset testbygge "$a" -y ;; esac
           done
       - name: Screenshots
         continue-on-error: true
