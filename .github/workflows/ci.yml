@@ -36,7 +36,8 @@ jobs:
           swift --version
       - name: Test BikeinsideCore
         working-directory: BikeinsideCore
-        run: swift test
+        # optimised (minutes faster); the Linux job runs the same tests in debug
+        run: swift test -c release -Xswiftc -enable-testing
       - name: Build app
         run: |
           set -o pipefail
