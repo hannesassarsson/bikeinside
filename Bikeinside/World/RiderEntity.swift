@@ -42,12 +42,16 @@ final class RiderEntity {
         let crank: MeshResource
         let shoe: MeshResource
         let hand: MeshResource
+        /// Soft dark patch under each bike.
+        let contact: ModelEntity
         struct Skin {
             let thigh: MeshResource, shin: MeshResource, knee: MeshResource, forearm: MeshResource, elbow: MeshResource
         }
         private var skins: [String: Skin] = [:]
 
-        init() throws {
+        init(shadow: CustomMaterial) throws {
+            contact = ModelEntity(mesh: try GroundShadows.contact().meshResource(twoSided: false), materials: [shadow])
+            contact.components.set(DynamicLightShadowComponent(castsShadow: false))
             // wheels and cranks look the same whatever the kit
             let kit = RiderLook().colors(jerseyIndex: 0)
             wheel = try (BikeModel.shared?.mesh(.wheel, kit: kit) ?? AvatarMeshes.wheel()).meshResource()
@@ -81,6 +85,7 @@ final class RiderEntity {
         let mats: [RealityKit.Material] = [material]
 
         root.addChild(bikeBody)
+        root.addChild(shared.contact.clone(recursive: false))
         if let model = BikeModel.shared {
             bikeBody.addChild(ModelEntity(mesh: try model.mesh(.frame, kit: kit).meshResource(), materials: mats))
             // the saddle is raised or lowered for the rider's height

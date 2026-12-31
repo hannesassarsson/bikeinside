@@ -421,3 +421,130 @@ import Testing
         #expect(ModelLibrary.mesh("nope", height: 1, style: .rock) == nil)
     }
 }
+
+@Suite struct LightAndPaintTests {
+    @Test(arguments: ["skogsslingan", "langbacken", "raukkusten", "testbacken"])
+    func sunIsOftenInView(id: String) throws {
+        let r = RouteBuilder.build(try #require(RouteLibrary.blueprint(id: id)))
+        let s = SunPath.direction(for: r)
+        #expect(abs(s.length - 1) < 1e-6)
+        let seen = r.headings.filter { abs(atan2($0.x * s.y - $0.y * s.x, $0.dot(s))) < 38 * .pi / 180 }.count
+        #expect(Double(seen) / Double(r.headings.count) > 0.2, "on a loop a random sun would give about 0.21")
+    }
+
+    @Test func shadowsLieOnTheGroundAwayFromTheSun() throws {
+        let r = RouteBuilder.build(RouteLibrary.skogsslingan)
+        let w = WorldBuilder.build(route: r)
+        #expect(w.casters.count > 1000)
+        #expect(WorldBuilder.build(route: r, quality: .low).casters.isEmpty)
+        let sun = Float3(0.6, -0.52, 0.6)
+        let meshes = GroundShadows.build(casters: w.casters, terrain: w.terrain, route: r, sun: sun, strength: 0.5, liveDistance: 75)
+        #expect(meshes.reduce(0) { $0 + $1.vertexCount } == w.casters.count * 14)
+        for m in meshes {
+            #expect(m.uvs.count == m.vertexCount)
+            for i in stride(from: 0, to: m.vertexCount, by: 53) {
+                let p = m.positions[i]
+                #expect(Double(p.y) > w.terrain.height(x: Double(p.x), z: Double(p.z)))
+            }
+        }
+        let one = GroundShadows.build(casters: [w.casters[0]], terrain: w.terrain, route: r, sun: sun, strength: 0.5, liveDistance: 75)[0]
+        let tip = one.positions[12] - one.positions[0]
+        #expect(tip.x > 0 && tip.z > 0, "falls the way the light travels")
+        #expect(GroundShadows.build(casters: w.casters, terrain: w.terrain, route: r, sun: Float3(0, -1, 0), strength: 0.5, liveDistance: 75).isEmpty)
+    }
+
+    @Test(arguments: RouteLibrary.withTestRoad.map(\.id))
+    func segmentsArePaintedOnTheRoad(id: String) throws {
+        let r = RouteBuilder.build(try #require(RouteLibrary.blueprint(id: id)))
+        let marks = RoadPaint.marks(route: r)
+        for s in r.segments {
+            let name = s.name.uppercased()
+            #expect(name.allSatisfy { RoadFont.strokes[$0] != nil }, "every letter can be painted: \(name)")
+            #expect(marks.contains { $0.item == .text(name) }, "\(name)")
+            #expect(marks.contains { if case .startLine = $0.item { return abs($0.from + 0.8 - s.startDistance) < 0.01 } else { return false } }, "\(name)")
+        }
+        let m = RoadPaint.build(route: r, marks: marks)
+        #expect(m.vertexCount < 40_000)
+        for p in stride(from: 0, to: m.vertexCount, by: 7).map({ m.positions[$0] }) {
+            let near = r.points.min { hypot($0.x - Double(p.x), $0.z - Double(p.z)) < hypot($1.x - Double(p.x), $1.z - Double(p.z)) }!
+            #expect(hypot(near.x - Double(p.x), near.z - Double(p.z)) < Terrain.roadHalfWidth, "paint on the road, not beside it")
+            #expect(abs(near.y - Double(p.y)) < 0.35)
+        }
+    }
+
+    @Test func spectatorsAreSolidPeople() {
+        for v in 0..<32 {
+            let m = WildlifeMeshes.spectator(variant: v), b = m.bounds
+            #expect(b.min.y > -0.02 && b.max.y > 1.7 && b.max.y < 1.85 && b.max.x < 0.3)
+            #expect(m.vertexCount < 1500)
+            // shading normals agree with the faces, so nobody is inside out
+            var wrong = 0
+            for k in stride(from: 0, to: m.indices.count, by: 3) {
+                let (a, b, c) = (Int(m.indices[k]), Int(m.indices[k + 1]), Int(m.indices[k + 2]))
+                let cr = Primitives.cross(m.positions[b] - m.positions[a], m.positions[c] - m.positions[a])
+                guard (cr * cr).sum() > 1e-14 else { continue } // slivers at the poles of a sphere
+                let n = Mesh.faceNormal(m.positions[a], m.positions[b], m.positions[c])
+                if (n * (m.normals[a] + m.normals[b] + m.normals[c])).sum() < -0.3 { wrong += 1 }
+            }
+            #expect(wrong == 0, "variant \(v): \(wrong) of \(m.triangleCount)")
+        }
+    }
+
+    /// Writes pieces of the world for a look outside the app (only when PEDLY_DUMP is set).
+    @Test func dumpForPreview() throws {
+        guard let dir = ProcessInfo.processInfo.environment["PEDLY_DUMP"] else { return }
+        func write(_ m: Mesh, _ name: String) throws {
+            var d = Data("PDMP".utf8)
+            withUnsafeBytes(of: (UInt32(m.vertexCount), UInt32(m.triangleCount))) { d.append(contentsOf: $0) }
+            for i in 0..<m.vertexCount {
+                let p = m.positions[i], n = m.normals[i], c = m.colors[i]
+                [p.x, p.y, p.z, n.x, n.y, n.z, c.x, c.y, c.z, 0].withUnsafeBytes { d.append(contentsOf: $0) }
+            }
+            m.indices.withUnsafeBytes { d.append(contentsOf: $0) }
+            try d.write(to: URL(fileURLWithPath: dir + "/" + name))
+        }
+        var crowd = Mesh()
+        for v in 0..<8 {
+            let at = Float3(Float(v) * 0.9 - 3.1, 0, 0)
+            crowd.append(WildlifeMeshes.spectator(variant: v * 3 + v / 2), transform: MeshTransform(translation: at, yaw: v == 7 ? 1.5 : 0))
+            for (i, s) in WildlifeMeshes.shoulders.enumerated() where v != 7 {
+                var arm = WildlifeMeshes.arm(variant: v * 3 + v / 2, flag: i == 1 && v % 4 == 0)
+                if v % 2 == 0, i == 1 { // raised
+                    arm.positions = arm.positions.map { Float3(-$0.x, -$0.y, $0.z) }
+                    arm.normals = arm.normals.map { Float3(-$0.x, -$0.y, $0.z) }
+                }
+                crowd.append(arm, transform: MeshTransform(translation: at + s))
+            }
+        }
+        try write(crowd, "crowd.bin")
+        let r = RouteBuilder.build(RouteLibrary.skogsslingan), w = WorldBuilder.build(route: r)
+        let seg = try #require(r.segments.first)
+        let s = r.sample(at: seg.startDistance - 24)
+        let yaw = Float(atan2(-s.heading.x, -s.heading.y)) // ride along −Z
+        func local(_ m: Mesh, reach: Float) -> Mesh {
+            var o = Mesh()
+            let c = Float3(Float(s.position.x), Float(s.position.y), Float(s.position.z))
+            for k in stride(from: 0, to: m.indices.count, by: 3) {
+                let t = (0..<3).map { Int(m.indices[k + $0]) }
+                let q = m.positions[t[0]] - c
+                guard (q.x * q.x + q.z * q.z).squareRoot() < reach else { continue }
+                for i in t { o.indices.append(o.addVertex(m.positions[i] - c, normal: m.normals[i], color: m.colors[i])) }
+            }
+            var out = Mesh()
+            out.append(o, transform: MeshTransform(yaw: -yaw))
+            return out
+        }
+        var scene = local(w.road, reach: 260)
+        for c in w.terrainChunks { scene.append(local(c.mesh, reach: 260)) }
+        scene.append(local(w.arches, reach: 260))
+        scene.append(local(w.furniture, reach: 260))
+        for m in GroundShadows.build(casters: w.casters, terrain: w.terrain, route: r, sun: Float3(0.4, -0.52, 0.76), strength: 0, liveDistance: 0) {
+            scene.append(local(m, reach: 260))
+        }
+        scene.uvs = []
+        try write(scene, "start.bin")
+        // a village with its power line
+        let v = try #require(w.terrain.clearings.first)
+        print("[dump] clearing \(v.kind) at \(v.routeDistance) of \(r.length)")
+    }
+}

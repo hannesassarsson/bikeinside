@@ -749,10 +749,13 @@ struct WorkoutPanel: View {
             HStack {
                 Text(w.name).font(.system(size: 13, weight: .bold))
                 Spacer()
-                Text(ergEnabled ? "ERG" : "SIM")
+                // in a free step (the FTP effort) the rider sets the power, not the trainer
+                let free = status.stepIndex.map { w.steps[$0].isFree } ?? false
+                let erg = ergEnabled && !free
+                Text(erg ? "ERG" : (free ? "FRITT" : "SIM"))
                     .font(.system(size: 10, weight: .heavy))
                     .padding(.horizontal, 6).padding(.vertical, 2)
-                    .background((ergEnabled ? Theme.accent : Color.gray).opacity(0.9), in: Capsule())
+                    .background((erg ? Theme.accent : Color.gray).opacity(0.9), in: Capsule())
                     .foregroundStyle(.black)
                 if abs(intensity - 1) > 0.001 {
                     Text("\(Int((intensity * 100).rounded())) %")

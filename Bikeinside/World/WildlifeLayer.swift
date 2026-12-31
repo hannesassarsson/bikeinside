@@ -160,11 +160,20 @@ final class WildlifeLayer {
                 l.pivot.orientation = simd_quatf(angle: swing, axis: SIMD3(1, 0, 0))
             }
         case .arms:
-            // both arms up over the head, waving
+            // some clap, some wave one arm, the rest have both in the air
+            let v = item.actor.variant
             for l in item.limbs {
-                let wave = sin(p.limbPhase + (l.x > 0 ? 0 : 1.1)) * 0.45
-                let up: Float = 2.45 + wave
-                l.pivot.orientation = simd_quatf(angle: l.x > 0 ? up : -up, axis: SIMD3(0, 0, 1))
+                let right = l.x > 0
+                if v % 4 != 0, v % 3 == 1 {
+                    let apart = 0.24 + 0.14 * sin(p.limbPhase * 1.6)
+                    l.pivot.orientation = simd_quatf(angle: right ? -(0.36 - apart) : 0.36 - apart, axis: SIMD3(0, 1, 0))
+                        * simd_quatf(angle: -1.45, axis: SIMD3(1, 0, 0))
+                } else if !right, v % 4 == 0 || v % 3 == 2 {
+                    l.pivot.orientation = simd_quatf(angle: -0.12, axis: SIMD3(0, 0, 1)) // hanging
+                } else {
+                    let up: Float = 2.5 + sin(p.limbPhase + (right ? 0 : 1.1)) * 0.35
+                    l.pivot.orientation = simd_quatf(angle: right ? up : -up, axis: SIMD3(0, 0, 1))
+                }
             }
         }
     }

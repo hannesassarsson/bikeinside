@@ -141,7 +141,7 @@ static void bikeinsideShade(realitykit::surface_parameters params, half roughnes
         }
         if (wet) { base *= 0.85; rough = 0.7; }
     } else if (kind == kAsphalt) {
-        bool paint = luminance(base) > 0.35;
+        bool paint = luminance(base) > 0.35 || max(srgb.r, srgb.g) - srgb.b > 0.25; // white, orange, green
         float close = 1.0 - smoothstep(5.0, 28.0, d);
         float patchy = fbm3(xz * 0.21) - 0.5;
         // stone chippings in the tar
@@ -153,6 +153,15 @@ static void bikeinsideShade(realitykit::surface_parameters params, half roughnes
             base = mix(base * 0.86, float3(0.09), wear * 0.55 * near);
         } else {
             base *= 1.0 + patchy * 0.40 * near + speck * 0.95 * close;
+            // cracks wander across older stretches, some sealed with a band of tar
+            float mid = 1.0 - smoothstep(18.0, 70.0, d);
+            float2 cp = xz * 0.33 + 0.35 * float2(vnoise(xz * 1.9), vnoise(xz * 1.9 + 40.0));
+            float old = smoothstep(0.50, 0.66, vnoise(xz * 0.035 + 11.0));
+            float line = abs(vnoise(cp) - 0.5);
+            float crack = (1.0 - smoothstep(0.004, 0.012, line)) * old * mid;
+            float tar = (1.0 - smoothstep(0.020, 0.028, line)) * old * step(0.55, vnoise(xz * 0.06 - 23.0)) * mid;
+            base *= 1.0 - 0.62 * crack;
+            base = mix(base, float3(0.012), tar * 0.75);
         }
         rough = 0.82;
         spec = 0.3;
@@ -217,6 +226,68 @@ void bikeinsideSurface(realitykit::surface_parameters params)
 void bikeinsideWater(realitykit::surface_parameters params)
 {
     bikeinsideShade(params, 0.10h, 0.9h, true);
+}
+
+// Soft shadow lying on the ground. Vertex colour: r = strength, g = distance (/255) where the live
+// shadow map ends and these take over (0 = always drawn), b = 1 round crown … 0 cone.
+[[visible]]
+void bikeinsideShadow(realitykit::surface_parameters params)
+{
+    float3 vc = float3(params.geometry().color().rgb);
+    float2 uv = params.geometry().uv0();
+    float3 world = params.geometry().world_position();
+    float d = length((params.uniforms().world_to_view() * float4(world, 1.0)).xyz);
+    float u = abs(uv.x * 2.0 - 1.0), v = uv.y;
+
+    // half width of the outline along the shadow: a trunk, then the crown
+    float cone = max(0.07, smoothstep(0.10, 0.24, v) * (1.0 - v) * 1.15);
+    float e = (v - 0.62) / 0.38;
+    float crown = max(v < 0.6 ? 0.07 : 0.0, sqrt(max(0.0, 1.0 - e * e)) * 0.95);
+    float oval = sqrt(max(0.0, 1.0 - (v * 2.0 - 1.0) * (v * 2.0 - 1.0)));
+    bool contact = vc.g < 0.004;
+    float half_w = contact ? oval : mix(cone, crown, vc.b);
+    float ragged = contact ? 0.0 : (vnoise(world.xz * 1.1) - 0.5) * 0.30;
+    float soft = contact ? 0.85 : 0.22;
+    float a = smoothstep(half_w, half_w * (1.0 - soft) - 0.02, u + ragged * half_w);
+    a *= contact ? 1.0 : 1.0 - smoothstep(0.93, 1.0, v);
+
+    float live = vc.g * 255.0;
+    if (!contact) { a *= smoothstep(live * 0.72, live * 0.98, d); }
+    float fogEnd = abs(params.uniforms().custom_parameter().w);
+    float f = smoothstep(fogEnd * 0.15, fogEnd, d);
+    a *= vc.r * (1.0 - clamp(f * (2.0 - f), 0.0, 1.0));
+    params.surface().set_base_color(half3(0.0h));
+    params.surface().set_emissive_color(half3(0.0h));
+    params.surface().set_opacity(half(clamp(a, 0.0, 1.0)));
+}
+
+// The sun (or moon): a disc, a tight glow and a wide haze on one big card. Colour is faded
+// together with the opacity so the card's edges never show.
+[[visible]]
+void bikeinsideSun(realitykit::surface_parameters params)
+{
+    float4 light = params.uniforms().custom_parameter();
+    float2 uv = params.geometry().uv0() * 2.0 - 1.0;
+    float r = length(uv);
+    bool moon = light.w > 0.5;
+    float disc = 1.0 - smoothstep(0.050, 0.056, r);
+    float a;
+    float3 c;
+    if (moon) {
+        float seas = 0.80 + 0.20 * smoothstep(0.35, 0.6, vnoise(uv * 55.0 + 3.0));
+        float glow = 0.30 * exp(-r * 14.0) + 0.05 * exp(-r * 4.0);
+        a = max(disc, glow);
+        c = mix(light.rgb, float3(0.95, 0.96, 1.0) * seas, disc);
+    } else {
+        float glow = 0.85 * exp(-max(r - 0.05, 0.0) * 16.0) + 0.42 * exp(-r * 4.2);
+        a = max(disc, glow);
+        c = mix(light.rgb, float3(1.0), clamp(disc + exp(-r * 22.0), 0.0, 1.0)) * (1.0 + 2.5 * disc);
+    }
+    a *= 1.0 - smoothstep(0.65, 1.0, r);
+    a = sqrt(clamp(a, 0.0, 1.0));
+    params.surface().set_base_color(half3(0.0h));
+    params.surface().set_emissive_color(half3(c * a));
+    params.surface().set_opacity(half(a));
 }
 
 // Riders and bikes. Vertex alpha = GearSurface: cloth, skin, paint, carbon, metal,

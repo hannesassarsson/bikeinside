@@ -6,6 +6,10 @@ Första gången: Systeminställningar → Integritet och säkerhet → *Öppna �
 Kräver macOS 15 (Sequoia) eller senare och en smart trainer med Bluetooth (FTMS) – eller cykla med tangentbordet för att prova.
 
 ### Nytt
+- Solen syns på himlen: en skiva med sken som står där du ofta cyklar mot den. På natten är det en måne
+- Längre skuggor: solen står lägre, träd och hus har skuggor även på långt håll och varje cyklist har en mjuk skugga under sig
+- Målat på vägen: segmentets namn, en färgad startlinje och pilar där det börjar, 500 och 200 meter kvar och en rutig mållinje
+- Mer att titta på: ny publik som klappar, vinkar och viftar med flaggor, kraftledningar och brevlådor vid gårdar och byar, sprickor och lagningar i asfalten
 - Zoner under turen: en rad med dina sju wattzoner under siffrorna, där zonen du ligger i lyser och en markör visar var i den du är. Zonens namn och wattgränser står under wattsiffran
 - Automatiska zoner: efter tre pass räknar Pedly ut din FTP från dina bästa 5 och 20 minuter och dina långa pass. Visar ett pass att du är starkare höjs zonerna av sig själva, och du kan ångra i sammanfattningen. De sänks aldrig automatiskt. Se läget under Profil
 - FTP-test i Testbacken: en egen bana med sex platta kilometer uppvärmning och sedan en jämn stigning på 5 % i nästan en mil. Klockan startar av sig själv vid backens fot, och du ser snittet och vilken FTP det ger medan du kör. Finns under Träningspass

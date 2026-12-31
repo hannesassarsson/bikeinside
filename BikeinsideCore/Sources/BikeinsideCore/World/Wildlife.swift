@@ -523,7 +523,7 @@ public enum WildlifeMeshes {
     }
 
     /// Shoulder joints for a spectator's arms.
-    public static let shoulders = [Float3(-0.21, 1.42, 0), Float3(0.21, 1.42, 0)]
+    public static let shoulders = [Float3(-0.185, 1.355, 0), Float3(0.185, 1.355, 0)]
 
     private static let shirts: [Float3] = [
         Float3(0.90, 0.20, 0.15), Float3(0.15, 0.40, 0.85), Float3(0.98, 0.80, 0.15), Float3(0.20, 0.65, 0.35),
@@ -531,25 +531,59 @@ public enum WildlifeMeshes {
     ]
     private static let skins: [Float3] = [Float3(0.93, 0.76, 0.64), Float3(0.80, 0.60, 0.46), Float3(0.55, 0.38, 0.27), Float3(0.98, 0.84, 0.74)]
 
-    /// A spectator without arms: legs, torso in a bright shirt, head, sometimes a cap or a flag.
+    private static let hairs: [Float3] = [Float3(0.25, 0.18, 0.10), Float3(0.80, 0.64, 0.36), Float3(0.10, 0.08, 0.07), Float3(0.50, 0.28, 0.14), Float3(0.62, 0.62, 0.62)]
+
+    /// Bare arms: everyone else wears a jacket.
+    private static func shortSleeves(_ v: Int) -> Bool { v % 5 < 2 }
+
+    /// A spectator without arms: trousers, jacket or T-shirt, a face, hair or a cap.
     public static func spectator(variant v: Int) -> Mesh {
         var m = Mesh()
-        let shirt = shirts[v % shirts.count], skin = skins[(v / 8) % skins.count]
-        let trousers = [Float3(0.15, 0.18, 0.28), Float3(0.25, 0.22, 0.2), Float3(0.1, 0.1, 0.1)][(v / 3) % 3]
-        for x in [Float(-0.09), 0.09] {
-            Primitives.tube(into: &m, from: Float3(x, 0.02, 0), to: Float3(x, 0.88, 0), radius: 0.075, sides: 5, color: trousers)
-            Primitives.box(into: &m, min: Float3(x - 0.06, 0, -0.05), max: Float3(x + 0.06, 0.07, 0.14), color: Float3(0.1, 0.1, 0.1))
+        let shirt = shirts[v % shirts.count], skin = skins[(v / 8) % skins.count], hair = hairs[(v / 2) % hairs.count]
+        let trousers = [Float3(0.15, 0.19, 0.31), Float3(0.33, 0.29, 0.24), Float3(0.11, 0.11, 0.12), Float3(0.24, 0.32, 0.44)][(v / 3) % 4]
+        let shoes = [Float3(0.90, 0.90, 0.88), Float3(0.12, 0.12, 0.13), Float3(0.45, 0.28, 0.16)][(v / 5) % 3]
+        let female = v % 2 == 1
+        // legs a little apart, one knee softer than the other
+        for (x, knee) in [(Float(-1), Float(0.035)), (1, 0.01)] {
+            Primitives.loft(into: &m, center: Float3(x * 0.088, 0, 0), rings: [
+                (0.05, 0.056, 0.064, -0.012), (0.10, 0.052, 0.060, -0.008), (0.30, 0.058, 0.068, -0.004), (0.48, 0.060, 0.070, knee),
+                (0.68, 0.076, 0.088, knee * 0.5), (0.82, 0.080, 0.098, 0), (0.92, 0.060, 0.080, 0)], sides: 10, color: trousers)
+            Primitives.loft(into: &m, center: Float3(x * 0.096, 0, 0.045), rings: [
+                (0.0, 0.044, 0.120, 0), (0.03, 0.050, 0.130, 0), (0.065, 0.046, 0.110, -0.012), (0.10, 0.036, 0.060, -0.045)], sides: 10, color: shoes)
         }
-        Primitives.blob(into: &m, center: Float3(0, 1.18, 0), radius: Float3(0.21, 0.32, 0.13), color: shirt, jitter: 0.04, seed: UInt64(v))
-        Primitives.blob(into: &m, center: Float3(0, 1.62, 0.01), radius: Float3(0.1, 0.12, 0.11), color: skin)
+        // upper body: hem over the hips, waist, chest, sloping shoulders
+        let waist: Float = female ? 0.142 : 0.160, chest: Float = female ? 0.160 : 0.182
+        let coat: [(y: Float, rx: Float, rz: Float, z: Float)] = [
+            (0.80, 0.182, 0.126, 0), (0.86, 0.186, 0.130, 0), (0.95, 0.176, 0.124, 0), (1.08, waist, 0.108, 0.006), (1.20, chest, 0.120, 0.012),
+            (1.30, chest + 0.008, 0.118, 0.006), (1.37, chest - 0.004, 0.102, -0.002), (1.42, 0.140, 0.082, -0.006), (1.46, 0.088, 0.066, -0.008), (1.49, 0.058, 0.056, -0.006)]
+        Primitives.loft(into: &m, rings: coat, sides: 16, color: shirt)
+        if !shortSleeves(v) {
+            // jacket: darker below the chest, and a collar
+            let lower = coat[0...3].map { (y: $0.y, rx: $0.rx + 0.003, rz: $0.rz + 0.003, z: $0.z) }
+            Primitives.loft(into: &m, rings: lower, sides: 16, color: v % 4 < 2 ? shirt * 0.55 : Float3(0.16, 0.17, 0.20))
+            Primitives.loft(into: &m, rings: [(1.435, 0.080, 0.076, -0.004), (1.475, 0.074, 0.074, -0.004), (1.515, 0.070, 0.070, -0.004)], sides: 12, color: shirt * 0.75)
+        }
+        // neck and head
+        Primitives.loft(into: &m, rings: [(1.44, 0.050, 0.052, -0.004), (1.55, 0.046, 0.050, 0.004)], sides: 8, color: skin * 0.94)
+        Primitives.loft(into: &m, rings: [
+            (1.515, 0.030, 0.034, 0.034), (1.54, 0.052, 0.062, 0.026), (1.58, 0.066, 0.080, 0.016), (1.63, 0.074, 0.090, 0.008),
+            (1.68, 0.075, 0.092, 0.002), (1.72, 0.064, 0.080, -0.002), (1.75, 0.036, 0.046, -0.004)], sides: 12, color: skin)
+        Primitives.loft(into: &m, center: Float3(0, 0, 0.098), rings: [(1.605, 0.012, 0.014, 0.004), (1.622, 0.013, 0.018, 0.004), (1.655, 0.007, 0.008, 0)], sides: 6, color: skin * 0.96)
+        for x: Float in [-1, 1] {
+            Primitives.smoothSphere(into: &m, center: Float3(x * 0.029, 1.652, 0.090), radius: 0.0085, rings: 3, segments: 6, color: Float3(0.08, 0.07, 0.07))
+            Primitives.smoothSphere(into: &m, center: Float3(x * 0.076, 1.635, 0.0), radius: 0.017, scale: Float3(0.5, 1.2, 0.8), rings: 4, segments: 6, color: skin * 0.95)
+        }
+        Primitives.box(into: &m, min: Float3(-0.017, 1.580, 0.080), max: Float3(0.017, 1.586, 0.0975), color: skin * Float3(0.72, 0.50, 0.48)) // a smile
         if v % 3 == 0 {
-            // cap
-            Primitives.frustum(into: &m, center: Float3(0, 1.68, 0), bottomRadius: 0.11, topRadius: 0.08, height: 0.08, sides: 8,
-                               color: shirts[(v + 3) % shirts.count], capTop: true)
-            Primitives.box(into: &m, min: Float3(-0.08, 1.68, 0.08), max: Float3(0.08, 1.7, 0.2), color: shirts[(v + 3) % shirts.count])
+            let cap = shirts[(v + 3) % shirts.count]
+            Primitives.loft(into: &m, rings: [(1.675, 0.081, 0.099, 0), (1.72, 0.078, 0.095, -0.002), (1.755, 0.056, 0.070, -0.004), (1.772, 0.020, 0.026, -0.004)], color: cap)
+            Primitives.loft(into: &m, center: Float3(0, 0, 0.105), rings: [(1.672, 0.066, 0.062, 0), (1.686, 0.062, 0.058, 0)], sides: 10, color: cap * 0.85) // peak
+            Primitives.loft(into: &m, rings: [(1.59, 0.064, 0.050, -0.045), (1.68, 0.078, 0.062, -0.038)], sides: 10, color: hair)
         } else {
-            Primitives.blob(into: &m, center: Float3(0, 1.69, -0.02), radius: Float3(0.105, 0.07, 0.11),
-                            color: [Float3(0.25, 0.18, 0.1), Float3(0.85, 0.7, 0.4), Float3(0.1, 0.08, 0.07)][v % 3])
+            Primitives.loft(into: &m, rings: [(1.672, 0.079, 0.080, -0.022), (1.715, 0.078, 0.090, -0.010), (1.755, 0.058, 0.070, -0.006), (1.778, 0.022, 0.030, -0.006)], color: hair)
+            // back of the head, longer for some
+            let long = female && v % 4 != 1
+            Primitives.loft(into: &m, rings: [(long ? 1.42 : 1.57, 0.058, 0.026, long ? -0.082 : -0.062), (1.60, 0.074, 0.050, -0.048), (1.70, 0.080, 0.064, -0.034)], sides: 10, color: hair)
         }
         return m
     }
@@ -558,13 +592,29 @@ public enum WildlifeMeshes {
     public static func arm(variant v: Int, flag: Bool) -> Mesh {
         var m = Mesh()
         let shirt = shirts[v % shirts.count], skin = skins[(v / 8) % skins.count]
-        Primitives.tube(into: &m, from: Float3(0, 0, 0), to: Float3(0, -0.3, 0), radius: 0.055, sides: 5, color: shirt)
-        Primitives.tube(into: &m, from: Float3(0, -0.3, 0), to: Float3(0, -0.58, 0.02), radius: 0.045, sides: 5, color: skin)
+        let short = shortSleeves(v)
+        Primitives.loft(into: &m, rings: [(0.052, 0.022, 0.026, 0), (0.040, 0.040, 0.046, 0), (0.01, 0.053, 0.060, 0), (-0.06, 0.054, 0.060, 0), (-0.17, 0.050, 0.053, 0), (-0.28, 0.046, 0.048, 0)], sides: 9, color: shirt)
+        if short {
+            Primitives.loft(into: &m, rings: [(-0.22, 0.038, 0.040, 0), (-0.30, 0.036, 0.038, 0), (-0.40, 0.035, 0.036, 0.008), (-0.53, 0.024, 0.026, 0.018)], sides: 8, color: skin)
+        } else {
+            Primitives.loft(into: &m, rings: [(-0.27, 0.046, 0.048, 0), (-0.40, 0.041, 0.043, 0.008), (-0.52, 0.034, 0.036, 0.018)], sides: 8, color: shirt)
+        }
+        // hand with a thumb
+        Primitives.loft(into: &m, rings: [(-0.51, 0.018, 0.022, 0.018), (-0.56, 0.018, 0.038, 0.022), (-0.62, 0.016, 0.036, 0.026), (-0.67, 0.009, 0.020, 0.028)], sides: 8, color: skin)
+        Primitives.smoothTube(into: &m, from: Float3(0, -0.545, 0.045), to: Float3(0, -0.60, 0.072), radius: 0.010, endRadius: 0.007, sides: 5, color: skin)
         if flag {
-            Primitives.tube(into: &m, from: Float3(0, -0.5, 0.03), to: Float3(0, -1.05, 0.03), radius: 0.012, sides: 3, color: Float3(0.8, 0.8, 0.8))
+            Primitives.smoothTube(into: &m, from: Float3(0.02, -0.54, 0.03), to: Float3(0.02, -1.15, 0.03), radius: 0.008, sides: 5, color: Float3(0.85, 0.80, 0.70))
+            // small Swedish flag: blue with a yellow cross
             let blue = Float3(0.0, 0.33, 0.62), yellow = Float3(1.0, 0.80, 0.0)
-            m.addDoubleTriangle(Float3(0, -0.8, 0.03), Float3(0, -1.05, 0.03), Float3(0.34, -0.92, 0.03), color: v % 2 == 0 ? blue : yellow,
-                                tipColor: v % 2 == 0 ? yellow : blue)
+            func cloth(_ x0: Float, _ x1: Float, _ y0: Float, _ y1: Float, _ c: Float3) {
+                let a = Float3(x0, y0, 0.03), b = Float3(x1, y0, 0.03), d = Float3(x1, y1, 0.03), e = Float3(x0, y1, 0.03)
+                m.addQuad(a, b, d, e, color: c)
+                m.addQuad(e, d, b, a, color: c)
+            }
+            cloth(0.03, 0.15, -1.15, -1.04, blue); cloth(0.03, 0.15, -0.98, -0.87, blue)
+            cloth(0.21, 0.42, -1.15, -1.04, blue); cloth(0.21, 0.42, -0.98, -0.87, blue)
+            cloth(0.15, 0.21, -1.15, -0.87, yellow)
+            cloth(0.03, 0.15, -1.04, -0.98, yellow); cloth(0.21, 0.42, -1.04, -0.98, yellow)
         }
         return m
     }

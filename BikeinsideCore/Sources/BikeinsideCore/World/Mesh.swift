@@ -275,6 +275,43 @@ public enum Primitives {
         }
     }
 
+    /// Smooth body made of elliptical rings stacked along Y: each ring has a height, a half width
+    /// and half depth, and a shift forwards. Closed at both ends.
+    public static func loft(into m: inout Mesh, center: Float3 = Float3(), rings: [(y: Float, rx: Float, rz: Float, z: Float)],
+                            sides: Int = 12, color: Float3) {
+        let base = UInt32(m.vertexCount)
+        let rising = (rings.last?.y ?? 0) > (rings.first?.y ?? 0)
+        for (i, r) in rings.enumerated() {
+            let a = rings[max(i - 1, 0)], b = rings[min(i + 1, rings.count - 1)]
+            let dy = b.y - a.y
+            for k in 0..<sides {
+                let t = Float(k) / Float(sides) * 2 * .pi
+                let c = cos(t), s = sin(t)
+                // tangent up the side × tangent round the ring
+                let up = Float3((b.rx - a.rx) * c, dy, (b.rz - a.rz) * s + b.z - a.z)
+                let round = Float3(-r.rx * s, 0, r.rz * c)
+                var n = Mesh.normalize(cross(up, round))
+                if !rising { n = n * -1 }
+                m.addVertex(center + Float3(r.rx * c, r.y, r.rz * s + r.z), normal: n, color: color)
+            }
+        }
+        let w = UInt32(sides)
+        for i in 0..<UInt32(max(rings.count - 1, 0)) {
+            for k in 0..<w {
+                let a = base + i * w + k, b = base + i * w + (k + 1) % w
+                m.indices.append(contentsOf: rising ? [a, a + w, b + w, a, b + w, b] : [a, b + w, a + w, a, b, b + w])
+            }
+        }
+        for (i, up) in [(0, !rising), (rings.count - 1, rising)] where rings.count > 1 {
+            let r = rings[i], n = Float3(0, up ? 1 : -1, 0)
+            let c = m.addVertex(center + Float3(0, r.y, r.z), normal: n, color: color)
+            for k in 0..<w {
+                let a = base + UInt32(i) * w + k, b = base + UInt32(i) * w + (k + 1) % w
+                m.indices.append(contentsOf: up ? [c, b, a] : [c, a, b])
+            }
+        }
+    }
+
     static func cross(_ a: Float3, _ b: Float3) -> Float3 {
         Float3(a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x)
     }

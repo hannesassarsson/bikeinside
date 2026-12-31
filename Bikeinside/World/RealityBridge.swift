@@ -21,13 +21,13 @@ extension Mesh {
     /// Foliage (meshes with UVs) also gets texture coordinates and both sides of every
     /// card, sharing vertices so front and back are lit alike.
     @MainActor
-    func meshResource() throws -> MeshResource {
+    func meshResource(twoSided: Bool = true) throws -> MeshResource {
         let n = positions.count
         let uvs = self.uvs
         let textured = uvs.count == n && n > 0
         let stride = textured ? 36 : 28
         var indices = self.indices
-        if textured {
+        if textured, twoSided {
             indices.reserveCapacity(indices.count * 2)
             for t in Swift.stride(from: 0, to: self.indices.count - 2, by: 3) {
                 indices.append(self.indices[t])
@@ -94,6 +94,11 @@ struct WorldMaterials {
     /// Same shading with much lighter haze, for the distant mountain ring.
     let distant: CustomMaterial
 
+    /// Shadows lying on the ground (see `GroundShadows`).
+    let shadow: CustomMaterial
+    /// The sun or moon with its glow; the custom value is the light's colour, w = 1 for the moon.
+    let sunGlow: CustomMaterial
+
     /// `wet` makes roads dark and glossy with puddles and the wind stronger (rain).
     init(fogColor: SIMD3<Float>, fogEnd: Float, wet: Bool = false) throws {
         guard let device = MTLCreateSystemDefaultDevice() else { throw RenderError.noMetal }
@@ -123,5 +128,13 @@ struct WorldMaterials {
         var d = g
         d.custom.value = SIMD4<Float>(fogColor.x, fogColor.y, fogColor.z, max(fogEnd * 3.2, 9000)) // never wet
         distant = d
+        var s = try CustomMaterial(surfaceShader: CustomMaterial.SurfaceShader(named: "bikeinsideShadow", in: library), lightingModel: .unlit)
+        s.custom.value = fog
+        s.blending = .transparent(opacity: .init(floatLiteral: 1))
+        shadow = s
+        var u = try CustomMaterial(surfaceShader: CustomMaterial.SurfaceShader(named: "bikeinsideSun", in: library), lightingModel: .unlit)
+        u.blending = .transparent(opacity: .init(floatLiteral: 1))
+        u.faceCulling = .none
+        sunGlow = u
     }
 }

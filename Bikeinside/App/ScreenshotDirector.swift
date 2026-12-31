@@ -186,6 +186,16 @@ final class ScreenshotDirector {
                 c.autoPedalBurst = nil
                 c.cameraMode = .chase
             }
+            // road paint: roll up to the next segment start
+            if i == 0 || tour.route == "langbacken" {
+                var n = 0
+                while n < 40_000, c.engine.route.segments.allSatisfy({
+                    let left = $0.startDistance - c.engine.route.normalize(c.engine.distance)
+                    return left < 22 || left > 26
+                }) { c.frame(dt: 0.1); n += 1 }
+                await wait(1.2)
+                capture(String(format: "%02d", 5 + i) + "c-segmentstart-\(tour.route)", scene: c)
+            }
             // the crowd at the top of Långbacken, and life on the lake, from the drone camera
             if tour.route == "langbacken" || tour.route == "sjorundan" || tour.route == "skogsslingan" && i == 0 {
                 c.cameraMode = .drone

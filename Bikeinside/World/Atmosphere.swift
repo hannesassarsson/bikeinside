@@ -1,5 +1,6 @@
 import AppKit
 import BikeinsideCore
+import simd
 
 /// Sky, sun and haze for each landscape theme.
 struct Atmosphere {
@@ -101,6 +102,27 @@ struct Atmosphere {
             a.fogEnd = 420
         }
         return a
+    }
+
+    /// Puts the sun over this route (`towards` = the way to the sun on the ground), low enough
+    /// for long shadows. Its height still follows the time of day.
+    func with(sunTowards towards: Vec2) -> Atmosphere {
+        var a = self
+        let old = simd_normalize(sunDirection)
+        let before = asin(min(1, -old.y))
+        let height = min(before, 31 * .pi / 180)
+        a.sunDirection = SIMD3(-Float(towards.x) * cos(height), -sin(height), -Float(towards.y) * cos(height))
+        // a lower sun lights flat ground less, so it shines a bit stronger
+        a.sunIntensity *= min(1.3, sin(before) / sin(height))
+        return a
+    }
+
+    /// Where the disc is drawn: never higher than what the rider sees of the sky.
+    var discDirection: SIMD3<Float> {
+        let d = simd_normalize(sunDirection)
+        let height = min(asin(-d.y), 15 * .pi / 180)
+        let flat = simd_normalize(SIMD2(-d.x, -d.z)) * cos(height)
+        return SIMD3(flat.x, sin(height), flat.y)
     }
 
     /// Seasonal tweaks: low, cool winter light with a white haze; warm autumn sun.

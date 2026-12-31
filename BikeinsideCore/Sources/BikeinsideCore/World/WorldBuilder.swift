@@ -24,6 +24,8 @@ public struct WorldGeometry: Sendable {
     public var landmarks: [Landmark] = []
     /// Wind-turbine rotors the renderer spins.
     public var rotors: [Rotor] = []
+    /// Trees and houses near the road that throw shadows (see `GroundShadows`).
+    public var casters: [ShadowCaster] = []
 
     public struct Stats: Sendable {
         public var trees = 0
@@ -93,7 +95,7 @@ public enum WorldBuilder {
         progress?(0.55)
         var stats = WorldGeometry.Stats()
         let roadside = Roadside.build(route: route, terrain: terrain)
-        var (scenery, foliage) = buildScenery(route: route, terrain: terrain, quality: quality, season: season, landmarks: plan.landmarks,
+        var (scenery, foliage, casters) = buildScenery(route: route, terrain: terrain, quality: quality, season: season, landmarks: plan.landmarks,
                                    roadside: roadside, stats: &stats)
         progress?(0.85)
         var road = buildRoad(route: route)
@@ -123,6 +125,7 @@ public enum WorldBuilder {
         var furniture = buildFurniture(route: route, terrain: terrain, railed: roadside.railed)
         furniture.append(roadside.rails)
         furniture.append(RoadSigns.build(route: route, terrain: terrain))
+        if quality != .low { furniture.append(RoadsideProps.build(route: route, terrain: terrain, roadside: roadside)) }
         SeasonPainter.apply(season, to: &backdrop)
         SeasonPainter.apply(season, to: &furniture)
         let rotors = plan.landmarks.filter { $0.kind == .windTurbines }.enumerated().map { i, l in
@@ -130,7 +133,7 @@ public enum WorldBuilder {
         }
         return WorldGeometry(terrain: terrain, terrainChunks: chunks, sceneryChunks: scenery, foliageChunks: foliage, road: road, arches: arches,
                              water: water, backdrop: backdrop, furniture: furniture, cuttings: cuttings, stats: stats, season: season,
-                             landmarks: plan.landmarks, rotors: rotors)
+                             landmarks: plan.landmarks, rotors: rotors, casters: quality.shadows ? casters : [])
     }
 
     // MARK: Road
@@ -144,6 +147,7 @@ public enum WorldBuilder {
         let shoulder = Float3(0.40, 0.38, 0.34)
         let paint = Float3(0.92, 0.92, 0.88)
         let lift: Float = 0.06
+        let marks = RoadPaint.marks(route: route)
         m.reserve(vertices: n * 16, indices: n * 30)
 
         func frame(_ i: Int) -> (p: Float3, side: Float3) {
@@ -170,6 +174,8 @@ public enum WorldBuilder {
                 if dashed {
                     let d = Double(i) * route.spacing
                     if d.truncatingRemainder(dividingBy: dashPeriod) >= dashLen { continue }
+                    // no centre line through the words and lines painted for segments
+                    if marks.contains(where: { d > $0.from - 2.5 && d < $0.to + 4 }) { continue }
                 }
                 let j = (i + 1) % n
                 let a0 = base + UInt32(2 * i), b0 = a0 + 1
@@ -209,6 +215,7 @@ public enum WorldBuilder {
             ribbon(from: -half + 0.2, to: -half + 0.35, dy: 0.012, color: paint)
             ribbon(from: -0.07, to: 0.07, dy: 0.012, color: paint, dashed: true)
         }
+        m.append(RoadPaint.build(route: route, marks: marks))
         fixWinding(&m)
         return m
     }
@@ -296,7 +303,7 @@ public enum WorldBuilder {
 
     static func buildScenery(route: Route, terrain: Terrain, quality: WorldQuality = .high, season: Season = .summer,
                              landmarks: [Landmark] = [], roadside: Roadside.Result? = nil,
-                             stats: inout WorldGeometry.Stats) -> (scenery: [Terrain.Chunk], foliage: [Terrain.Chunk]) {
+                             stats: inout WorldGeometry.Stats) -> (scenery: [Terrain.Chunk], foliage: [Terrain.Chunk], casters: [ShadowCaster]) {
         let chunkSize = 64.0 * terrain.cellSize
         let chunkCols = Int((terrain.width / chunkSize).rounded(.up))
         let chunkRows = Int((terrain.depth / chunkSize).rounded(.up))
@@ -317,6 +324,14 @@ public enum WorldBuilder {
         }
 
         let nature = NatureSet.make(season: season)
+        // Shadows: how tall and wide each kind of tree is.
+        var casters: [ShadowCaster] = []
+        let casterRange = quality == .high ? 150.0 : 80
+        func size(_ t: NatureSet.Tree) -> (height: Float, radius: Float) {
+            guard let b = t.far.first?.bounds else { return (10, 2) }
+            return (b.max.y, max(b.max.x - b.min.x, b.max.z - b.min.z) / 2)
+        }
+        let sizes = [nature.spruce, nature.pine, nature.birch, nature.broadleaf].map(size)
         var rng = SeededRandom(seed: route.seed &+ 99)
         let style = terrain.style
         let water = terrain.waterLevel
@@ -369,16 +384,20 @@ public enum WorldBuilder {
                     let variant = (yawRoll * 7919).truncatingRemainder(dividingBy: 1)
                     let lod = dApprox < nearTrees ? 0 : (dApprox < midTrees ? 1 : 2)
                     let tree: NatureSet.Tree
+                    let species: Int
                     let light = Float(0.82 + 0.34 * variant) // no two trees quite the same green
                     let tint: Float3
                     if kindRoll < birchShare {
                         // open ground gets a mix of birch and other broadleaf trees
-                        tree = density < 0.35 && kindRoll < birchShare * 0.5 ? nature.broadleaf : nature.birch
+                        species = density < 0.35 && kindRoll < birchShare * 0.5 ? 3 : 2
+                        tree = species == 3 ? nature.broadleaf : nature.birch
                         tint = Float3(light * Float(0.94 + 0.12 * scaleRoll), light, light * 0.97)
                     } else if kindRoll < birchShare + 0.3 {
+                        species = 1
                         tree = nature.pine
                         tint = Float3(light * 1.02, light, light)
                     } else {
+                        species = 0
                         tree = nature.spruce
                         tint = Float3(light * Float(0.92 + 0.2 * yawRoll), light, light * 1.02)
                     }
@@ -386,6 +405,10 @@ public enum WorldBuilder {
                     plant(NatureSet.pick(tree.lod(lod), (variant * 31).truncatingRemainder(dividingBy: 1)), x: jx, z: jz, transform: MeshTransform(
                         translation: Float3(Float(jx), Float(spot.h) - 0.3, Float(jz)),
                         yaw: Float(yawRoll * 2 * .pi), uniformScale: scale), tint: tint)
+                    if dApprox < casterRange {
+                        casters.append(ShadowCaster(base: Float3(Float(jx), Float(spot.h), Float(jz)), height: sizes[species].height * scale,
+                                                    radius: sizes[species].radius * scale, round: species != 0))
+                    }
                     stats.trees += 1
                 }
                 z += band.spacing
@@ -607,6 +630,7 @@ public enum WorldBuilder {
                 meshes[ci].append(cottage, transform: MeshTransform(
                     translation: Float3(Float(pos.x), Float(spot.h), Float(pos.y)), yaw: yaw),
                     tint: Float3(1, 1, 1) * (roof.x > 0.3 ? 1 : 0.97))
+                casters.append(ShadowCaster(base: Float3(Float(pos.x), Float(spot.h), Float(pos.y)), height: 5.5, radius: 4.2, round: true))
                 if rng.unit() < 0.5 {
                     let fp = pos + toRoad * 7 + Vec2(-toRoad.y, toRoad.x) * 4
                     let fh = terrain.height(x: fp.x, z: fp.y)
@@ -629,6 +653,6 @@ public enum WorldBuilder {
             }
             return result
         }
-        return (chunks(meshes), chunks(plants))
+        return (chunks(meshes), chunks(plants), casters)
     }
 }

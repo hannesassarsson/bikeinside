@@ -52,7 +52,7 @@ final class WorldScene {
          weather: WeatherChoice = .day, quality: WorldQuality = .high) throws {
         self.route = route
         terrain = geometry.terrain
-        var atmo = Atmosphere.forTheme(route.theme).with(weather).with(geometry.season)
+        var atmo = Atmosphere.forTheme(route.theme).with(weather).with(geometry.season).with(sunTowards: SunPath.direction(for: route))
         atmo.fogEnd *= Float(quality.viewScale)
         atmosphere = atmo
         let materials = try WorldMaterials(fogColor: atmosphere.fogLinear, fogEnd: atmosphere.fogEnd, wet: atmosphere.rain)
@@ -122,10 +122,21 @@ final class WorldScene {
             }
         }
 
-        // Sun with shadows that follow the camera.
+        // Sun with shadows that follow the camera. The shadow map only reaches so far before it
+        // gets blurry; beyond that trees and houses have soft shadows lying on the ground.
+        let liveShadows: Float = quality == .high ? 75 : 50
+        if quality.shadows, atmosphere.showsSun {
+            let strips = GroundShadows.build(casters: geometry.casters, terrain: geometry.terrain, route: route, sun: atmosphere.sunDirection,
+                                             strength: atmosphere.isNight ? 0.28 : 0.5, liveDistance: liveShadows)
+            for m in strips {
+                let e = ModelEntity(mesh: try m.meshResource(twoSided: false), materials: [materials.shadow])
+                e.components.set(DynamicLightShadowComponent(castsShadow: false))
+                root.addChild(e)
+            }
+        }
         sun.light = DirectionalLightComponent(color: atmosphere.sunColor, intensity: atmosphere.sunIntensity)
         if quality.shadows {
-            sun.shadow = DirectionalLightComponent.Shadow(maximumDistance: quality == .high ? 90 : 50, depthBias: 2)
+            sun.shadow = DirectionalLightComponent.Shadow(maximumDistance: liveShadows, depthBias: 2)
         }
         sun.orientation = simd_quatf(from: SIMD3(0, 0, -1), to: simd_normalize(atmosphere.sunDirection))
         root.addChild(sun)
@@ -134,7 +145,7 @@ final class WorldScene {
         root.addChild(camera)
 
         // Riders
-        let shared = try RiderEntity.SharedMeshes()
+        let shared = try RiderEntity.SharedMeshes(shadow: materials.shadow)
         player = try RiderEntity(kit: look.colors(jerseyIndex: rider.jerseyColorIndex), heightCm: rider.heightCm,
                                  name: nil, shared: shared, material: materials.gear)
         root.addChild(player.root)
@@ -176,7 +187,7 @@ final class WorldScene {
                                      parent: root, ibl: ibl)
 
         if atmosphere.showsSun {
-            let disc = Self.makeSunDisc(color: atmosphere.sunColor, moon: atmosphere.isNight)
+            let disc = try Self.makeSunDisc(color: atmosphere.sunColor, moon: atmosphere.isNight, material: materials.sunGlow)
             root.addChild(disc)
             sunDisc = disc
         }
@@ -270,22 +281,22 @@ final class WorldScene {
         confetti = e
     }
 
-    /// Bright core plus two soft halos (constant-opacity spheres; robust on all GPUs).
-    private static func makeSunDisc(color: NSColor, moon: Bool) -> Entity {
-        let e = Entity()
+    /// One card with the disc and its glow, drawn by the `bikeinsideSun` shader. The disc is
+    /// 5 % of the card's width; the real sun is smaller, but looks bigger than it is.
+    private static func makeSunDisc(color: NSColor, moon: Bool, material: CustomMaterial) throws -> Entity {
         let c = color.usingColorSpace(.sRGB) ?? color
-        let core = moon ? NSColor(calibratedRed: 0.92, green: 0.94, blue: 1.0, alpha: 1)
-            : NSColor(calibratedRed: 1, green: min(1, c.greenComponent * 1.05 + 0.1), blue: min(1, c.blueComponent * 1.05 + 0.15), alpha: 1)
-        let layers: [(radius: Float, opacity: Float)] = moon
-            ? [(42, 1), (95, 0.10), (220, 0.04)]
-            : [(55, 1), (150, 0.22), (420, 0.08)]
-        for l in layers {
-            var m = UnlitMaterial(color: core)
-            if l.opacity < 1 { m.blending = .transparent(opacity: .init(floatLiteral: l.opacity)) }
-            let s = ModelEntity(mesh: .generateSphere(radius: l.radius), materials: [m])
-            s.components.set(DynamicLightShadowComponent(castsShadow: false))
-            e.addChild(s)
+        func linear(_ v: CGFloat) -> Float { Float(pow(Double(v), 2.2)) }
+        var m = material
+        m.custom.value = SIMD4(linear(c.redComponent), linear(c.greenComponent), linear(c.blueComponent), moon ? 1 : 0)
+        let half: Float = moon ? 3000 : 3600
+        var card = Mesh()
+        for (x, y) in [(Float(-1), Float(-1)), (1, -1), (1, 1), (-1, 1)] {
+            card.addVertex(SIMD3(x * half, y * half, 0), normal: SIMD3(0, 0, 1), color: SIMD3(1, 1, 1))
+            card.uvs.append(SIMD2(x * 0.5 + 0.5, y * 0.5 + 0.5))
         }
+        card.indices = [0, 1, 2, 0, 2, 3]
+        let e = ModelEntity(mesh: try card.meshResource(twoSided: false), materials: [m])
+        e.components.set(DynamicLightShadowComponent(castsShadow: false))
         return e
     }
 
@@ -386,7 +397,11 @@ final class WorldScene {
         // clouds drift slowly across the sky
         skyAngle += Float(dt) * 0.0025
         sky.orientation = simd_quatf(angle: skyAngle, axis: SIMD3(0, 1, 0))
-        sunDisc?.position = camPos - simd_normalize(atmosphere.sunDirection) * 7000
+        if let sunDisc {
+            let to = atmosphere.discDirection
+            sunDisc.position = camPos + to * 7000
+            sunDisc.look(at: camPos, from: sunDisc.position, relativeTo: nil)
+        }
         rainEntity?.position = camPos + SIMD3(0, 9, 0)
         if let spray = sprayEntity {
             let fwd = simd_normalize(SIMD3<Float>(me.heading.x, 0, me.heading.y))
