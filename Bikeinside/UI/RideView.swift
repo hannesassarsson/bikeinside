@@ -1000,6 +1000,8 @@ struct LandmarkChip: View {
         case .castle: return "building.columns.fill"
         case .windmill: return "fanblades.fill"
         case .seaStacks: return "mountain.2.fill"
+        case .dalaHorse: return "paintbrush.pointed.fill"
+        case .maypole: return "sun.max.fill"
         }
     }
 }

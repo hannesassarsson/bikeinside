@@ -31,6 +31,14 @@ final class WorldScene {
     private var wildlife: WildlifeLayer?
     /// Where on the route the Pedly balloon is best seen, on the rides it is out.
     private(set) var balloonSeenFrom: Double?
+    private var balloonCount = 0
+    private(set) var fairiesSeenFrom: Double?
+    private var landmarks: [Landmark] = []
+    private var aurora: Entity?
+    /// Keeps track of what the rider has seen, for the collection book.
+    private var watch = SightingWatch()
+    var sightings: Set<Sighting> { watch.seen }
+    func landmark(_ kind: Landmark.Kind) -> Landmark? { landmarks.first { $0.kind == kind } }
     private let route: Route
     private let terrain: Terrain
     private let atmosphere: Atmosphere
@@ -191,14 +199,30 @@ final class WorldScene {
            let b = Wildlife.pedlyBalloons(route: route, terrain: geometry.terrain, luck: shooting ? 0.04 : Double.random(in: 0..<1)) {
             actors += b.actors
             balloonSeenFrom = b.seenFrom
+            balloonCount = b.actors.count
         }
-        wildlife = try WildlifeLayer(actors: actors, route: route, terrain: geometry.terrain, material: materials.ground,
+        // fairies dance in the mist, and people round the midsummer pole
+        if weather == .fog, let f = Wildlife.fairies(route: route, terrain: geometry.terrain) {
+            actors += f.actors
+            fairiesSeenFrom = f.seenFrom
+        }
+        landmarks = geometry.landmarks
+        if calm, let pole = landmarks.first(where: { $0.kind == .maypole }) {
+            actors += Wildlife.midsummerDancers(around: pole, terrain: geometry.terrain)
+        }
+        wildlife = try WildlifeLayer(actors: actors, route: route, terrain: geometry.terrain, material: materials.ground, mist: materials.fairy,
                                      parent: root, ibl: ibl)
 
         if atmosphere.showsSun {
             let disc = try Self.makeSunDisc(color: atmosphere.sunColor, moon: atmosphere.isNight, material: materials.sunGlow)
             root.addChild(disc)
             sunDisc = disc
+        }
+        if atmosphere.isNight, calm, shooting ? geometry.season != .summer : Double.random(in: 0..<1) < Sighting.auroraChance(geometry.season) {
+            let e = ModelEntity(mesh: try Self.auroraRing().meshResource(twoSided: false), materials: [materials.aurora])
+            e.components.set(DynamicLightShadowComponent(castsShadow: false))
+            root.addChild(e)
+            aurora = e
         }
 
         if atmosphere.snow {
@@ -292,6 +316,28 @@ final class WorldScene {
 
     /// One card with the disc and its glow, drawn by the `bikeinsideSun` shader. The disc is
     /// 5 % of the card's width; the real sun is smaller, but looks bigger than it is.
+    /// A band round the sky, from low over the horizon to high up.
+    private static func auroraRing() -> Mesh {
+        var m = Mesh()
+        let around = 96, up = 10, radius: Float = 8000
+        for j in 0...up {
+            let v = Float(j) / Float(up), e = (3 + 57 * v) * .pi / 180
+            for i in 0...around {
+                let u = Float(i) / Float(around), a = u * 2 * .pi
+                m.addVertex(SIMD3(cos(a) * cos(e), sin(e), sin(a) * cos(e)) * radius, normal: SIMD3(0, 1, 0), color: SIMD3(1, 1, 1))
+                m.uvs.append(SIMD2(u, v))
+            }
+        }
+        let w = UInt32(around + 1)
+        for j in 0..<UInt32(up) {
+            for i in 0..<UInt32(around) {
+                let a = j * w + i
+                m.indices.append(contentsOf: [a, a + 1, a + w + 1, a, a + w + 1, a + w])
+            }
+        }
+        return m
+    }
+
     private static func makeSunDisc(color: NSColor, moon: Bool, material: CustomMaterial) throws -> Entity {
         let c = color.usingColorSpace(.sRGB) ?? color
         func linear(_ v: CGFloat) -> Float { Float(pow(Double(v), 2.2)) }
@@ -395,7 +441,13 @@ final class WorldScene {
                      cadence: engine.cadence ?? 0, power: engine.power, mode: cameraMode, dt: dt)
         player.isHidden = cameraMode == .firstPerson
         sky.position = camPos
-        wildlife?.update(dt: dt, riderDistance: engine.distance, camera: camPos)
+        aurora?.position = camPos
+        // what the rider can see from here
+        let forward = simd_normalize(camTarget - camPos)
+        wildlife?.update(dt: dt, riderDistance: engine.distance, camera: camPos, forward: forward, watch: &watch)
+        for l in landmarks { watch.look(at: l, camera: camPos, forward: forward, dt: dt) }
+        if aurora != nil { watch.glimpse(.aurora, dt: dt, needed: 25) }
+        if balloonCount > 1, watch.seen.contains(.balloon) { watch.glimpse(.balloons, dt: dt) }
         // turbines turn at ~14 rpm, a bit faster in wet (windy) weather
         let spin = Float(dt) * (atmosphere.rain || atmosphere.snow ? 2.1 : 1.45)
         for i in rotorEntities.indices {

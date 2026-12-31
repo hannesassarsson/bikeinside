@@ -47,8 +47,9 @@ import Testing
     func featuresSitAtTheTop(id: String) throws {
         for routeId in [id, id + RouteLibrary.reversedSuffix] {
             let r = RouteBuilder.build(try #require(RouteLibrary.blueprint(id: routeId)))
-            #expect(r.features.count == 1)
-            for f in r.features {
+            let onTop = r.features.filter { $0.kind != .dalaHorse } // the horse stands down by the road
+            #expect(onTop.count == 1)
+            for f in onTop {
                 let e = r.sample(at: f.routeDistance).elevation
                 // the highest road within 500 m either side
                 var top = e

@@ -98,6 +98,9 @@ struct WorldMaterials {
     let shadow: CustomMaterial
     /// The sun or moon with its glow; the custom value is the light's colour, w = 1 for the moon.
     let sunGlow: CustomMaterial
+    /// Northern lights; the custom value's x is their strength.
+    let aurora: CustomMaterial
+    let fairy: CustomMaterial
 
     /// `wet` makes roads dark and glossy with puddles and the wind stronger (rain).
     init(fogColor: SIMD3<Float>, fogEnd: Float, wet: Bool = false) throws {
@@ -136,5 +139,14 @@ struct WorldMaterials {
         u.blending = .transparent(opacity: .init(floatLiteral: 1))
         u.faceCulling = .none
         sunGlow = u
+        var n = try CustomMaterial(surfaceShader: CustomMaterial.SurfaceShader(named: "bikeinsideAurora", in: library), lightingModel: .unlit)
+        n.custom.value = SIMD4(1, 0, 0, 0)
+        n.blending = .transparent(opacity: .init(floatLiteral: 1))
+        n.faceCulling = .none
+        aurora = n
+        var e = try CustomMaterial(surfaceShader: CustomMaterial.SurfaceShader(named: "bikeinsideFairy", in: library), lightingModel: .unlit)
+        e.custom.value = fog
+        e.blending = .transparent(opacity: .init(floatLiteral: 1))
+        fairy = e
     }
 }

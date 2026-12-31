@@ -106,7 +106,7 @@ final class ScreenshotDirector {
             ("skogsslingan", nil, .close, false, .rain, .winter),
             ("serpentinen", WorkoutLibrary.sweetSpot3x10.id, .chase, true, .day, .summer),
             ("langbacken", nil, .chase, true, .day, .summer),
-            ("mastberget", nil, .chase, true, .evening, .summer),
+            ("mastberget", nil, .chase, true, .evening, .winter),
             ("hogakusten", nil, .chase, true, .day, .summer),
             ("fabodvagen", nil, .chase, true, .day, .autumn),
             ("storsjoleden", nil, .chase, false, .day, .summer),
@@ -197,19 +197,38 @@ final class ScreenshotDirector {
                 capture(String(format: "%02d", 5 + i) + "c-segmentstart-\(tour.route)", scene: c)
             }
             // what fans have painted (the rider's own name), and the Pedly balloons
-            if i == 0 || tour.route == "langbacken" {
+            do {
                 func roll(to at: Double) async {
                     var n = 0
                     while n < 40_000, !(18...22).contains(at - c.engine.route.normalize(c.engine.distance)) { c.frame(dt: 0.1); n += 1 }
                     await wait(4.5) // banners fade
                 }
-                if let mine = RoadPaint.writings(route: c.engine.route, rider: c.engine.config.rider.name).first(where: { $0.text.contains("HANNES") }) {
+                let name = { (what: String) in String(format: "%02d", 5 + i) + what + "-\(tour.route)" }
+                let writings = RoadPaint.writings(route: c.engine.route, rider: c.engine.config.rider.name)
+                if i == 0 || tour.route == "langbacken", let mine = writings.first(where: { $0.text == "HEJA HANNES!" }) {
                     await roll(to: mine.distance)
-                    capture(String(format: "%02d", 5 + i) + "d-heja-\(tour.route)", scene: c)
+                    capture(name("d-heja"), scene: c)
                 }
-                if let at = c.world?.balloonSeenFrom {
+                if i == 0 || tour.route == "langbacken", let at = c.world?.balloonSeenFrom {
                     await roll(to: at + 20)
-                    capture(String(format: "%02d", 5 + i) + "e-ballong-\(tour.route)", scene: c)
+                    capture(name("e-ballong"), scene: c)
+                }
+                // glowing words at night, under the northern lights
+                if tour.route == "mastberget", let w = writings.first(where: { $0.distance > 300 }) {
+                    await roll(to: w.distance)
+                    capture(name("d-norrsken"), scene: c)
+                }
+                if tour.route == "milrundan", let at = c.world?.fairiesSeenFrom {
+                    await roll(to: at + 20)
+                    capture(name("d-alvor"), scene: c)
+                }
+                if i == 0, let pole = c.world?.landmark(.maypole) {
+                    await roll(to: pole.routeDistance - 25)
+                    capture(name("f-midsommar"), scene: c)
+                }
+                if tour.route == "fabodvagen", let horse = c.world?.landmark(.dalaHorse) {
+                    await roll(to: horse.routeDistance - 25)
+                    capture(name("d-dalahast"), scene: c)
                 }
             }
             // the crowd at the top of Långbacken, and life on the lake, from the drone camera
@@ -253,6 +272,9 @@ final class ScreenshotDirector {
             model.section = .plan
             await wait(1.5)
             capture("12-plan-statistik")
+            model.section = .profile
+            await wait(1.5)
+            capture("14-samlarbok")
             model.section = .leaderboards
             await wait(3)
             capture("13-topplistor")

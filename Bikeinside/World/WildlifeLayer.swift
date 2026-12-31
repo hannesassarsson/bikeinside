@@ -28,7 +28,7 @@ final class WildlifeLayer {
     private let terrain: Terrain
     private let route: Route
 
-    init(actors: [WildlifeActor], route: Route, terrain: Terrain, material: CustomMaterial, parent: Entity,
+    init(actors: [WildlifeActor], route: Route, terrain: Terrain, material: CustomMaterial, mist: CustomMaterial, parent: Entity,
          ibl: Entity) throws {
         self.route = route
         self.terrain = terrain
@@ -85,6 +85,11 @@ final class WildlifeLayer {
             case .balloon:
                 root.addChild(model(try res("balloon-\(a.variant)") { WildlifeMeshes.balloon(variant: a.variant) }, shadows: false))
                 range = 9000
+            case .fairy:
+                let e = ModelEntity(mesh: try res("fairy-\(a.variant % 3)") { WildlifeMeshes.fairy(variant: a.variant % 3) }, materials: [mist])
+                e.components.set(DynamicLightShadowComponent(castsShadow: false))
+                root.addChild(e)
+                range = 300
             case .sailboat:
                 root.addChild(model(try res("boat-\(a.variant % 3)") { WildlifeMeshes.sailboat(variant: a.variant) }, shadows: false))
                 range = 3000
@@ -108,8 +113,8 @@ final class WildlifeLayer {
         }
     }
 
-    /// Moves everything on by `dt`. `riderDistance` triggers the crossing deer.
-    func update(dt: Double, riderDistance: Double, camera: SIMD3<Float>) {
+    /// Moves everything on by `dt`. `riderDistance` triggers the crossing deer; `watch` notes what is seen.
+    func update(dt: Double, riderDistance: Double, camera: SIMD3<Float>, forward: SIMD3<Float>, watch: inout SightingWatch) {
         clock += dt
         let ground: (Double, Double) -> Double = { [terrain] x, z in terrain.height(x: x, z: z) }
         let here = route.isLoop ? route.normalize(riderDistance) : riderDistance
@@ -134,6 +139,7 @@ final class WildlifeLayer {
             root.isEnabled = pose.visible && near
             guard root.isEnabled else { continue }
             root.position = pose.position
+            watch.look(at: a, position: pose.position, camera: camera, forward: forward, dt: dt)
             root.orientation = simd_quatf(angle: pose.yaw, axis: SIMD3(0, 1, 0))
                 * simd_quatf(angle: pose.pitch, axis: SIMD3(1, 0, 0))
                 * simd_quatf(angle: pose.roll, axis: SIMD3(0, 0, 1))

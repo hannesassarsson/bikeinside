@@ -136,6 +136,7 @@ struct ProfileView: View {
             }
             GarminCard()
             IntervalsCard()
+            CollectionBook(progression: model.progression)
             AchievementsGrid(progression: model.progression)
         }
     }
@@ -177,6 +178,44 @@ private struct NumberField: View {
                 .multilineTextAlignment(.trailing)
             Stepper("", value: $value, in: range, step: step).labelsHidden()
             Text(unit).foregroundStyle(Theme.textSecondary)
+        }
+    }
+}
+
+/// Things spotted along the road. What hasn't been found yet shows a hint.
+struct CollectionBook: View {
+    let progression: Progression
+
+    var body: some View {
+        Card {
+            VStack(alignment: .leading, spacing: 12) {
+                HStack {
+                    SectionTitle("Samlarbok")
+                    Spacer()
+                    Text("\(Sighting.allCases.filter { progression.sightings[$0.rawValue] != nil }.count) av \(Sighting.allCases.count)")
+                        .font(.system(size: 12)).foregroundStyle(Theme.textSecondary)
+                }
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 220), spacing: 10)], spacing: 10) {
+                    ForEach(Sighting.allCases) { s in
+                        let found = progression.sightings[s.rawValue]
+                        HStack(spacing: 10) {
+                            Image(systemName: found == nil ? "questionmark" : s.symbol)
+                                .font(.system(size: 18))
+                                .foregroundStyle(found == nil ? Theme.textSecondary : Theme.accent)
+                                .frame(width: 26)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(s.title).font(.system(size: 13, weight: .bold))
+                                Text(found.map { "Sågs första gången \($0.formatted(date: .abbreviated, time: .omitted))" } ?? s.hint)
+                                    .font(.system(size: 11)).foregroundStyle(Theme.textSecondary)
+                            }
+                            Spacer(minLength: 0)
+                        }
+                        .padding(10)
+                        .background(Color.white.opacity(found == nil ? 0.03 : 0.08), in: RoundedRectangle(cornerRadius: 10))
+                        .opacity(found == nil ? 0.6 : 1)
+                    }
+                }
+            }
         }
     }
 }

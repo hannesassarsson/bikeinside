@@ -88,6 +88,9 @@ final class RideController {
     let riderWeight: Double
 
     private(set) var world: WorldScene?
+    /// Told about everything spotted for the collection book; answers whether it was new.
+    @ObservationIgnored var onSighting: ((Sighting) -> Bool)?
+    @ObservationIgnored private var noted: Set<Sighting> = []
     private(set) var loadProgress: Double = 0
     private(set) var loadError: String?
     private(set) var hud = HUDState()
@@ -254,8 +257,12 @@ final class RideController {
             Task { @MainActor in self?.loadProgress = p }
         }
         let quality = self.quality, season = self.season, name = engine.config.rider.name
+        // new words on the road every ride, and a midsummer pole in June (CI's screenshots always look the same)
+        let shooting = ProcessInfo.processInfo.environment["BIKEINSIDE_SCREENSHOTS"] != nil
+        let words = shooting ? 0 : UInt64.random(in: 1...UInt64(UInt32.max))
+        let midsummer = season == .summer && (shooting || Calendar.current.component(.month, from: Date()) == 6)
         let geometry = await Task.detached(priority: .userInitiated) {
-            WorldBuilder.build(route: route, quality: quality, season: season, rider: name, progress: report)
+            WorldBuilder.build(route: route, quality: quality, season: season, rider: name, words: words, midsummer: midsummer, progress: report)
         }.value
         let rider = engine.config.rider
         let bots = engine.config.bots
@@ -344,6 +351,13 @@ final class RideController {
         }
         engine.tick(dt: dt, inputs: inputs)
         world.update(engine: engine, dt: isPaused ? 0 : dt, cameraMode: cameraMode)
+        if world.sightings.count != noted.count {
+            for s in world.sightings.subtracting(noted) where onSighting?(s) == true {
+                push(Banner(symbol: s.symbol, title: s.title, subtitle: "Ny i samlarboken!", color: Theme.warn))
+                coach.play("Pop")
+            }
+            noted = world.sightings
+        }
 
         if let mp = multiplayer {
             engine.setRemoteRiders(mp.riders(routeId: engine.route.id))

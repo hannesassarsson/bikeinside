@@ -19,6 +19,10 @@ public struct Landmark: Sendable, Equatable {
         case windmill
         /// A cluster of weathered limestone sea stacks at the shore.
         case seaStacks
+        /// A painted wooden horse from Dalarna, as big as a house.
+        case dalaHorse
+        /// Midsummer pole with its two rings, up in June.
+        case maypole
 
         /// Radius kept free of trees and rocks around it.
         public var footprint: Double {
@@ -33,6 +37,8 @@ public struct Landmark: Sendable, Equatable {
             case .castle: return 30
             case .windmill: return 6
             case .seaStacks: return 12
+            case .dalaHorse: return 14
+            case .maypole: return 12
             case .windTurbines, .summit, .village, .farmland: return 0
             }
         }
@@ -55,7 +61,7 @@ public struct Rotor: Sendable, Equatable {
 
 enum LandmarkPlanner {
     /// Chooses clearings (fields, villages) and landmarks along a route.
-    static func plan(route: Route, terrain: Terrain) -> (clearings: [Terrain.Clearing], landmarks: [Landmark]) {
+    static func plan(route: Route, terrain: Terrain, midsummer: Bool = false) -> (clearings: [Terrain.Clearing], landmarks: [Landmark]) {
         var rng = SeededRandom(seed: route.seed &+ 404)
         var clearings: [Terrain.Clearing] = []
         var landmarks: [Landmark] = []
@@ -108,12 +114,30 @@ enum LandmarkPlanner {
             let toRoad = (s.position.xz - p).normalized
             landmarks.append(Landmark(kind: f.kind, name: f.name, position: ground(terrain, p),
                                       yaw: Float(atan2(toRoad.x, toRoad.y)), routeDistance: f.routeDistance))
-            if f.kind == .fabod {
-                // the meadow around the cabins
-                clearings.append(Terrain.Clearing(kind: .farmland, center: p, radius: 110, angle: rng.range(0, .pi), routeDistance: f.routeDistance))
+            if f.kind == .fabod || f.kind == .dalaHorse {
+                // the meadow around the cabins, or open ground so the horse is seen from the road
+                clearings.append(Terrain.Clearing(kind: .farmland, center: p, radius: f.kind == .fabod ? 110 : 75, angle: rng.range(0, .pi), routeDistance: f.routeDistance))
             }
         }
         let placed = Set(route.features.map(\.kind))
+
+        // The midsummer pole stands on the green in the first village with room for it.
+        if midsummer {
+            search: for c in clearings where c.kind == .village {
+                for (along, off) in [(-34.0, 26.0), (-60, 26), (60, 26), (-34, -26), (60, -26)] {
+                    let s = route.sample(at: c.routeDistance + along)
+                    let right = Vec2(-s.heading.y, s.heading.x)
+                    let side: Double = (c.center - s.position.xz).dot(right) >= 0 ? 1 : -1
+                    let p = s.position.xz + right * (side * off)
+                    guard dry(p.x, p.y, margin: 2), terrain.roadDistance(x: p.x, z: p.y) > 18,
+                          landmarks.allSatisfy({ hypot(Double($0.position.x) - p.x, Double($0.position.z) - p.y) > $0.kind.footprint + 14 }) else { continue }
+                    let toRoad = (s.position.xz - p).normalized
+                    landmarks.append(Landmark(kind: .maypole, name: "Midsommarstången", position: ground(terrain, p),
+                                              yaw: Float(atan2(toRoad.x, toRoad.y)), routeDistance: c.routeDistance + along))
+                    break search
+                }
+            }
+        }
 
         // Theme landmark, placed where it is seen from much of the route.
         switch route.theme {

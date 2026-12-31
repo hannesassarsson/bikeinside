@@ -142,7 +142,8 @@ extension RouteLibrary {
             climbNames: ["Fäbodbacken"],
             sprints: [.init(name: "Vallsprinten", startFraction: 0.08, lengthMeters: 300)],
             surface: .gravel,
-            features: [.init(kind: .fabod, name: "Fäboden", fraction: fraction(pts, at: farm), snapToTop: 300, side: 0, offset: 48)]
+            features: [.init(kind: .fabod, name: "Fäboden", fraction: fraction(pts, at: farm), snapToTop: 300, side: 0, offset: 48),
+                       .init(kind: .dalaHorse, name: "Dalahästen", fraction: 0.80, side: 0, offset: 27)]
         )
     }()
 

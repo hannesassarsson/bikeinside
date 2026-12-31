@@ -468,13 +468,87 @@ import Testing
         let fans = RoadPaint.writings(route: r, rider: "Åsa Öberg")
         #expect(fans.count >= 3)
         #expect(fans.allSatisfy { $0.text.allSatisfy { RoadFont.strokes[$0] != nil } })
-        #expect(fans.contains { $0.text == "HEJA ÅSA!" } == r.segments.contains { $0.kind == .climb && $0.length > 200 })
+        #expect(fans.contains { $0.text == "HEJA ÅSA!" } || !r.segments.contains { $0.kind == .climb && $0.length > 200 })
         #expect(!RoadPaint.writings(route: r, rider: nil).contains { $0.text.contains("ÅSA") })
         for p in stride(from: 0, to: m.vertexCount, by: 7).map({ m.positions[$0] }) {
             let near = r.points.min { hypot($0.x - Double(p.x), $0.z - Double(p.z)) < hypot($1.x - Double(p.x), $1.z - Double(p.z)) }!
             #expect(hypot(near.x - Double(p.x), near.z - Double(p.z)) < Terrain.roadHalfWidth, "paint on the road, not beside it")
             #expect(abs(near.y - Double(p.y)) < 0.35)
         }
+    }
+
+    @Test func thereArePlentyOfDifferentWords() {
+        #expect((100...200).contains(RoadWords.all.count))
+        #expect(Set(RoadWords.all).count == RoadWords.all.count)
+        for name in ["HANNES", "BO", nil] {
+            let lines = RoadWords.lines(RoadWords.all, name: name)
+            #expect(lines.count > 90)
+            for l in lines { #expect(l.count <= RoadWords.longest && l.allSatisfy { RoadFont.strokes[$0] != nil }, "\(l)") }
+        }
+        #expect(RoadWords.lines(RoadWords.all, name: "HANNES").filter { $0.contains("HANNES") }.count > 35)
+        // another ride, other words; the same ride, the same words
+        let r = RouteBuilder.build(RouteLibrary.langbacken)
+        let a = RoadPaint.writings(route: r, rider: "Hannes", words: 1).map(\.text)
+        #expect(a == RoadPaint.writings(route: r, rider: "Hannes", words: 1).map(\.text))
+        #expect(a != RoadPaint.writings(route: r, rider: "Hannes", words: 2).map(\.text))
+        #expect(a.count > 25 && Set(a).count > a.count * 3 / 4, "\(a)")
+    }
+
+    @Test func dreamMeshesAreRightWayOut() {
+        let all = [("horse", LandmarkMeshes.dalaHorse()), ("pole", LandmarkMeshes.maypole()), ("fairy", WildlifeMeshes.fairy(variant: 1))]
+        for (name, m) in all {
+            #expect(m.colors.count == m.vertexCount && m.vertexCount < 40_000, "\(name) \(m.vertexCount)")
+            var wrong = 0
+            for k in stride(from: 0, to: m.indices.count, by: 3) {
+                let (a, b, c) = (Int(m.indices[k]), Int(m.indices[k + 1]), Int(m.indices[k + 2]))
+                let cr = Primitives.cross(m.positions[b] - m.positions[a], m.positions[c] - m.positions[a])
+                guard (cr * cr).sum() > 1e-9 else { continue }
+                if (Mesh.normalize(cr) * (m.normals[a] + m.normals[b] + m.normals[c])).sum() < -0.3 { wrong += 1 }
+            }
+            #expect(wrong < m.triangleCount / 200, "\(name): \(wrong) of \(m.triangleCount)")
+        }
+        let b = LandmarkMeshes.dalaHorse().bounds
+        #expect(b.max.y > 8 && b.max.y < 9)
+    }
+
+    @Test func horsePoleAndFairiesAreBesideTheRoad() throws {
+        let r = RouteBuilder.build(RouteLibrary.fabodvagen)
+        let w = WorldBuilder.build(route: r, quality: .low)
+        #expect(w.landmarks.contains { $0.kind == .dalaHorse })
+        #expect(!w.landmarks.contains { $0.kind == .maypole })
+        let r2 = RouteBuilder.build(RouteLibrary.skogsslingan)
+        let w2 = WorldBuilder.build(route: r2, quality: .low, midsummer: true)
+        let pole = try #require(w2.landmarks.first { $0.kind == .maypole })
+        let dancers = Wildlife.midsummerDancers(around: pole, terrain: w2.terrain)
+        #expect(dancers.count == 14)
+        for id in ["milrundan", "skogsslingan", "raukkusten", "serpentinen"] {
+            let r = RouteBuilder.build(try #require(RouteLibrary.blueprint(id: id))), t = WorldBuilder.build(route: r, quality: .low).terrain
+            let f = try #require(Wildlife.fairies(route: r, terrain: t))
+            for a in f.actors {
+                for time in stride(from: 0.0, to: 90, by: 7) {
+                    let p = a.pose(at: time, ground: t.height).position
+                    #expect(t.roadDistance(x: Double(p.x), z: Double(p.z)) > 8)
+                    #expect(Double(p.y) >= t.height(x: Double(p.x), z: Double(p.z)) + 0.1)
+                }
+            }
+        }
+    }
+
+    @Test func theBookNotesWhatIsSeen() {
+        var w = SightingWatch()
+        let moose = WildlifeActor(kind: .moose, motion: .cheer(at: Vec2(0, 0), facing: 0), phase: 0, scale: 1, variant: 0)
+        func look(_ p: Float3, _ dt: Double) { w.look(at: moose, position: p, camera: Float3(), forward: Float3(0, 0, -1), dt: dt) }
+        look(Float3(0, 0, 100), 5) // behind
+        look(Float3(0, 0, -400), 5) // too far away
+        look(Float3(0, 0, -100), 0.3)
+        #expect(w.seen.isEmpty)
+        look(Float3(5, 0, -90), 0.6)
+        #expect(w.seen == [.moose])
+        var p = Progression()
+        let news = [p.see(.moose), p.see(.moose)]
+        #expect(news == [true, false])
+        let back = try? JSONDecoder().decode(Progression.self, from: JSONEncoder().encode(p))
+        #expect(back?.sightings.keys.first == "moose")
     }
 
     @Test func namesThatCannotBePaintedAreLeftOut() {
@@ -547,6 +621,16 @@ import Testing
             }
         }
         try write(crowd, "crowd.bin")
+        try write(LandmarkMeshes.dalaHorse(), "horse.bin")
+        try write(LandmarkMeshes.maypole(), "pole.bin")
+        var ring = Mesh()
+        for k in 0..<7 {
+            let a = Float(k) / 7 * 2 * .pi
+            var one = WildlifeMeshes.fairy(variant: k % 3)
+            one.colors = one.colors.map { Float3(repeating: 0.3 + 0.6 * $0.x) }
+            ring.append(one, transform: MeshTransform(translation: Float3(cos(a) * 2, 0, sin(a) * 2), yaw: atan2(-sin(a), cos(a))))
+        }
+        try write(ring, "fairies.bin")
         try write(WildlifeMeshes.balloon(variant: WildlifeMeshes.pedlyVariant), "balloon.bin")
         let r = RouteBuilder.build(RouteLibrary.skogsslingan), w = WorldBuilder.build(route: r, rider: "Hannes")
         let seg = try #require(r.segments.first)

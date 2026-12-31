@@ -153,6 +153,12 @@ static void bikeinsideShade(realitykit::surface_parameters params, half roughnes
             // worn thin in places
             float wear = smoothstep(0.52, 0.72, fbm3(xz * 3.1) * 0.7 + chip.y * 0.3 * close + 0.15 * (1.0 - close));
             base = mix(base * 0.86, float3(0.09), wear * 0.55 * near);
+            if ((tag & 31) > 0) {
+                // words and lines painted by fans have drunk sunlight all day and glow in the dark
+                float night = 1.0 - smoothstep(0.10, 0.22, skyLum);
+                float breathe = 0.80 + 0.20 * sin(time * 0.9 + (xz.x + xz.y) * 0.12);
+                emissive += base * night * breathe * 1.1;
+            }
         } else {
             base *= 1.0 + patchy * 0.40 * near + speck * 0.95 * close;
             // cracks wander across older stretches, some sealed with a band of tar
@@ -291,6 +297,65 @@ void bikeinsideSun(realitykit::surface_parameters params)
     params.surface().set_base_color(half3(0.0h));
     params.surface().set_emissive_color(half3(c * a));
     params.surface().set_opacity(half(a));
+}
+
+// Northern lights: a ring of curtains round the sky. u goes round the horizon, v up the curtain.
+[[visible]]
+void bikeinsideAurora(realitykit::surface_parameters params)
+{
+    float2 uv = params.geometry().uv0();
+    float time = params.uniforms().time();
+    float strength = params.uniforms().custom_parameter().x;
+    float2 dir = float2(cos(uv.x * 6.2831853), sin(uv.x * 6.2831853));
+    float3 sum = float3(0.0);
+    for (int i = 0; i < 3; i++) {
+        float k = float(i);
+        // the lower edge wanders and folds, each curtain at its own height and pace
+        float2 p = dir * (2.2 + 0.7 * k) + float2(17.0 * k, time * (0.012 + 0.004 * k));
+        float fold = fbm3(p) - 0.5;
+        float edge = 0.10 + 0.17 * k + 0.55 * fold;
+        float h = uv.y - edge;
+        // rays: fine stripes along the curtain, drifting sideways
+        float along = (fold * 5.0 + uv.x * 34.0) + time * 0.03 * (k - 0.8);
+        float2 ring = dir * 26.0 + float2(k * 9.0 + time * 0.05, fold * 6.0);
+        float rays = 0.45 + 0.55 * vnoise(ring) + 0.35 * (vnoise(dir * 90.0 + float2(time * 0.10, k * 5.0)) - 0.5);
+        float tall = 0.16 + 0.22 * vnoise(dir * 5.0 + float2(3.0 * k, time * 0.03));
+        float body = smoothstep(-0.015, 0.02, h) * exp(-max(h, 0.0) / tall);
+        // some parts of the sky stay dark
+        float patch = smoothstep(0.38, 0.62, vnoise(dir * 1.7 + float2(k * 4.0, time * 0.015)));
+        float swell = 0.75 + 0.25 * sin(time * 0.25 + along * 0.15);
+        float3 low = float3(0.10, 1.00, 0.48), high = float3(0.48, 0.16, 0.90);
+        float3 c = mix(low, high, smoothstep(0.05, 0.42, h));
+        sum += c * body * rays * patch * swell * (1.0 - 0.22 * k);
+    }
+    // soft at the bottom and top of the card
+    sum *= smoothstep(0.0, 0.06, uv.y) * (1.0 - smoothstep(0.75, 1.0, uv.y)) * strength;
+    float a = clamp(max(sum.r, max(sum.g, sum.b)), 0.0, 1.0);
+    params.surface().set_base_color(half3(0.0h));
+    params.surface().set_emissive_color(half3(sum));
+    params.surface().set_opacity(half(a * 0.85));
+}
+
+// Fairies: light caught in mist. Vertex red = how dense it is there.
+[[visible]]
+void bikeinsideFairy(realitykit::surface_parameters params)
+{
+    float dense = float(params.geometry().color().r);
+    float3 world = params.geometry().world_position();
+    float3 view = (params.uniforms().world_to_view() * float4(world, 1.0)).xyz;
+    float3 n = normalize((params.uniforms().world_to_view() * float4(normalize(params.geometry().normal()), 0.0)).xyz);
+    float d = length(view);
+    float facing = abs(dot(n, -view / max(d, 1e-3)));
+    float time = params.uniforms().time();
+    float wisp = fbm3(world.xz * 1.7 + float2(time * 0.25, world.y * 1.5 - time * 0.35));
+    float a = dense * (0.35 + 0.65 * pow(1.0 - facing, 1.5)) * (0.55 + 0.9 * wisp);
+    float fogEnd = abs(params.uniforms().custom_parameter().w);
+    float f = smoothstep(fogEnd * 0.15, fogEnd, d);
+    a *= 1.0 - clamp(f * (2.0 - f), 0.0, 1.0);
+    float3 c = mix(float3(0.80, 0.95, 1.0), float3(1.0, 0.95, 0.78), clamp(facing, 0.0, 1.0));
+    params.surface().set_base_color(half3(0.0h));
+    params.surface().set_emissive_color(half3(c * 1.5));
+    params.surface().set_opacity(half(clamp(a, 0.0, 0.9)));
 }
 
 // Riders and bikes. Vertex alpha = GearSurface: cloth, skin, paint, carbon, metal,

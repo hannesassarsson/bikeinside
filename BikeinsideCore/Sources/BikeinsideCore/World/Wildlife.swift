@@ -14,6 +14,8 @@ public struct WildlifeActor: Sendable, Equatable {
         case crossingDeer
         /// Someone at the roadside cheering at a summit, sprint line or the finish.
         case spectator
+        /// A misty figure dancing in a ring over the meadow (see `fairies`).
+        case fairy
 
         /// Limbs the renderer swings: wings (rolled about the body's long axis) or legs (pitched).
         public var limbs: Limbs {
@@ -21,7 +23,7 @@ public struct WildlifeActor: Sendable, Equatable {
             case .gull, .crow, .eagle: return .wings
             case .deer, .moose, .crossingDeer: return .legs
             case .spectator: return .arms
-            case .hare, .balloon, .sailboat: return .none
+            case .hare, .balloon, .sailboat, .fairy: return .none
             }
         }
     }
@@ -41,6 +43,8 @@ public struct WildlifeActor: Sendable, Equatable {
         case crossing(from: Vec2, to: Vec2, speed: Double, routeDistance: Double)
         /// Standing at the roadside facing `facing` (radians), jumping and waving.
         case cheer(at: Vec2, facing: Double)
+        /// Gliding round a small ring just above the grass, now one way and now the other.
+        case dance(center: Vec2, radius: Double, speed: Double)
     }
 
     public var kind: Kind
@@ -123,6 +127,16 @@ extension WildlifeActor {
             return WildlifePose(position: Float3(Float(at.x), Float(ground(at.x, at.y) + hop), Float(at.y)),
                                 yaw: Float(facing + sway), roll: 0, pitch: 0,
                                 limbPhase: Float(t * (burst ? 7.5 : 4.5)), limbAmount: 1, visible: true)
+        case let .dance(c, r, v):
+            // everyone in the ring shares the clock; the phase is the place in it
+            let clock = t - phase, turn = 24.0
+            let a = phase + v / r * turn * sin(clock / turn)
+            let way: Double = cos(clock / turn) >= 0 ? 1 : -1
+            let breathe = r * (1 + 0.12 * sin(clock * 0.5))
+            let p = c + Vec2(cos(a), sin(a)) * breathe
+            return WildlifePose(position: Float3(Float(p.x), Float(ground(p.x, p.y) + 0.35 + 0.18 * sin(clock * 1.1 + phase * 3)), Float(p.y)),
+                                yaw: Float(atan2(-sin(a) * way, cos(a) * way)), roll: Float(0.16 * sin(clock * 0.9 + phase)),
+                                pitch: Float(0.07 * sin(clock * 1.3 + phase * 2)), limbPhase: 0, limbAmount: 0, visible: true)
         case .crossing:
             // hidden until triggered; see crossingPose
             return WildlifePose(position: .zero, yaw: 0, roll: 0, pitch: 0, limbPhase: 0, limbAmount: 0, visible: false)
@@ -235,6 +249,47 @@ public enum Wildlife {
                                  phase: Double(k) * 140, scale: Float(scale), variant: WildlifeMeshes.pedlyVariant)
         }
         return (b.d, actors)
+    }
+
+    /// Fairies dancing in the mist over a meadow near the road.
+    public static func fairies(route: Route, terrain: Terrain) -> (seenFrom: Double, actors: [WildlifeActor])? {
+        var best: (score: Double, d: Double, p: Vec2)?
+        for d in stride(from: min(500, route.length * 0.1), to: route.length * 0.95, by: 60) {
+            let s = route.sample(at: d), right = Vec2(-s.heading.y, s.heading.x)
+            for off in [-34.0, -26, 26, 34] {
+                let p = s.position.xz + right * off
+                guard terrain.contains(x: p.x, z: p.y), terrain.roadDistance(x: p.x, z: p.y) > 18 else { continue }
+                let h = terrain.height(x: p.x, z: p.y)
+                if let w = terrain.waterLevel, h < w + 1 { continue }
+                var rough = 0.0
+                for k in 0..<8 {
+                    let q = p + Vec2(cos(Double(k) * .pi / 4), sin(Double(k) * .pi / 4)) * 8
+                    guard terrain.contains(x: q.x, z: q.y) else { rough += 9; continue }
+                    rough = max(rough, abs(terrain.height(x: q.x, z: q.y) - h))
+                }
+                // open, level ground a little below the road
+                let score = terrain.openness(x: p.x, z: p.y) * 3 - terrain.forestDensity(x: p.x, z: p.y) * 2 - rough - abs(h + 0.8 - s.position.y) * 0.4
+                if best == nil || score > best!.score { best = (score, d, p) }
+            }
+        }
+        guard let b = best else { return nil }
+        let count = 7
+        let actors = (0..<count).map { k in
+            WildlifeActor(kind: .fairy, motion: .dance(center: b.p, radius: 5.5, speed: 1.6), phase: Double(k) / Double(count) * 2 * .pi,
+                          scale: Float(0.95 + 0.06 * Double(k % 3)), variant: k)
+        }
+        return (max(0, b.d - 45), actors)
+    }
+
+    /// People dancing round the midsummer pole.
+    public static func midsummerDancers(around pole: Landmark, terrain: Terrain) -> [WildlifeActor] {
+        let c = Vec2(Double(pole.position.x), Double(pole.position.z))
+        return (0..<14).compactMap { k in
+            let a = Double(k) / 14 * 2 * .pi, p = c + Vec2(cos(a), sin(a)) * 5.5
+            guard terrain.contains(x: p.x, z: p.y) else { return nil }
+            return WildlifeActor(kind: .spectator, motion: .cheer(at: p, facing: atan2(-cos(a), -sin(a))), phase: Double(k) * 0.7,
+                                 scale: k % 4 == 3 ? 0.7 : 1, variant: k * 5 + 1)
+        }
     }
 
     /// Chooses the animals, balloons and boats for a route.

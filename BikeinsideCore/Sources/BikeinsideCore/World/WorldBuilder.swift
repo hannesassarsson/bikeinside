@@ -78,7 +78,7 @@ public enum WorldQuality: String, Codable, Sendable, CaseIterable {
 }
 
 public enum WorldBuilder {
-    public static func build(route: Route, quality: WorldQuality = .high, season: Season = .summer, rider: String? = nil,
+    public static func build(route: Route, quality: WorldQuality = .high, season: Season = .summer, rider: String? = nil, words: UInt64 = 0, midsummer: Bool = false,
                              progress: (@Sendable (Double) -> Void)? = nil) -> WorldGeometry {
         progress?(0.05)
         // Long routes get a coarser grid so the node count (memory, time) stays bounded.
@@ -88,7 +88,7 @@ public enum WorldBuilder {
         let area = ((xs.max()! - xs.min()!) + 2 * margin) * ((zs.max()! - zs.min()!) + 2 * margin)
         let cell = max(long ? 11.0 : 8.0, (area / 1_500_000).squareRoot())
         var terrain = Terrain.generate(for: route, cellSize: cell, margin: margin)
-        let plan = LandmarkPlanner.plan(route: route, terrain: terrain)
+        let plan = LandmarkPlanner.plan(route: route, terrain: terrain, midsummer: midsummer)
         terrain.clearings = plan.clearings
         progress?(0.4)
         var chunks = terrain.meshChunks()
@@ -98,7 +98,7 @@ public enum WorldBuilder {
         var (scenery, foliage, casters) = buildScenery(route: route, terrain: terrain, quality: quality, season: season, landmarks: plan.landmarks,
                                    roadside: roadside, stats: &stats)
         progress?(0.85)
-        var road = buildRoad(route: route, rider: rider)
+        var road = buildRoad(route: route, rider: rider, words: words)
         var arches = buildArches(route: route)
         for i in chunks.indices { SeasonPainter.apply(season, to: &chunks[i].mesh) }
         for i in scenery.indices { SeasonPainter.apply(season, to: &scenery[i].mesh) }
@@ -139,7 +139,7 @@ public enum WorldBuilder {
     // MARK: Road
 
     /// Asphalt ribbon with edge lines and a dashed centre line (3 m line, 9 m gap).
-    public static func buildRoad(route: Route, rider: String? = nil) -> Mesh {
+    public static func buildRoad(route: Route, rider: String? = nil, words: UInt64 = 0) -> Mesh {
         var m = Mesh()
         let n = route.points.count
         let half = Float(Terrain.roadHalfWidth)
@@ -147,7 +147,7 @@ public enum WorldBuilder {
         let shoulder = Float3(0.40, 0.38, 0.34)
         let paint = Float3(0.92, 0.92, 0.88)
         let lift: Float = 0.06
-        let marks = RoadPaint.marks(route: route, rider: rider)
+        let marks = RoadPaint.marks(route: route, rider: rider, words: words)
         m.reserve(vertices: n * 16, indices: n * 30)
 
         func frame(_ i: Int) -> (p: Float3, side: Float3) {
@@ -525,6 +525,8 @@ public enum WorldBuilder {
             let castle = kinds.contains(.castle) ? LandmarkMeshes.castle() : Mesh()
             let windmill = kinds.contains(.windmill) ? LandmarkMeshes.windmill() : Mesh()
             let seaStacks = kinds.contains(.seaStacks) ? LandmarkMeshes.seaStacks() : Mesh()
+            let dalaHorse = kinds.contains(.dalaHorse) ? LandmarkMeshes.dalaHorse() : Mesh()
+            let maypole = kinds.contains(.maypole) ? LandmarkMeshes.maypole() : Mesh()
             for l in landmarks {
                 let proto: Mesh
                 switch l.kind {
@@ -537,6 +539,8 @@ public enum WorldBuilder {
                 case .castle: proto = castle
                 case .windmill: proto = windmill
                 case .seaStacks: proto = seaStacks
+                case .dalaHorse: proto = dalaHorse
+                case .maypole: proto = maypole
                 case .lighthouse: proto = lighthouse
                 case .mast: proto = mast
                 case .summit: proto = summit

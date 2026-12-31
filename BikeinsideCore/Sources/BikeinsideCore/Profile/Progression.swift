@@ -24,6 +24,8 @@ public struct Achievement: Identifiable, Sendable, Equatable {
         .init(id: "climb-hc", title: "Hors catégorie", detail: "Klara en HC-backe.", symbol: "mountain.2.fill"),
         .init(id: "climb-big", title: "Bergsget", detail: "Klara alla HC- och Kat 1-backar.", symbol: "figure.climbing"),
         .init(id: "climb-all", title: "Backkungen", detail: "Klara alla backar i Pedly.", symbol: "crown.fill"),
+        .init(id: "book-5", title: "Skarpögd", detail: "Hitta fem saker till samlarboken.", symbol: "eye.fill"),
+        .init(id: "book-all", title: "Hela boken", detail: "Hitta allt i samlarboken.", symbol: "book.closed.fill"),
     ]
 
     public static func with(id: String) -> Achievement? { all.first { $0.id == id } }
@@ -41,11 +43,21 @@ public struct Progression: Codable, Equatable, Sendable {
     public var routesRidden: Set<String> = []
     /// Catalogued climbs ridden from foot to top (segment ids).
     public var climbsDone: Set<String> = []
+    /// The collection book: `Sighting` ids and when each was first seen.
+    public var sightings: [String: Date] = [:]
+
+    /// Notes something seen on a ride. True the first time.
+    @discardableResult
+    public mutating func see(_ s: Sighting, on date: Date = Date()) -> Bool {
+        guard sightings[s.rawValue] == nil else { return false }
+        sightings[s.rawValue] = date
+        return true
+    }
 
     public init() {}
 
     private enum CodingKeys: String, CodingKey {
-        case xp, achievements, totalDistance, totalAscent, totalSeconds, rides, workouts, routesRidden, climbsDone
+        case xp, achievements, totalDistance, totalAscent, totalSeconds, rides, workouts, routesRidden, climbsDone, sightings
     }
 
     /// Tolerates fields added in later versions.
@@ -60,6 +72,7 @@ public struct Progression: Codable, Equatable, Sendable {
         workouts = try c.decodeIfPresent(Int.self, forKey: .workouts) ?? 0
         routesRidden = try c.decodeIfPresent(Set<String>.self, forKey: .routesRidden) ?? []
         climbsDone = try c.decodeIfPresent(Set<String>.self, forKey: .climbsDone) ?? []
+        sightings = try c.decodeIfPresent([String: Date].self, forKey: .sightings) ?? [:]
     }
 
     /// Climbs already ridden before climb tracking existed. Earns nothing; achievements
@@ -160,6 +173,8 @@ public struct Progression: Codable, Equatable, Sendable {
         earn("climb-hc", climbs.contains { $0.category == .hc && climbsDone.contains($0.id) })
         earn("climb-big", climbs.filter { $0.category <= .cat1 }.allSatisfy { climbsDone.contains($0.id) })
         earn("climb-all", climbs.allSatisfy { climbsDone.contains($0.id) })
+        earn("book-5", sightings.count >= 5)
+        earn("book-all", Sighting.allCases.allSatisfy { sightings[$0.rawValue] != nil })
 
         let unlockedAfter = Set(RiderProfile.jerseyPalette.indices.filter { isJerseyUnlocked($0) })
         return Update(xpGained: gained, levelBefore: before, levelAfter: level, newAchievements: earned,
