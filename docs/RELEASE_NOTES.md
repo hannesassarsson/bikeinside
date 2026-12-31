@@ -11,7 +11,7 @@ Kräver macOS 15 (Sequoia) eller senare och en smart trainer med Bluetooth (FTMS
 - Riktiga material: lacken och hjälmen blänker, metallen speglar himlen, däck och tyg är matta
 - Cyklisten sitter som på en riktig racer: högre sadel, flackare rygg och framfoten över pedalen
 - Ny natur: granar, tallar, björkar, lövträd, buskar, enar, ormbunkar, gräs, lupiner, prästkragar och smörblommor med riktiga blad och barr, och mossiga stenblock. Träden finns långt bort också, och alla följer årstiderna
-- Vägen har stenkorn, slitna hjulspår, sprickor och nötta linjer, marken har torra och frodiga partier, och solen ger tydligare ljus och skugga
+- Vägen har stenkorn, slitna hjulspår och nötta linjer, marken har torra och frodiga partier, och solen ger tydligare ljus och skugga
 - Din egen utrustning (Profil → Utrustning): välj tröjmönster (enfärgad, bröstrand, ränder, diagonal, halvor eller krage), andrafärg, hjälm, cykelfärg, hudton, hår och vita eller svarta strumpor. Förhandsvisningen visar cyklisten direkt, och du vrider den genom att dra. Andra Pedly-cyklister online ser din utrustning
 - Medcyklisterna ser olika ut: varje bot har egen tröja, egna mönster, hjälm, cykel, hudton och hår
 - Cyklisten rör sig som en riktig cyklist: ställer sig upp i spurter och i perioder i branta backar medan cykeln gungar under, håller på överröret när det går lugnt uppför, böjer sig ner med händerna i bocken och vevarna vågräta i snabba utförslöpor, armbågarna böjer sig, huvudet håller blicken på vägen och ibland en titt över axeln

@@ -125,7 +125,7 @@ static void bikeinsideShade(realitykit::surface_parameters params, half roughnes
         float blade = vnoise(float2(xz.x * 23.0 + xz.y * 7.0, xz.y * 19.0 - xz.x * 5.0)) - 0.5;
         float mid = vnoise(xz * 5.0) - 0.5;
         float lush = smoothstep(0.02, 0.10, base.g - base.b); // not on snow, rock or sand
-        base *= mix(float3(1.0), mix(float3(0.80, 0.92, 0.78), float3(1.28, 1.08, 0.86), smoothstep(0.3, 0.75, dry)), lush);
+        base *= mix(float3(1.0), mix(float3(0.76, 0.86, 0.84), float3(1.22, 1.02, 1.02), smoothstep(0.3, 0.75, dry)), lush);
         base *= 1.0 + (clump * 0.55 + mid * 0.30) * near * mix(0.35, 1.0, lush) + blade * 0.6 * close * mix(0.3, 1.0, lush);
         // steep slopes (already rock-coloured) get coarse cracks and lumps
         float steep = smoothstep(0.85, 0.65, n.y);
@@ -144,10 +144,6 @@ static void bikeinsideShade(realitykit::surface_parameters params, half roughnes
             base = mix(base * 0.86, float3(0.09), wear * 0.55 * near);
         } else {
             base *= 1.0 + patchy * 0.40 * near + speck * 0.95 * close;
-            // hairline cracks, sealed with darker tar here and there
-            float line = abs(vnoise(xz * 0.55 + 2.3 * vnoise(xz * 1.9)) - 0.5);
-            float crack = (1.0 - smoothstep(0.004, 0.016, line)) * smoothstep(0.52, 0.66, fbm3(xz * 0.11 + 9.0));
-            base *= 1.0 - 0.55 * crack * (1.0 - smoothstep(12.0, 60.0, d));
         }
         rough = 0.82;
         spec = 0.3;
