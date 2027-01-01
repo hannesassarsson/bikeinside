@@ -517,10 +517,16 @@ public struct Terrain: Sendable {
         Float3(0.42, 0.33, 0.22), Float3(0.56, 0.68, 0.30), Float3(0.74, 0.66, 0.34),
     ]
 
+    /// The same, calmer: on the map whole views are one field.
+    static let wideCrops: [Float3] = [
+        Float3(0.66, 0.57, 0.19), Float3(0.60, 0.51, 0.31), Float3(0.31, 0.41, 0.19),
+        Float3(0.38, 0.30, 0.22), Float3(0.39, 0.45, 0.24), Float3(0.56, 0.49, 0.29),
+    ]
+
     /// Colour of what grows in the field at a point, in a real place with farmland.
     func crop(at x: Double, _ z: Double) -> Float3? {
         guard let cover = place?.cover(x: x, z: z), PlaceMap.crops.contains(cover) else { return nil }
-        return Self.crops[Int(cover - PlaceMap.crops.lowerBound)]
+        return Self.wideCrops[Int(cover - PlaceMap.crops.lowerBound)]
     }
 
     func surfaceColor(node: Int, position p: Vec3, normal n: Float3, tint: ValueNoise2D) -> Float3 {
@@ -544,8 +550,12 @@ public struct Terrain: Sendable {
             col = mix(col, heath, Interp.smoothstep(tl - 30, tl + 60, p.y + v * 25))
         }
         let slope = 1 - Double(n.y) // 0 flat … 1 vertical
-        if let place, place.cover(x: p.x, z: p.z) <= PlaceMap.street { // paving and yards
-            col = mix(col, Float3(0.47, 0.45, 0.42) * Float(1 + 0.08 * v), 0.55)
+        if let place {
+            let cover = place.cover(x: p.x, z: p.z)
+            if place.rural, cover < PlaceMap.wood { col = mix(col, Float3(0.29, 0.37, 0.18) * Float(1 + 0.12 * v), 0.6) } // mown lawns and green verges
+            if cover <= PlaceMap.street { // paving and yards
+                col = mix(col, Float3(0.47, 0.45, 0.42) * Float(1 + 0.08 * v), place.rural ? 0.3 : 0.55)
+            }
         }
         col = mix(col, rock, Interp.smoothstep(0.18, 0.34, slope + v * 0.04))
         if style.graniteShore {

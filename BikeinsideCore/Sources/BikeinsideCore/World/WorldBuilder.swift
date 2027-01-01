@@ -479,7 +479,7 @@ public enum WorldBuilder {
                     let shuffle = (pick * 991).truncatingRemainder(dividingBy: 1)
                     plant(NatureSet.pick(isFlower ? nature.flowers : nature.grass, shuffle), x: pos.x, z: pos.y, transform: MeshTransform(
                         translation: Float3(Float(pos.x), Float(spot.h) - 0.03, Float(pos.y)), yaw: Float(yaw), uniformScale: Float(sc)),
-                        tint: (terrain.crop(at: pos.x, pos.y).map { $0 * 2.2 } ?? Float3(1, 1, 1)) * Float(0.85 + 0.3 * roll))
+                        tint: (terrain.crop(at: pos.x, pos.y).map { $0 * 2.6 } ?? Float3(1, 1, 1)) * Float(0.85 + 0.3 * roll))
                     placedCover += 1
                 }
             }
