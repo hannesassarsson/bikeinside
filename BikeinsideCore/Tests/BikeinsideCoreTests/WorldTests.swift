@@ -676,6 +676,7 @@ import Testing
         print("[sight] nearest stone \(nearest) m, climbs \(route.segments.filter { $0.kind == .climb }.map { ($0.startDistance, $0.endDistance) }), max grade \(route.points.indices.map { abs(route.sample(at: Double($0) * route.spacing).grade) }.max()!)")
         #expect(nearest > Terrain.roadHalfWidth + 2)
         #expect(route.segments.filter { $0.kind == .climb }.map(\.name) == ["Alesbacken", "Köpingsbacken"])
+        #expect(Roadside.build(route: route, terrain: terrain).rock.isEmpty, "no rock faces in Skåne")
         // Alesbacken ends at the stones, whichever way you ride
         let at = try #require(WorldBuilder.build(route: route, quality: .low).landmarks.first { $0.kind == .stoneShip }).routeDistance
         let top = try #require(route.segments.first { $0.name == "Alesbacken" })

@@ -57,7 +57,8 @@ public enum Roadside {
                 guard terrain.contains(x: up.x, z: up.y), terrain.contains(x: down.x, z: down.y) else { continue }
                 let rise = terrain.height(x: up.x, z: up.y) - p.y
                 let fall = terrain.height(x: down.x, z: down.y) - p.y
-                relief[c] = rise > cutThreshold ? rise : min(fall, 0)
+                let soil = terrain.place?.rural == true // the ridges of Skåne are sand and clay: a grassy bank, no rock
+                relief[c] = rise > cutThreshold && !soil ? rise : min(fall, 0)
             }
             buildRock(route: route, terrain: terrain, columns: columns, relief: relief, side: side,
                       crag: crag, base: rockBase, into: &out.rock)

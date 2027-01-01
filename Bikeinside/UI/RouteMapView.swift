@@ -117,7 +117,7 @@ struct RouteMapView: View {
                 } else {
                     let text = ctx.resolve(Text(m.name).font(.system(size: 10, weight: .bold)).foregroundStyle(.white)), t = text.measure(in: size)
                     // beside the place, on whichever side there is room
-                    let spots = [CGPoint(x: c.x, y: c.y - 15), CGPoint(x: c.x, y: c.y + 15), CGPoint(x: c.x + t.width / 2 + 12, y: c.y), CGPoint(x: c.x - t.width / 2 - 12, y: c.y)]
+                    let spots = [CGPoint(x: c.x, y: c.y - 15), CGPoint(x: c.x, y: c.y + 15), CGPoint(x: c.x, y: c.y - 21), CGPoint(x: c.x, y: c.y + 21), CGPoint(x: c.x + t.width / 2 + 12, y: c.y), CGPoint(x: c.x - t.width / 2 - 12, y: c.y)]
                         .map { CGRect(x: $0.x - t.width / 2 - 5, y: $0.y - t.height / 2 - 1, width: t.width + 10, height: t.height + 2) }
                     guard let spot = spots.first(where: { r in CGRect(origin: .zero, size: size).contains(r) && !taken.contains { $0.intersects(r) } }) else { continue }
                     taken.append(spot)
