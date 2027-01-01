@@ -208,12 +208,12 @@ struct StartRideView: View {
             }
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 250), spacing: 16)], spacing: 16) {
                 ForEach(Array(RouteLibrary.all.filter { worldFilter.includes(model.route(id: $0.id)) }.enumerated()), id: \.element.id) { i, bp in
-                    RouteCard(route: model.route(id: bp.id), selected: model.selectedRouteId == bp.id, season: model.settings.season.resolved())
+                    RouteCard(route: model.route(id: bp.id), selected: model.selectedRouteId == bp.id)
                         .onTapGesture { model.selectedRouteId = bp.id }
                         .appear(delay: 0.04 * Double(i))
                 }
                 ForEach(model.importedRoutes.filter { worldFilter.includes(model.route(id: $0.id)) }) { imp in
-                    RouteCard(route: model.route(id: imp.id), selected: model.selectedRouteId == imp.id, season: model.settings.season.resolved())
+                    RouteCard(route: model.route(id: imp.id), selected: model.selectedRouteId == imp.id)
                         .onTapGesture { model.selectedRouteId = imp.id }
                         .contextMenu {
                             Button("Ta bort rundan", role: .destructive) { model.deleteImportedRoute(imp.id) }
@@ -375,6 +375,8 @@ struct StartHero: View {
                         .foregroundStyle(.white.opacity(0.8))
                     Text(route.name)
                         .font(.system(size: 42, weight: .heavy, design: .rounded))
+                        .lineLimit(2)
+                        .minimumScaleFactor(0.7)
                         .contentTransition(.opacity)
                         .shadow(color: .black.opacity(0.3), radius: 8, y: 2)
                     HStack(spacing: 8) {
@@ -403,6 +405,11 @@ struct StartHero: View {
                 }
                 Spacer(minLength: 0)
                 VStack(alignment: .trailing, spacing: 10) {
+                    RouteMapView(route: route, aspect: 1.8, detailed: true)
+                        .frame(width: 378, height: 210)
+                        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(.white.opacity(0.35)))
+                        .shadow(color: .black.opacity(0.35), radius: 10, y: 4)
                     ReadinessHint()
                         .padding(.horizontal, 10).padding(.vertical, 5)
                         .background(.black.opacity(0.35), in: Capsule())
@@ -420,7 +427,7 @@ struct StartHero: View {
             }
             .padding(26)
         }
-        .frame(height: 320)
+        .frame(height: 400)
         .sheet(item: $previewing) { w in WorkoutPreview(workout: w) }
         .overlay(alignment: .topTrailing) {
             HStack(spacing: 8) {
@@ -540,24 +547,18 @@ struct SectionTitle: View {
 struct RouteCard: View {
     let route: Route
     let selected: Bool
-    var season: Season = .summer
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             ZStack(alignment: .topLeading) {
-                LandscapeArt(theme: route.theme, surface: route.surface, weather: .day, season: season, seed: route.seed)
-                LinearGradient(colors: [.clear, .black.opacity(0.45)], startPoint: .center, endPoint: .bottom)
-                ElevationProfileView(route: route, color: .white)
-                    .frame(height: 38)
-                    .frame(maxHeight: .infinity, alignment: .bottom)
-                    .opacity(0.9)
+                RouteMapView(route: route)
                 Text(themeName + " · " + route.terrain.label.uppercased() + (route.surface == .gravel ? " · GRUS" : ""))
                     .font(.system(size: 10, weight: .heavy))
                     .padding(.horizontal, 8).padding(.vertical, 3)
-                    .background(.black.opacity(0.35), in: Capsule())
-                    .padding(10)
+                    .background(.black.opacity(0.55), in: Capsule())
+                    .padding(8)
             }
-            .frame(height: 120)
+            .frame(height: 150)
             .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
             .overlay(alignment: .topTrailing) {
                 if selected {
@@ -569,6 +570,9 @@ struct RouteCard: View {
                         .transition(.scale.combined(with: .opacity))
                 }
             }
+            ElevationProfileView(route: route, color: .white)
+                .frame(height: 26)
+                .opacity(0.8)
             Text(route.name).font(.system(size: 18, weight: .bold, design: .rounded))
             Text(route.summary)
                 .font(.system(size: 12))

@@ -72,6 +72,16 @@ final class ScreenshotDirector {
             model.section = section
             await wait(1.2)
             capture(name)
+            if section == .ride { // the worlds further down, each with its map
+                model.selectedRouteId = "ystad"
+                scroll(to: 480)
+                await wait(4)
+                capture("01b-banor")
+                scroll(to: 0)
+                await wait(0.5)
+                capture("01c-ystad")
+                model.selectedRouteId = RouteLibrary.all[0].id
+            }
         }
 
         // The FTP test, a few minutes into the climb
@@ -318,6 +328,16 @@ final class ScreenshotDirector {
 
     /// Captures the window with the system tool (includes Metal content and
     /// materials) and, for rides, also an offscreen SceneKit render as fallback.
+    /// Scrolls the page in the window (SwiftUI's scroll view is an NSScrollView underneath).
+    private func scroll(to y: CGFloat) {
+        func largest(_ v: NSView) -> NSScrollView? {
+            let here = (v as? NSScrollView).map { [$0] } ?? []
+            return (here + v.subviews.compactMap(largest)).max { $0.frame.width * $0.frame.height < $1.frame.width * $1.frame.height }
+        }
+        guard let s = window?.contentView.flatMap(largest), let page = s.documentView else { return }
+        page.scroll(NSPoint(x: 0, y: page.isFlipped ? y : page.frame.height - s.contentSize.height - y))
+    }
+
     private func capture(_ name: String, scene controller: RideController? = nil) {
         guard let w = window else { log("no window for \(name)"); return }
         let out = dir.appendingPathComponent("\(name).png")

@@ -28,8 +28,9 @@ PLACES = {
         special={'Rosendals slott': 20, 'Thielska galleriet': 21, 'Prins Eugens Waldemarsudde': 22, 'Liljevalchs konsthall': 23, 'Cirkus': 24, 'Biologiska museet': 25,
                  'Hasselbacken': 26, 'Etnografiska museet': 27, 'Sjöhistoriska museet': 28, 'Djurgårdsbrunns värdshus': 22, 'Abbamuseet': 29, 'Alkärrshallen': 23}),
     # Simrishamn - Brantevik - Skillinge - Glimmingehus - Bolshög - Gislöv - Östra Nöbbelöv - Simris
+    # (the box covers the whole map on the route card, not only the land near the road)
     'osterlen': dict(
-        files='os', center=(55.515, 14.285), box=(-4700, -5500, 5400, 5300), zoom=13, step=20, rural=True,
+        files='os', center=(55.515, 14.285), box=(-12300, -6460, 12960, 6300), zoom=13, step=20, rural=True,
         cost={'service': 1.5, 'track': 1.9, 'cycleway': 1.15, 'pedestrian': 1.3, 'primary': 1.3},
         via=[(55.557049, 14.353463), (55.554476, 14.357179), (55.546014, 14.355955), (55.539982, 14.355828), (55.515675, 14.346315), (55.510685, 14.335858),
              (55.490489, 14.309036), (55.474819, 14.284294), (55.477065, 14.279839), (55.487119, 14.265871), (55.493533, 14.251742), (55.499405, 14.230453),
@@ -40,7 +41,7 @@ PLACES = {
         own={'Glimmingehus', 'Simris kyrka', 'Östra Nöbbelövs kyrka', 'Bolshögs kyrka', 'Sankt Nicolai kyrka'}, special={}),
     # Ystad - Nybrostrand - Hammar - Ales stenar - Kåseberga - Valleberga - Ingelstorp - Köpingebro
     'ystad': dict(
-        files='ys', center=(55.42, 13.945), box=(-8900, -5300, 9000, 5600), zoom=13, step=20, rural=True, corner=3, tightest=34,
+        files='ys', center=(55.42, 13.945), box=(-11400, -6000, 11500, 6000), zoom=13, step=20, rural=True, corner=3, tightest=34,
         cost={'service': 1.5, 'track': 1.9, 'cycleway': 1.15, 'pedestrian': 1.3, 'primary': 1.3},
         via=[(55.429406, 13.820571), (55.427566, 13.823574), (55.430363, 13.847673), (55.4354, 13.87792), (55.436445, 13.898527), (55.432563, 13.945199),
              (55.407952, 14.019183), (55.38928, 14.054661), (55.384821, 14.055377), (55.383769, 14.053054), (55.382495, 14.055446), (55.385199, 14.062321),

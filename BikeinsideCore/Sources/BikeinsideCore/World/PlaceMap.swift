@@ -148,6 +148,17 @@ public struct PlaceMap: Sendable {
         default: return Self.djurgardenSights
         }
     }
+    /// Towns and villages along the way, for the map.
+    var towns: [(name: String, at: Vec2)] {
+        switch id {
+        case "osterlen": return [("Simrishamn", Vec2(4096, -4629)), ("Brantevik", Vec2(3842, -22)), ("Skillinge", Vec2(-320, 4377)), ("Gislöv", Vec2(740, 838))]
+        case "ystad": return [("Ystad", Vec2(-7890, -1061)), ("Nybrostrand", Vec2(335, -1449)), ("Hammar", Vec2(4602, 1376)), ("Kåseberga", Vec2(7625, 3666)),
+                              ("Köpingebro", Vec2(-605, -3615))]
+        case "djurgarden": return [("Skansen", Vec2(-1533, 0)), ("Blockhusudden", Vec2(1404, 527))]
+        default: return []
+        }
+    }
+
     /// Direction of the open sea (radians from east towards south).
     var seaward: Double { id == "ystad" ? .pi / 2 : 0 }
 

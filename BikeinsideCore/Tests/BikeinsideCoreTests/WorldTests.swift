@@ -615,6 +615,38 @@ import Testing
         #expect(PlaceMap(id: "x", bytes: Array("PLC2".utf8) + [UInt8](repeating: 0, count: 60)) == nil) // a broken file is no place
     }
 
+    @Test(arguments: RouteLibrary.all.map(\.id))
+    func everyRouteHasAMap(id: String) throws {
+        let route = RouteBuilder.build(try #require(RouteLibrary.blueprint(id: id)))
+        let t0 = Date(), map = RouteMap(route: route, width: 480, height: 240)
+        print("[map] \(id) \(Int(Date().timeIntervalSince(t0) * 1000)) ms, \(map.metresPerPixel) m/px")
+        #expect(map.pixels.count == 480 * 240 * 4)
+        for p in route.points { // the whole road is on it
+            let f = map.fraction(x: p.x, z: p.z)
+            #expect(f.x > 0.05 && f.x < 0.95 && f.y > 0.05 && f.y < 0.95)
+        }
+        func blue(_ x: Double, _ z: Double) -> Bool {
+            let f = map.fraction(x: x, z: z), k = (Int(f.y * 240) * 480 + Int(f.x * 480)) * 4
+            return map.pixels[k + 2] > map.pixels[k] && map.pixels[k + 2] > map.pixels[k + 1]
+        }
+        // the road is on land, whatever surrounds it
+        let wet = route.points.filter { blue($0.x, $0.z) }.count
+        #expect(Double(wet) / Double(route.points.count) < (route.theme == .coast || route.place == "djurgarden" ? 0.12 : 0.05), "\(wet) of \(route.points.count)")
+        if route.place == "ystad" { #expect(blue(0, 3000) && !blue(0, -3000)) }
+        if route.place == "osterlen" { #expect(blue(5200, 0) && !blue(0, 0)) }
+        for m in RouteMap.marks(for: route) {
+            let f = map.fraction(x: m.x, z: m.z)
+            #expect(f.x > 0 && f.x < 1 && f.y > 0 && f.y < 1, "\(m.name)")
+        }
+        if let dir = ProcessInfo.processInfo.environment["PEDLY_DUMP"] {
+            var ppm = Data("P6 480 240 255\n".utf8)
+            for k in stride(from: 0, to: map.pixels.count, by: 4) { ppm.append(contentsOf: map.pixels[k..<k + 3]) }
+            try ppm.write(to: URL(fileURLWithPath: dir).appendingPathComponent("map-\(id).ppm"))
+            try route.points.map { let f = map.fraction(x: $0.x, z: $0.z); return "\(f.x * 480) \(f.y * 240)" }.joined(separator: "\n")
+                .write(toFile: dir + "/map-\(id).txt", atomically: true, encoding: .utf8)
+        }
+    }
+
     @Test func ystadIsTheRealPlace() throws {
         let route = RouteBuilder.build(RouteLibrary.ystad)
         let place = try #require(PlaceMap.ystad)

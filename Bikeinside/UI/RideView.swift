@@ -972,7 +972,7 @@ struct LandmarkChip: View {
 
     var body: some View {
         HStack(spacing: 8) {
-            Image(systemName: symbol)
+            Image(systemName: kind.symbol)
                 .font(.system(size: 13, weight: .bold))
                 .foregroundStyle(kind == .summit ? Theme.accent : Theme.accentSecondary)
             Text(name).font(.system(size: 13, weight: .bold))
@@ -986,9 +986,12 @@ struct LandmarkChip: View {
         .padding(.vertical, 7)
         .glass(16)
     }
+}
 
-    private var symbol: String {
-        switch kind {
+extension Landmark.Kind {
+    /// SF Symbol for the sight, on the ride screen and on maps.
+    var symbol: String {
+        switch self {
         case .church: return "building.columns.fill"
         case .windTurbines: return "wind"
         case .lighthouse: return "light.beacon.max.fill"

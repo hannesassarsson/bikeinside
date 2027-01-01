@@ -7,6 +7,7 @@ Kräver macOS 15 (Sequoia) eller senare och en smart trainer med Bluetooth (FTMS
 
 ### Nytt
 - Ystad och Ales stenar: 44 km på riktiga vägar. Från Stortorget i Ystad längs havet genom Nybrostrand och Hammar, upp på åsen förbi de 59 stenarna i Ales stenar, ner genom Kåseberga och hem över slätten via Valleberga, Ingelstorp och Köpingebro
+- Karta över varje bana när du väljer: hav, skog, åkrar, hus och höjder, med start, riktning och backar utmärkta. Den valda banan får en större karta med orter och sevärdheter
 - En sällsynt krasch under cykling, i systemets hantering av namnskyltarna ovanför andra cyklister, är åtgärdad
 - Österlen runt: 31 km på riktiga vägar, byggd av kartdata. Från hamnen i Simrishamn längs havet till Brantevik och Skillinge, upp till Glimmingehus och hem mellan rapsfält, pilevallar och vita kyrkor med trappgavlar. Nästan 4 000 hus står där de står på riktigt
 - Gräs, träd och väg behåller sin färg i motljus i stället för att bli gråbleka
