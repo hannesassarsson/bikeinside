@@ -119,7 +119,10 @@ final class ScreenshotDirector {
             (ClimbCatalog.all.first { $0.name == "Högberget" }?.challengeRouteId ?? "hogakusten", nil, .chase, true, .day, .summer),
         ] + (gpxRouteId.map { [($0, nil, .chase, false, .day, .spring)] } ?? [])
         var lastController: RideController?
-        for (i, tour) in tours.enumerated() {
+        // after a crash the run starts again at the world that follows (see ci.yml)
+        let from = Int(ProcessInfo.processInfo.environment["BIKEINSIDE_SHOTS_FROM"] ?? "") ?? 0
+        for (i, tour) in tours.enumerated() where i >= from {
+            try? "\(i)".write(to: dir.appendingPathComponent("tour.txt"), atomically: true, encoding: .utf8)
             model.selectedRouteId = tour.route
             model.selectedWorkoutId = tour.workout
             model.settings.cameraMode = tour.camera
