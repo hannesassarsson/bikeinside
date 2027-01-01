@@ -116,6 +116,7 @@ final class ScreenshotDirector {
             ("raukkusten", nil, .chase, false, .day, .summer),
             ("djurgarden", nil, .chase, false, .day, .summer),
             ("osterlen", nil, .chase, false, .day, .summer),
+            ("ystad", nil, .chase, false, .day, .summer),
             (ClimbCatalog.all.first { $0.name == "Högberget" }?.challengeRouteId ?? "hogakusten", nil, .chase, true, .day, .summer),
         ] + (gpxRouteId.map { [($0, nil, .chase, false, .day, .spring)] } ?? [])
         var lastController: RideController?
@@ -231,8 +232,8 @@ final class ScreenshotDirector {
                     await roll(to: pole.routeDistance - 15)
                     capture(name("f-midsommar"), scene: c)
                 }
-                if tour.route == "djurgarden" || tour.route == "osterlen" {
-                    for (k, kind, before) in [("d-kvarnen", Landmark.Kind.smockMill, 90.0), ("e-glimmingehus", .glimmingehus, 220), ("f-kyrkan", .whiteChurch, 240),
+                if ["djurgarden", "osterlen", "ystad"].contains(tour.route) {
+                    for (k, kind, before) in [("d-kvarnen", Landmark.Kind.smockMill, 90.0), ("e-glimmingehus", .glimmingehus, 220), ("f-kyrkan", .whiteChurch, 240), ("c-alesstenar", .stoneShip, 70), ("g-mariakyrkan", .brickChurch, 150),
                                               ("d-bron", .bridge, 45), ("e-nordiska", .nordiskaMuseet, 170), ("f-gronalund", .gronaLund, 260), ("g-kaknas", .kaknastornet, 420)] {
                         guard let l = c.world?.landmark(kind) else { continue }
                         await roll(to: l.routeDistance - before + 20)

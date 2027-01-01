@@ -7,7 +7,7 @@ import Testing
         let bp = try #require(RouteLibrary.blueprint(id: id))
         let r = RouteBuilder.build(bp)
         print("[route] \(r.name): \(Int(r.length)) m, +\(Int(r.totalAscent)) m, maxGrade \(String(format: "%.1f", r.maxGrade * 100))%, minGrade \(String(format: "%.1f", (r.grades.min() ?? 0) * 100))%, segments \(r.segments.map { "\($0.name) \(Int($0.length))m \(String(format: "%.1f", r.averageGrade(from: $0.startDistance, to: $0.endDistance) * 100))%" })")
-        #expect(r.length > 5_000 && r.length < 32_000)
+        #expect(r.length > 5_000 && r.length < (r.place == nil ? 32_000 : 46_000)) // a real road is as long as it is
         #expect(abs(r.spacing - 2) < 0.05)
         #expect(r.maxGrade < 0.12)
         #expect((r.grades.min() ?? 0) > -0.12)

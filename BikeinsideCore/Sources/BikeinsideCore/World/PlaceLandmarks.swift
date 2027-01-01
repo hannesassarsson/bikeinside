@@ -366,6 +366,73 @@ extension LandmarkMeshes {
         return out
     }
 
+    // MARK: Ystad
+
+    /// Sankta Maria in Ystad: a brick basilica with lower aisles and a stout tower in the west under a green copper spire.
+    static func brickChurch() -> Mesh {
+        var m = Mesh()
+        let brick = Float3(0.56, 0.27, 0.19), pale = Float3(0.88, 0.85, 0.78), tile = Float3(0.46, 0.23, 0.17), copper = Float3(0.36, 0.55, 0.47)
+        Primitives.box(into: &m, min: Float3(-12, -2, -5.5), max: Float3(16, 15, 5.5), color: brick)
+        ridge(&m, x: -12...16.4, z: -6...6, y: 14.9, rise: 7, hip: 0, color: tile)
+        steppedGable(&m, x: 16, z: 0, half: 5.5, y: 15, rise: 7.8, steps: 6, color: brick, cap: pale)
+        Primitives.box(into: &m, min: Float3(16, -2, -4.6), max: Float3(25, 11, 4.6), color: brick)
+        ridge(&m, x: 16...25.4, z: -5...5, y: 10.9, rise: 5, hip: 3, color: tile)
+        for s in [Float(-1), 1] {
+            Primitives.box(into: &m, min: Float3(-12, -2, min(s * 5.5, s * 11)), max: Float3(14, 8, max(s * 5.5, s * 11)), color: brick)
+            // the aisle's lean-to roof, closed at its ends
+            let a = Float3(-12.3, 7.9, s * 11.5), b = Float3(14.3, 7.9, s * 11.5), c = Float3(14.3, 11.6, s * 5.4), d = Float3(-12.3, 11.6, s * 5.4)
+            m.addQuad(a, b, c, d, color: tile); m.addQuad(d, c, b, a, color: tile)
+            for x in [Float(-12), 14] {
+                let p = Float3(x, 7.9, s * 11), q = Float3(x, 7.9, s * 5.4), r = Float3(x, 11.4, s * 5.4)
+                m.addQuad(p, q, r, r, color: brick); m.addQuad(r, r, q, p, color: brick)
+            }
+            for x in stride(from: Float(-9), through: 11, by: 5) {
+                glass(&m, Float3(x - 0.8, 2, s * 11 - 0.1), Float3(x + 0.8, 6.2, s * 11 + 0.1))
+                glass(&m, Float3(x - 0.6, 12, s * 5.5 - 0.1), Float3(x + 0.6, 14, s * 5.5 + 0.1))
+            }
+            for x in [Float(18.5), 22] { glass(&m, Float3(x - 0.7, 3, s * 4.6 - 0.1), Float3(x + 0.7, 8.6, s * 4.6 + 0.1)) }
+        }
+        Primitives.box(into: &m, min: Float3(-23, -2, -5.8), max: Float3(-11.4, 30, 5.8), color: brick)
+        for y in [Float(11), 20, 29.4] { Primitives.box(into: &m, min: Float3(-23.3, y, -6.1), max: Float3(-11.1, y + 0.6, 6.1), color: pale) }
+        for s in [Float(-1), 1] {
+            for x in [Float(-19.6), -14.8] { glass(&m, Float3(x - 0.9, 22.5, s * 5.8 - 0.1), Float3(x + 0.9, 27.5, s * 5.8 + 0.1)) }
+            glass(&m, Float3(-18, 13, s * 5.8 - 0.1), Float3(-16.4, 17, s * 5.8 + 0.1))
+            let x: Float = s < 0 ? -23 : -11.4
+            for z in [Float(-2.5), 2.5] { glass(&m, Float3(x - 0.1, 22.5, z - 0.9), Float3(x + 0.1, 27.5, z + 0.9)) }
+        }
+        Primitives.box(into: &m, min: Float3(-23.2, -1, -1.6), max: Float3(-22.9, 4.6, 1.6), color: Float3(0.26, 0.18, 0.12))
+        let top = Float3(-17.2, 30, 0)
+        Primitives.frustum(into: &m, center: top, bottomRadius: 7.6, topRadius: 3.4, height: 4, sides: 8, color: copper)
+        Primitives.frustum(into: &m, center: top + Float3(0, 4, 0), bottomRadius: 2.9, topRadius: 2.9, height: 3.4, sides: 8, color: copper * 0.8)
+        Primitives.frustum(into: &m, center: top + Float3(0, 7.4, 0), bottomRadius: 3.7, topRadius: 0, height: 12, sides: 8, color: copper)
+        Primitives.tube(into: &m, from: top + Float3(0, 19, 0), to: top + Float3(0, 22, 0), radius: 0.12, sides: 4, color: Float3(0.85, 0.68, 0.25))
+        return m
+    }
+
+    /// Ales stenar: 59 standing stones in the outline of a ship, 67 m long and 19 m wide, tallest in stem and stern.
+    /// In world coordinates: each stone finds its own ground.
+    static func stoneShip(at center: Float3, yaw: Float, ground: (Double, Double) -> Double) -> Mesh {
+        var m = Mesh()
+        var rng = SeededRandom(seed: 0xA1E5)
+        var spots: [(Float, Float, Float)] = [(-33.5, 0, 3.3), (33.5, 0, 2.7), (-27, 0, 0.9)] // along, across, height
+        for s in [Float(-1), 1] {
+            for k in 0..<28 {
+                let u = (Float(k) + 0.5) / 28 * 2 - 1
+                spots.append((u * 33, s * 9.5 * (1 - pow(abs(u), 2.2)), 1.25 + 0.7 * pow(abs(u), 3) + Float(rng.range(-0.25, 0.35))))
+            }
+        }
+        for (x, z, h) in spots {
+            let px = center.x + x * cos(yaw) + z * sin(yaw), pz = center.z - x * sin(yaw) + z * cos(yaw)
+            let wide = Float(rng.range(0.42, 0.62)), shade = Float(rng.range(0.85, 1.1))
+            var stone = Mesh()
+            Primitives.loft(into: &stone, center: Float3(), rings: [(-0.8, wide, wide * 0.62, 0), (h * 0.35, wide * 1.04, wide * 0.6, 0.02), (h * 0.75, wide * 0.84, wide * 0.5, 0.05),
+                                                                   (h * 0.95, wide * 0.5, wide * 0.32, 0.03), (h, wide * 0.12, wide * 0.1, 0)], sides: 7, color: Float3(0.50, 0.49, 0.47) * shade)
+            m.append(stone, transform: MeshTransform(translation: Float3(px, Float(ground(Double(px), Double(pz))), pz),
+                                                     yaw: yaw + atan2(-z, x) * 0.15 + Float(rng.range(-0.25, 0.25))))
+        }
+        return m
+    }
+
     /// Dutch-style mill: a shingled eight-sided tower on a white base, a cap and four lattice sails towards +Z.
     static func smockMill() -> Mesh {
         var m = Mesh()

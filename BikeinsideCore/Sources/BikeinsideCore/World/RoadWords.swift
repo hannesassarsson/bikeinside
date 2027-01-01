@@ -42,14 +42,16 @@ public enum RoadWords {
 
     /// Österlen has its own, and no trolls or elk.
     static let osterlen = ["HEJ ÖSTERLEN!", "HEJ SKÅNE ♥", "ÄPPELMUST?", "SILL PÅ MACKA?", "HAVET! ☺", "PÅGATÅG? NEJ!", "SPETTEKAKA?", "ÄPPLEN ♥ {}", "ÅL I DAG?", "RAPSGULT ♥"]
+    static let ystad = ["HEJ YSTAD!", "HEJA SKÅNE ♥", "LÖS FALLET!", "SALTA BAD ☺", "59 STENAR", "SKEPP OHOJ!", "FLYGA DRAKE?", "RÖKT SILL?", "TUT I LUREN!", "SPETTKAKA ♥"]
     static let forest = ["ÄLG? VAR?", "AKTA ÄLGEN ☺", "SKOGEN SER DIG", "TROLL BOR HÄR", "TYST I SKOGEN"]
 
     /// What is written on the quiet stretches of a route.
     static func quiet(place: String?) -> [String] {
-        place == "osterlen" ? osterlen + osterlen + quiet.filter { !forest.contains($0) } : quiet
+        let own = place == "osterlen" ? osterlen : place == "ystad" ? ystad : []
+        return own.isEmpty ? quiet : own + own + quiet.filter { !forest.contains($0) }
     }
 
-    public static let all: [String] = climb + nearTop + summit + sprint + descent + quiet + osterlen
+    public static let all: [String] = climb + nearTop + summit + sprint + descent + quiet + osterlen + ystad
     /// More letters than this get too narrow to read.
     static let longest = 15
 

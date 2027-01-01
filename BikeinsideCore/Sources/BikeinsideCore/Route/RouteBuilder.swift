@@ -63,6 +63,8 @@ public struct RouteBlueprint: Sendable {
     public var sceneryDensity: Double
     /// See `Route.place`.
     public var place: String?
+    /// Metres a road must rise to count as a climb; less in flat country.
+    public var climbGain = 18.0
 
     public init(
         id: String, name: String, summary: String, theme: SceneryTheme, seed: UInt64,
@@ -145,7 +147,7 @@ public enum RouteBuilder {
 
         // 6. Segments: auto-detected climbs + authored sprints.
         var segments: [RouteSegment] = []
-        let climbs = detectClimbs(elevation: elev, spacing: spacing)
+        let climbs = detectClimbs(elevation: elev, spacing: spacing, minGain: bp.climbGain)
         for (idx, c) in climbs.enumerated() {
             let name = idx < bp.climbNames.count ? bp.climbNames[idx] : "Klättring \(idx + 1)"
             segments.append(RouteSegment(
@@ -263,12 +265,12 @@ public enum RouteBuilder {
 
     /// Finds sustained climbs: ≥ 25 m gain at ≥ 2.5 % average, using hysteresis
     /// so small dips don't split a climb.
-    static func detectClimbs(elevation e: [Double], spacing: Double) -> [(start: Double, end: Double)] {
+    static func detectClimbs(elevation e: [Double], spacing: Double, minGain: Double = 18) -> [(start: Double, end: Double)] {
         let n = e.count
         guard n > 2 else { return [] }
         // Start at the global minimum so a loop's climb never straddles index 0.
         let startIdx = e.indices.min { e[$0] < e[$1] }!
-        let hysteresis = 6.0
+        let hysteresis = minGain < 18 ? 3.0 : 6.0 // in flat country a small dip already ends a climb
         var result: [(Double, Double)] = []
         var lowIdx = startIdx, highIdx = startIdx
         var climbing = false
@@ -284,7 +286,7 @@ public enum RouteBuilder {
                     while (f - s + n) % n > 1, e[highIdx] - e[(f - 1 + n) % n] < 2.5 { f = (f - 1 + n) % n }
                     let gain = e[f] - e[s]
                     let len = Double((f - s + n) % n) * spacing
-                    if gain >= 18, len > 0, gain / len >= 0.02 {
+                    if gain >= minGain, len > 0, gain / len >= 0.02 {
                         result.append((Double(s) * spacing, Double(s) * spacing + len))
                     }
                     climbing = false

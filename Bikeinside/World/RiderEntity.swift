@@ -12,6 +12,7 @@ import simd
 @MainActor
 final class RiderEntity {
     let root = Entity()
+    private var nameSign: Entity?
     private let frontWheel: ModelEntity
     private let rearWheel: ModelEntity
     private let crank: ModelEntity
@@ -142,9 +143,9 @@ final class RiderEntity {
             label.position = SIMD3(-b.center.x, 0, 0)
             let holder = Entity()
             holder.position = SIMD3(0.1, 2.0, 0)
-            holder.components.set(BillboardComponent())
             holder.addChild(label)
             root.addChild(holder)
+            nameSign = holder
         }
         apply(poser.pose())
     }
@@ -187,6 +188,17 @@ final class RiderEntity {
             every = d < 30 ? 1 : (d < 90 ? 2 : (d < 250 ? 4 : 8))
         }
         apply(poser.pose(), skin: frame % every == 0)
+        faceViewer()
+    }
+
+    /// Turns the name towards the camera. Not with BillboardComponent: RealityKit now and then
+    /// crashes in its own bookkeeping for it (BillboardManagerStateTracking, null pointer).
+    private func faceViewer() {
+        guard let nameSign, let v = Self.viewer else { return }
+        let d = v - nameSign.position(relativeTo: nil), flat = simd_length(SIMD2(d.x, d.z))
+        guard flat + abs(d.y) > 0.01 else { return }
+        let world = simd_quatf(angle: atan2(d.x, d.z), axis: SIMD3(0, 1, 0)) * simd_quatf(angle: -atan2(d.y, flat), axis: SIMD3(1, 0, 0))
+        nameSign.orientation = root.orientation.inverse * world
     }
 
     private func apply(_ pose: RiderPose, skin: Bool = true) {

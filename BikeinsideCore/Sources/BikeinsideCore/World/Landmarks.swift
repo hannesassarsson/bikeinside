@@ -27,6 +27,8 @@ public struct Landmark: Sendable, Equatable {
         case nordiskaMuseet, vasamuseet, gronaLund, bredablick, kaknastornet, bridge
         /// Österlen: the medieval keep, churches with stepped gables and a mill with a turning cap.
         case glimmingehus, whiteChurch, stoneChurch, smockMill
+        /// Ystad: the big brick church, and Ales stenar, the stone ship on the ridge above the sea.
+        case brickChurch, stoneShip
 
         /// Radius kept free of trees and rocks around it.
         public var footprint: Double {
@@ -47,6 +49,8 @@ public struct Landmark: Sendable, Equatable {
             case .glimmingehus: return 24
             case .whiteChurch, .stoneChurch: return 18
             case .smockMill: return 10
+            case .brickChurch: return 30
+            case .stoneShip: return 14
             case .windTurbines, .summit, .village, .farmland, .nordiskaMuseet, .vasamuseet, .gronaLund, .bredablick, .bridge: return 0
             }
         }

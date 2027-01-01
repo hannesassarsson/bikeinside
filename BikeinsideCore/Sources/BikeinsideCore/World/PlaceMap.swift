@@ -37,10 +37,13 @@ public struct PlaceMap: Sendable {
 
     public static let osterlen = load("osterlen")
 
+    public static let ystad = load("ystad")
+
     public static func named(_ id: String?) -> PlaceMap? {
         switch id {
         case "djurgarden": return djurgarden
         case "osterlen": return osterlen
+        case "ystad": return ystad
         default: return nil
         }
     }
@@ -50,6 +53,7 @@ public struct PlaceMap: Sendable {
         switch id {
         case "djurgarden": return "Stockholm"
         case "osterlen": return "Österlen"
+        case "ystad": return "Ystad"
         default: return nil
         }
     }
@@ -137,7 +141,24 @@ public struct PlaceMap: Sendable {
 
     /// What is worth seeing: name, kind, where it stands and which way it faces.
     typealias Sight = (kind: Landmark.Kind, name: String, at: Vec2, yaw: Double)
-    var sights: [Sight] { id == "osterlen" ? Self.osterlenSights : Self.djurgardenSights }
+    var sights: [Sight] {
+        switch id {
+        case "osterlen": return Self.osterlenSights
+        case "ystad": return Self.ystadSights
+        default: return Self.djurgardenSights
+        }
+    }
+    /// Direction of the open sea (radians from east towards south).
+    var seaward: Double { id == "ystad" ? .pi / 2 : 0 }
+
+    private static let ystadSights: [Sight] = [
+        (.brickChurch, "Sankta Maria kyrka", Vec2(-7963, -1038), 0.19),
+        (.lighthouse, "Ystads fyr", Vec2(-7290, -765), 0),
+        (.stoneShip, "Ales stenar", Vec2(6911, 4160), -0.785),
+        (.smockMill, "Peppinge kvarn", Vec2(7825, 247), -1.32),
+        (.whiteChurch, "Valleberga kyrka", Vec2(7406, -972), -0.05),
+        (.whiteChurch, "Ingelstorps kyrka", Vec2(5721, -1776), 0.017),
+    ]
 
     private static let osterlenSights: [Sight] = [
         (.stoneChurch, "S:t Nicolai kyrka", Vec2(4035, -4677), 0.297),

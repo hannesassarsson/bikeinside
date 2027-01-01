@@ -41,6 +41,7 @@ enum PlaceBuildings {
         case 35: return Look(wall: Float3(0.70, 0.77, 0.62), roof: Float3(0.56, 0.27, 0.18), trim: white, pitch: 0.95)
         case 36: return Look(wall: Float3(0.92, 0.90, 0.85), roof: Float3(0.40, 0.34, 0.26), trim: Float3(0.20, 0.22, 0.22), pitch: 1.1) // thatch
         case 37: return Look(wall: Float3(0.54, 0.14, 0.10), roof: Float3(0.42, 0.40, 0.38), trim: nil, pitch: 0.75)                    // barn
+        case 39: return Look(wall: Float3(0.56, 0.27, 0.19), roof: Float3(0.50, 0.25, 0.18), trim: Float3(0.90, 0.88, 0.82), pitch: 1.2)   // medieval brick
         case 38: return Look(wall: Float3(0.74, 0.74, 0.72), roof: Float3(0.36, 0.36, 0.37), trim: nil, pitch: 0.12)                    // workshop
         default: return Look(wall: Float3(0.60, 0.57, 0.52), roof: slate, trim: nil)
         }

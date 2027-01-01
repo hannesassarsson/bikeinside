@@ -356,6 +356,10 @@ public enum WorldBuilder {
             return (h, terrain.normal(x: x, z: z))
         }
 
+        // the ridge at Ales stenar is bare: grass, stones, sky and sea
+        let ridge = landmarks.first { $0.kind == .stoneShip }.map { Vec2(Double($0.position.x), Double($0.position.z)) }
+        func bare(_ x: Double, _ z: Double) -> Bool { ridge.map { (Vec2(x, z) - $0).length < 420 } ?? false }
+
         // Trees: dense jittered grid near the road, sparse further out.
         let long = route.length > 15_000
         let base: [(spacing: Double, minD: Double, maxD: Double)] = long
@@ -382,7 +386,7 @@ public enum WorldBuilder {
                     let density = terrain.forestDensity(x: jx, z: jz)
                     // sparse lone trees in meadows, thick in forests
                     guard roll < (terrain.crop(at: jx, jz) == nil ? 0.05 : 0.006) + density * 0.9 else { continue }
-                    guard let spot = usable(jx, jz, clearance: max(band.minD, 9)) else { continue }
+                    guard !bare(jx, jz), let spot = usable(jx, jz, clearance: max(band.minD, 9)) else { continue }
                     if spot.n.y < 0.8 { continue }
                     if let tl = style.treeLine, spot.h > tl + (density - 0.5) * 40 { continue }
                     let birchShare = 0.12 + (1 - density) * 0.45
@@ -436,7 +440,7 @@ public enum WorldBuilder {
                 let dApprox = terrain.roadDistance(x: jx, z: jz)
                 guard dApprox > 5, dApprox < 40, roll < 0.32 else { continue }
                 if terrain.crop(at: jx, jz) != nil { continue }
-                guard let spot = usable(jx, jz, clearance: 6.5) else { continue }
+                guard !bare(jx, jz), let spot = usable(jx, jz, clearance: 6.5) else { continue }
                 if let tl = style.treeLine, spot.h > tl + 120 { continue }
                 let forest = terrain.forestDensity(x: jx, z: jz)
                 let proto: Mesh
@@ -563,6 +567,11 @@ public enum WorldBuilder {
                 case .whiteChurch: proto = LandmarkMeshes.steppedChurch(stone: false)
                 case .stoneChurch: proto = LandmarkMeshes.steppedChurch(stone: true)
                 case .smockMill: proto = LandmarkMeshes.smockMill()
+                case .brickChurch: proto = LandmarkMeshes.brickChurch()
+                case .stoneShip: // every stone stands on its own piece of ground
+                    meshes[chunkIndex(Double(l.position.x), Double(l.position.z))].append(
+                        LandmarkMeshes.stoneShip(at: l.position, yaw: l.yaw) { terrain.height(x: $0, z: $1) })
+                    continue
                 case .village, .farmland, .bridge: continue
                 }
                 meshes[chunkIndex(Double(l.position.x), Double(l.position.z))].append(

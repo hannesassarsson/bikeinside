@@ -38,6 +38,16 @@ PLACES = {
         start=0, seeds=[(55.515, 14.366)],
         sea=None,  # the data has the sea bed here, so the lowest beaches tell
         own={'Glimmingehus', 'Simris kyrka', 'Östra Nöbbelövs kyrka', 'Bolshögs kyrka', 'Sankt Nicolai kyrka'}, special={}),
+    # Ystad - Nybrostrand - Hammar - Ales stenar - Kåseberga - Valleberga - Ingelstorp - Köpingebro
+    'ystad': dict(
+        files='ys', center=(55.42, 13.945), box=(-8900, -5300, 9000, 5600), zoom=13, step=20, rural=True, corner=3, tightest=34,
+        cost={'service': 1.5, 'track': 1.9, 'cycleway': 1.15, 'pedestrian': 1.3, 'primary': 1.3},
+        via=[(55.429406, 13.820571), (55.427566, 13.823574), (55.430363, 13.847673), (55.4354, 13.87792), (55.436445, 13.898527), (55.432563, 13.945199),
+             (55.407952, 14.019183), (55.38928, 14.054661), (55.384821, 14.055377), (55.383769, 14.053054), (55.382495, 14.055446), (55.385199, 14.062321),
+             (55.38575, 14.065233), (55.389712, 14.062493), (55.417207, 14.067818), (55.427342, 14.06292), (55.435493, 14.033309), (55.452748, 13.935227),
+             (55.439371, 13.870447), (55.43421, 13.827254)],
+        start=0, seeds=[(55.39, 13.95)], sea=None,
+        own={'Sankta Maria kyrka', 'Valleberga kyrka', 'Ingelstorps kyrka'}, special={'Klosterkyrkan': 39}),
 }
 PLACE, SRC, OUT = PLACES[sys.argv[1]], sys.argv[2], sys.argv[3]
 RURAL, F = PLACE['rural'], PLACE['files']
@@ -100,10 +110,11 @@ def turning(p):  # curvature (1/m) over 20 m
     h = np.roll(p, -1, 0) - p; a = np.arctan2(h[:, 1], h[:, 0])
     return np.abs(np.angle(np.exp(1j * (np.roll(a, -2) - np.roll(a, 2))))) / 20
 line, length = resample(line, 5)
+TIGHTEST = PLACE.get('tightest', 30)
 for _ in range(400):  # round off only the corners that are too tight for a road
     turn = turning(line)
-    if turn.max() < 1 / 30: break
-    w = smooth((turn > 1 / 32).astype(float)[:, None], 4); w = np.minimum(w / w.max(), 1)
+    if turn.max() < 1 / TIGHTEST: break
+    w = smooth((turn > 1 / (TIGHTEST + 2)).astype(float)[:, None], 4); w = np.minimum(w / w.max(), 1)
     line = line * (1 - w) + smooth(line, 2) * w
     line, length = resample(line, 5)
 line = np.roll(line, PLACE['start'], 0)
@@ -225,7 +236,7 @@ def box(r):  # the smallest rectangle around an outline, clockwise
     return best
 SPACE = 5.6 if RURAL else 7.5  # from the middle of the road to the nearest wall
 blob, count, dropped, kinds = b'', 0, [], collections.Counter()
-moved, CORNER = [], 5 if RURAL else 10
+moved, CORNER = [], PLACE.get('corner', 5) if RURAL else 10
 for e in buildings:
     t = e['tags']; name = t.get('name', '')
     if t.get('building') in ('roof', 'ruins', 'houseboat', 'no') or t.get('layer', '0').startswith('-') or t.get('location') == 'underground': continue

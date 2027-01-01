@@ -86,6 +86,7 @@ import Testing
         #expect(world.landmarks.filter { $0.kind == .summit }.count == climbs)
         if world.terrain.place != nil { // a real place has its own sights and houses
             let sights: Set<Landmark.Kind> = route.place == "osterlen" ? [.glimmingehus, .whiteChurch, .stoneChurch, .smockMill, .windTurbines]
+                : route.place == "ystad" ? [.brickChurch, .lighthouse, .stoneShip, .smockMill, .whiteChurch]
                 : [.nordiskaMuseet, .vasamuseet, .gronaLund, .bredablick, .kaknastornet, .bridge]
             #expect(Set(world.landmarks.map(\.kind)).subtracting([.summit]) == sights)
             #expect(world.landmarks.map(\.routeDistance) == world.landmarks.map(\.routeDistance).sorted())
@@ -614,6 +615,42 @@ import Testing
         #expect(PlaceMap(id: "x", bytes: Array("PLC2".utf8) + [UInt8](repeating: 0, count: 60)) == nil) // a broken file is no place
     }
 
+    @Test func ystadIsTheRealPlace() throws {
+        let route = RouteBuilder.build(RouteLibrary.ystad)
+        let place = try #require(PlaceMap.ystad)
+        #expect(route.length > 43_000 && route.length < 46_000)
+        #expect(place.rural && place.buildings.count > 5000 && place.bridges(on: route).isEmpty)
+        #expect(place.shore(x: 6911, z: 4160) > 60 && place.height(x: 6911, z: 4160) > 22)   // Ales stenar, high above the sea
+        #expect(place.shore(x: 0, z: 3000) < -100 && place.shore(x: -7963, z: -1038) > 100) // the Baltic, Sankta Maria
+        let terrain = Terrain.generate(for: route, cellSize: 11, margin: 600)
+        for s in place.sights {
+            let away = terrain.roadDistance(x: s.at.x, z: s.at.y, route: route)
+            print("[sight] \(s.name) \(Int(away)) m")
+            #expect(away > s.kind.footprint + 4, "\(s.name) \(away)")
+        }
+        for b in place.buildings {
+            for c in b.outline where terrain.contains(x: c.x, z: c.y) && terrain.roadDistance(x: c.x, z: c.y) < 20 {
+                #expect(terrain.roadDistance(x: c.x, z: c.y, route: route) > Terrain.roadHalfWidth + 1)
+            }
+        }
+        // the road passes beside the stones, never between them, and every stone stands on the ground
+        let ship = try #require(place.sights.first { $0.kind == .stoneShip })
+        let stones = LandmarkMeshes.stoneShip(at: Float3(Float(ship.at.x), 0, Float(ship.at.y)), yaw: Float(ship.yaw)) { terrain.height(x: $0, z: $1) }
+        var nearest = 1e9
+        for p in stones.positions {
+            nearest = min(nearest, terrain.roadDistance(x: Double(p.x), z: Double(p.z), route: route))
+            #expect(abs(Double(p.y) - terrain.height(x: Double(p.x), z: Double(p.z))) < 4)
+        }
+        print("[sight] nearest stone \(nearest) m, climbs \(route.segments.filter { $0.kind == .climb }.map { ($0.startDistance, $0.endDistance) }), max grade \(route.points.indices.map { abs(route.sample(at: Double($0) * route.spacing).grade) }.max()!)")
+        #expect(nearest > Terrain.roadHalfWidth + 2)
+        #expect(route.segments.filter { $0.kind == .climb }.map(\.name) == ["Alesbacken", "Köpingsbacken"])
+        // Alesbacken ends at the stones, whichever way you ride
+        let at = try #require(WorldBuilder.build(route: route, quality: .low).landmarks.first { $0.kind == .stoneShip }).routeDistance
+        let top = try #require(route.segments.first { $0.name == "Alesbacken" })
+        #expect(top.startDistance > at - 1300 && top.endDistance < at + 50, "\(top.startDistance)–\(top.endDistance), stones at \(at)")
+        print("[climbs back]", RouteBuilder.build(RouteLibrary.ystad.reversed()).segments.filter { $0.kind == .climb }.map { ($0.name, Int($0.startDistance), Int($0.endDistance)) })
+    }
+
     @Test func theRoadKnowsItsOwnCoordinates() {
         for bp in [RouteLibrary.skogsslingan, RouteLibrary.grusvagen] {
             let route = RouteBuilder.build(bp)
@@ -726,10 +763,14 @@ import Testing
         try write(crowd, "crowd.bin")
         for (n, m) in [("nordiska", LandmarkMeshes.nordiskaMuseet()), ("vasa", LandmarkMeshes.vasamuseet()), ("kaknas", LandmarkMeshes.kaknastornet()),
                        ("bredablick", LandmarkMeshes.bredablick()), ("grona", LandmarkMeshes.gronaLund())] { try write(m, n + ".bin") }
-        for (n, m) in [("glimminge", LandmarkMeshes.glimmingehus()), ("church", LandmarkMeshes.steppedChurch(stone: false)), ("mill", LandmarkMeshes.smockMill()),
+        for (n, m) in [("glimminge", LandmarkMeshes.glimmingehus()), ("church", LandmarkMeshes.steppedChurch(stone: false)), ("mill", LandmarkMeshes.smockMill()), ("maria", LandmarkMeshes.brickChurch()), ("ship", LandmarkMeshes.stoneShip(at: Float3(), yaw: 0) { _, _ in 0 }),
                        ("willow", LandmarkMeshes.pollardWillow(variant: 0))] { try write(m, n + ".bin") }
-        for (bp, views) in [(RouteLibrary.djurgarden, [("dj1", 205.0), ("dj2", 930), ("dj3", 1330), ("dj4", 6900), ("dj5", 5385)]),
-                            (RouteLibrary.osterlen, [("os1", 30.0), ("os2", -1), ("os3", 16_540), ("os4", -3), ("os5", 30_500), ("os6", 13_500)])] {
+        let tours: [(RouteBlueprint, [(String, Double)])] = [
+            (RouteLibrary.djurgarden, [("dj1", 205), ("dj2", 930), ("dj3", 1330), ("dj4", 6900), ("dj5", 5385)]),
+            (RouteLibrary.osterlen, [("os1", 30), ("os2", -1), ("os3", 16_540), ("os4", -3), ("os5", 30_500), ("os6", 13_500)]),
+            (RouteLibrary.ystad, [("ys1", 44_200), ("ys2", 18_470), ("ys3", 18_540), ("ys4", 4000), ("ys5", 23_200), ("ys6", 300)]),
+        ]
+        for (bp, views) in tours {
             // the real place seen from the road, without foliage: x is ahead
             let route = RouteBuilder.build(bp), w = WorldBuilder.build(route: route)
             for (n, at) in views {
@@ -737,7 +778,7 @@ import Testing
                 let d = at > 0 ? at : w.landmarks.first { $0.kind == kinds[Int(-at) - 1] }!.routeDistance - 130
                 let s = route.sample(at: d), yaw = Float(atan2(s.heading.x, s.heading.y))
                 var all = Mesh()
-                for part in w.terrainChunks.map(\.mesh) + w.sceneryChunks.map(\.mesh) + (bp.id == "osterlen" ? w.foliageChunks.map(\.mesh) : []) + [w.road, w.furniture, w.arches] + (w.water.map { [$0] } ?? []) {
+                for part in w.terrainChunks.map(\.mesh) + w.sceneryChunks.map(\.mesh) + (bp.id != "djurgarden" ? w.foliageChunks.map(\.mesh) : []) + [w.road, w.furniture, w.arches] + (w.water.map { [$0] } ?? []) {
                     for k in stride(from: 0, to: part.indices.count, by: 3) {
                         let t = (0..<3).map { Int(part.indices[k + $0]) }
                         let c = part.positions[t[0]], dx = c.x - Float(s.position.x), dz = c.z - Float(s.position.z)
