@@ -25,6 +25,8 @@ public struct Landmark: Sendable, Equatable {
         case maypole
         /// Real sights (see `PlaceMap`).
         case nordiskaMuseet, vasamuseet, gronaLund, bredablick, kaknastornet, bridge
+        /// Österlen: the medieval keep, churches with stepped gables and a mill with a turning cap.
+        case glimmingehus, whiteChurch, stoneChurch, smockMill
 
         /// Radius kept free of trees and rocks around it.
         public var footprint: Double {
@@ -42,6 +44,9 @@ public struct Landmark: Sendable, Equatable {
             case .dalaHorse: return 14
             case .maypole: return 12
             case .kaknastornet: return 28
+            case .glimmingehus: return 24
+            case .whiteChurch, .stoneChurch: return 18
+            case .smockMill: return 10
             case .windTurbines, .summit, .village, .farmland, .nordiskaMuseet, .vasamuseet, .gronaLund, .bredablick, .bridge: return 0
             }
         }
@@ -79,7 +84,7 @@ enum LandmarkPlanner {
         // Open zones every ~1.6 km, alternating fields and villages (fewer above the tree line).
         // A real place has its own sights and houses instead.
         if let place = terrain.place {
-            for s in PlaceMap.sights where terrain.contains(x: s.at.x, z: s.at.y) {
+            for s in place.sights where terrain.contains(x: s.at.x, z: s.at.y) {
                 let near = route.points.indices.min { (route.points[$0].xz - s.at).length < (route.points[$1].xz - s.at).length }!
                 landmarks.append(Landmark(kind: s.kind, name: s.name, position: ground(terrain, s.at), yaw: Float(s.yaw), routeDistance: Double(near) * route.spacing))
             }
@@ -156,6 +161,8 @@ enum LandmarkPlanner {
 
         // Theme landmark, placed where it is seen from much of the route.
         switch route.theme {
+        case _ where terrain.place != nil:
+            break
         case .coast where !placed.contains(.lighthouse):
             // lighthouse on a dry point near the shore, well away from the road
             var best: (Vec2, Double, Double)?
@@ -189,8 +196,6 @@ enum LandmarkPlanner {
                 landmarks.append(Landmark(kind: .mast, name: "Masten", position: ground(terrain, b.0), yaw: 0, routeDistance: b.2))
             }
         case .coast, .mountain:
-            break
-        case _ where terrain.place != nil:
             break
         case .forest, .lake:
             // a row of wind turbines on high ground beside a field

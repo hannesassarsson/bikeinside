@@ -593,7 +593,7 @@ struct RouteCard: View {
     }
 
     private var themeName: String {
-        if route.place != nil { return "STOCKHOLM" }
+        if let region = PlaceMap.region(route.place) { return region.uppercased() }
         switch route.theme {
         case .forest: return "SKOG"
         case .lake: return "SJÖ"

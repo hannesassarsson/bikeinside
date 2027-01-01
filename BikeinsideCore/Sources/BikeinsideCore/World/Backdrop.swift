@@ -31,6 +31,9 @@ public enum Backdrop {
                 Ring(radius: half + 2200, minHeight: 120, maxHeight: 380, lowColor: Float3(0.24, 0.34, 0.34),
                      highColor: Float3(0.30, 0.40, 0.42), snowAbove: nil, wavelength: 6),
             ]
+        case _ where terrain.place?.rural == true: // low country inland, open sea to the east
+            return [Ring(radius: half + 1500, minHeight: 35, maxHeight: 130, lowColor: Float3(0.42, 0.46, 0.34),
+                         highColor: Float3(0.34, 0.42, 0.34), snowAbove: nil, wavelength: 4)]
         case .coast:
             return [
                 Ring(radius: half + 600, minHeight: 0, maxHeight: 70, lowColor: Float3(0.40, 0.40, 0.36),
@@ -62,7 +65,8 @@ public enum Backdrop {
                 let a = Double(k % samples) / Double(samples) * 2 * .pi
                 let n = noise.fbm(cos(a) * ring.wavelength + Double(ri) * 31, sin(a) * ring.wavelength, octaves: 5) * 0.5 + 0.5
                 let peaky = pow(Interp.clamp(n, 0, 1), 1.6)
-                return ring.minHeight + (ring.maxHeight - ring.minHeight) * peaky
+                let land = terrain.place?.rural == true ? 1 - Interp.smoothstep(-0.1, 0.25, cos(a)) : 1
+                return (ring.minHeight + (ring.maxHeight - ring.minHeight) * peaky) * land
             }
             let rows: [Double] = [0, 0.35, 0.62, 0.82, 1.0]
             var grid: [[Float3]] = []

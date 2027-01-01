@@ -6,6 +6,7 @@ Första gången: Systeminställningar → Integritet och säkerhet → *Öppna �
 Kräver macOS 15 (Sequoia) eller senare och en smart trainer med Bluetooth (FTMS) – eller cykla med tangentbordet för att prova.
 
 ### Nytt
+- Österlen runt: 31 km på riktiga vägar, byggd av kartdata. Från hamnen i Simrishamn längs havet till Brantevik och Skillinge, upp till Glimmingehus och hem mellan rapsfält, pilevallar och vita kyrkor med trappgavlar. Nästan 4 000 hus står där de står på riktigt
 - Gräs, träd och väg behåller sin färg i motljus i stället för att bli gråbleka
 - Ny asfalt: man ser stenarna i ytan, slitna hjulspår, skarvar, lagningar, frostsprickor med tjära, grus längs kanten och slitna linjer. I regn blir det pölar, på vintern saltgrått
 - Djurgården runt: den första banan på en riktig plats, byggd av kartdata. 8,6 km över Djurgårdsbron, förbi Nordiska museet, Vasamuseet och Gröna Lund, ut till Blockhusudden, längs kanalen och hem förbi Kaknästornet. Vägen, stränderna och nästan 2 000 hus står där de står på riktigt

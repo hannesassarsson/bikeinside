@@ -187,6 +187,7 @@ public struct Terrain: Sendable {
         var spans = Set<Int32>() // road points on a bridge: water goes on underneath
         if let place {
             style.lakeInsideLoop = false; style.seaOutsideLoop = false
+            style.graniteShore = false
             style.hillAmplitude = 0; style.mountainAmplitude = 0; style.sideSlope = 0
             for b in place.bridges(on: route) { spans.formUnion(b.map(Int32.init)) }
         }
@@ -510,6 +511,18 @@ public struct Terrain: Sendable {
         return 1 - hollow - canopy
     }
 
+    /// Rapeseed, wheat, sugar beet, ploughed soil, ley and barley.
+    static let crops: [Float3] = [
+        Float3(0.88, 0.80, 0.22), Float3(0.80, 0.70, 0.38), Float3(0.46, 0.64, 0.24),
+        Float3(0.42, 0.33, 0.22), Float3(0.56, 0.68, 0.30), Float3(0.74, 0.66, 0.34),
+    ]
+
+    /// Colour of what grows in the field at a point, in a real place with farmland.
+    func crop(at x: Double, _ z: Double) -> Float3? {
+        guard let cover = place?.cover(x: x, z: z), PlaceMap.crops.contains(cover) else { return nil }
+        return Self.crops[Int(cover - PlaceMap.crops.lowerBound)]
+    }
+
     func surfaceColor(node: Int, position p: Vec3, normal n: Float3, tint: ValueNoise2D) -> Float3 {
         let d = Double(roadDistance[node])
         let v = tint.fbm(p.x / 90, p.z / 90, octaves: 3) // -1...1
@@ -558,16 +571,15 @@ public struct Terrain: Sendable {
             let fu = Int((lx / 55).rounded(.down)), fv = Int((lz / 80).rounded(.down))
             var h = UInt64(bitPattern: Int64(fu &* 92_821 ^ fv &* 68_917)) &+ seed
             h ^= h >> 29; h = h &* 0xBF58_476D_1CE4_E5B9; h ^= h >> 31
-            let crops: [Float3] = [
-                Float3(0.88, 0.80, 0.22), Float3(0.80, 0.70, 0.38), Float3(0.46, 0.64, 0.24),
-                Float3(0.42, 0.33, 0.22), Float3(0.56, 0.68, 0.30), Float3(0.74, 0.66, 0.34),
-            ]
-            var crop = crops[Int(h % UInt64(crops.count))]
+            var crop = Self.crops[Int(h % UInt64(Self.crops.count))]
             // rows within the field and a darker edge between fields
             let row = Float(0.94 + 0.06 * sin(lx * 2 * .pi / 3.2))
             let eu = abs(lx / 55 - (lx / 55).rounded()), ev = abs(lz / 80 - (lz / 80).rounded())
             if min(eu * 55, ev * 80) < 1.6 { crop = Float3(0.30, 0.42, 0.18) }
             col = mix(col, crop * row, open * 0.92)
+        }
+        if let crop = crop(at: p.x, p.z), slope < 0.2 { // the fields on the map
+            col = mix(col, crop * Float(1 + 0.10 * v), 0.92 * Interp.smoothstep(Terrain.roadHalfWidth + 3, Terrain.roadHalfWidth + 9, d))
         }
         // gravel shoulders right next to the road
         col = mix(col, gravel, 1 - Interp.smoothstep(Terrain.roadHalfWidth + 0.5, Terrain.roadHalfWidth + 4, d))

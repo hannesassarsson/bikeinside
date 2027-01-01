@@ -75,7 +75,7 @@ public enum RoadPaint {
             }
         }
         let climbing = deck(RoadWords.climb), nearTop = deck(RoadWords.nearTop), summit = deck(RoadWords.summit)
-        let sprinting = deck(RoadWords.sprint), falling = deck(RoadWords.descent), quiet = deck(RoadWords.quiet)
+        let sprinting = deck(RoadWords.sprint), falling = deck(RoadWords.descent), quiet = deck(RoadWords.quiet(place: route.place))
         var out: [Mark] = []
         func add(_ at: Double, _ text: String, _ c: Float3? = nil) { out.append(Mark(from: at, item: .cheer(text, c ?? color()))) }
         for s in route.segments where s.length > 200 {

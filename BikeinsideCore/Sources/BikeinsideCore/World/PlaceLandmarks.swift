@@ -300,4 +300,114 @@ extension LandmarkMeshes {
         }
         return m
     }
+
+    // MARK: Österlen
+
+    /// A gable in the plane x = `x` whose edge climbs to the ridge in steps.
+    private static func steppedGable(_ m: inout Mesh, x: Float, z: Float, half: Float, y: Float, rise: Float, steps: Int, color: Float3, cap: Float3) {
+        let h = rise / Float(steps)
+        for i in 0..<steps {
+            let w = half * (1 - Float(i) / Float(steps)) + 0.25, y0 = y + Float(i) * h
+            Primitives.box(into: &m, min: Float3(x - 0.45, y0 - 0.02, z - w), max: Float3(x + 0.45, y0 + h, z + w), color: color)
+            Primitives.box(into: &m, min: Float3(x - 0.6, y0 + h, z - w - 0.1), max: Float3(x + 0.6, y0 + h + 0.18, z + w + 0.1), color: cap)
+        }
+    }
+
+    /// Glimmingehus (1499): a tall stone box with tiny windows, stepped gables and a tiled roof.
+    static func glimmingehus() -> Mesh {
+        var m = Mesh()
+        let stone = Float3(0.60, 0.57, 0.51), pale = Float3(0.72, 0.68, 0.60), tile = Float3(0.47, 0.25, 0.18)
+        Primitives.box(into: &m, min: Float3(-15, -3, -6), max: Float3(15, 17, 6), color: stone)
+        ridge(&m, x: -14.7...14.7, z: -6.4...6.4, y: 16.9, rise: 8, hip: 0, color: tile)
+        for x in [Float(-15), 15] { steppedGable(&m, x: x * 0.985, z: 0, half: 6, y: 17, rise: 9.4, steps: 7, color: stone, cap: pale) }
+        for s in [Float(-1), 1] {
+            for (y, xs, w, h) in [(Float(2.6), [Float(-10), -3, 5, 11], Float(0.22), Float(1.0)), (6.6, [-11, -5, 2, 9], 0.5, 1.5), (10.8, [-10, -4, 4, 10], 0.65, 1.7),
+                                  (14.6, [-12, -8, -4, 0, 4, 8, 12], 0.35, 0.8)] {
+                for x in xs {
+                    Primitives.box(into: &m, min: Float3(x - w - 0.25, y - 0.25, s * 6 - 0.06), max: Float3(x + w + 0.25, y + h + 0.25, s * 6 + 0.06), color: pale)
+                    glass(&m, Float3(x - w, y, s * 6 - 0.1), Float3(x + w, y + h, s * 6 + 0.1))
+                }
+            }
+            for (y, z) in [(Float(6.6), Float(-2)), (10.8, 2), (19, 0)] {
+                Primitives.box(into: &m, min: Float3(s * 15.3 - 0.06, y - 0.25, z - 0.8), max: Float3(s * 15.3 + 0.06, y + 1.7, z + 0.8), color: pale)
+                glass(&m, Float3(s * 15.3 - 0.1, y, z - 0.55), Float3(s * 15.3 + 0.1, y + 1.45, z + 0.55))
+            }
+        }
+        // the door, and cornerstones
+        Primitives.box(into: &m, min: Float3(-1.5, -1, 5.9), max: Float3(1.5, 3.6, 6.12), color: pale)
+        Primitives.box(into: &m, min: Float3(-1, -1, 5.9), max: Float3(1, 3, 6.2), color: Float3(0.25, 0.17, 0.11))
+        for x in [Float(-15), 15] { for z in [Float(-6), 6] { Primitives.box(into: &m, min: Float3(x - 0.5, -2, z - 0.5), max: Float3(x + 0.5, 17, z + 0.5), color: pale * 0.96) } }
+        return m
+    }
+
+    /// Medieval village church of Skåne, limewashed or (in Simrishamn) bare sandstone: nave along X, chancel in the east, tower with stepped gables in the west.
+    static func steppedChurch(stone: Bool) -> Mesh {
+        var m = Mesh()
+        let wall = stone ? Float3(0.68, 0.60, 0.49) : Float3(0.94, 0.93, 0.89), tile = Float3(0.55, 0.27, 0.19), lead = Float3(0.34, 0.35, 0.36)
+        let k: Float = stone ? 1.25 : 1, roof = stone ? lead : tile
+        Primitives.box(into: &m, min: Float3(-8, -2, -4.4), max: Float3(7, 6.2, 4.4), color: wall)
+        ridge(&m, x: -8...7.2, z: -4.8...4.8, y: 6.1, rise: 4.6, hip: 0, color: roof)
+        steppedGable(&m, x: 7, z: 0, half: 4.4, y: 6.2, rise: 5.2, steps: 5, color: wall, cap: roof)
+        Primitives.box(into: &m, min: Float3(7, -2, -3.1), max: Float3(12.5, 4.8, 3.1), color: wall)
+        ridge(&m, x: 7...12.9, z: -3.5...3.5, y: 4.7, rise: 3.2, hip: 1.6, color: roof)
+        // the tower, its saddle roof across the nave's direction of travel
+        Primitives.box(into: &m, min: Float3(-14.4, -2, -3.6), max: Float3(-7.6, 14, 3.6), color: wall)
+        ridge(&m, x: -14.2...(-7.8), z: -3.9...3.9, y: 13.9, rise: 4.4, hip: 0, color: roof)
+        for x in [Float(-14.2), -7.8] { steppedGable(&m, x: x, z: 0, half: 3.6, y: 14, rise: 5.4, steps: 5, color: wall, cap: roof) }
+        for s in [Float(-1), 1] {
+            for x in [Float(-5.5), -1, 3.5] { glass(&m, Float3(x - 0.55, 2.2, s * 4.4 - 0.1), Float3(x + 0.55, 4.8, s * 4.4 + 0.1)) }
+            glass(&m, Float3(9.2, 1.8, s * 3.1 - 0.1), Float3(10.2, 3.8, s * 3.1 + 0.1))
+            for x in [Float(-12), -10] { glass(&m, Float3(x - 0.45, 10.4, s * 3.6 - 0.1), Float3(x + 0.45, 12.4, s * 3.6 + 0.1)) } // belfry
+        }
+        glass(&m, Float3(-14.5, 10.4, -0.5), Float3(-14.3, 12.4, 0.5))
+        Primitives.box(into: &m, min: Float3(-14.5, -1, -0.9), max: Float3(-14.3, 2.6, 0.9), color: Float3(0.28, 0.20, 0.14))
+        var out = Mesh()
+        out.append(m, transform: MeshTransform(translation: Float3(), yaw: 0, uniformScale: k))
+        return out
+    }
+
+    /// Dutch-style mill: a shingled eight-sided tower on a white base, a cap and four lattice sails towards +Z.
+    static func smockMill() -> Mesh {
+        var m = Mesh()
+        let base = Float3(0.90, 0.88, 0.83), shingle = Float3(0.36, 0.30, 0.25), dark = Float3(0.20, 0.17, 0.15), white = Float3(0.92, 0.91, 0.87)
+        Primitives.frustum(into: &m, center: Float3(0, -1.5, 0), bottomRadius: 5, topRadius: 4.8, height: 5, sides: 8, color: base)
+        Primitives.frustum(into: &m, center: Float3(0, 3.4, 0), bottomRadius: 6.6, topRadius: 6.6, height: 0.25, sides: 16, color: shingle, capTop: true)
+        Primitives.frustum(into: &m, center: Float3(0, 3.4, 0), bottomRadius: 6.6, topRadius: 0, height: -0.01, sides: 16, color: dark)
+        for k in 0..<16 {
+            let a = Float(k) / 16 * 2 * .pi, b = Float(k + 1) / 16 * 2 * .pi
+            let p = Float3(cos(a) * 6.4, 3.6, sin(a) * 6.4), q = Float3(cos(b) * 6.4, 3.6, sin(b) * 6.4), up = Float3(0, 1, 0)
+            Primitives.tube(into: &m, from: p, to: p + up, radius: 0.06, sides: 4, color: white)
+            Primitives.tube(into: &m, from: p + up, to: q + up, radius: 0.06, sides: 4, color: white)
+        }
+        Primitives.frustum(into: &m, center: Float3(0, 3.5, 0), bottomRadius: 4.6, topRadius: 3, height: 9.5, sides: 8, color: shingle)
+        Primitives.frustum(into: &m, center: Float3(0, 13, 0), bottomRadius: 3.3, topRadius: 2.6, height: 1.6, sides: 12, color: dark)
+        Primitives.frustum(into: &m, center: Float3(0, 14.6, 0), bottomRadius: 2.6, topRadius: 0, height: 1.7, sides: 12, color: dark)
+        for y in [Float(5.5), 9] { glass(&m, Float3(-0.5, y, 3.4), Float3(0.5, y + 1.3, 4.6 - (y - 3.5) * 0.17)) }
+        let hub = Float3(0, 13.6, 4.4)
+        Primitives.tube(into: &m, from: Float3(0, 13.6, 2), to: hub + Float3(0, 0, 0.4), radius: 0.35, sides: 8, color: dark)
+        for k in 0..<4 {
+            let a = Float(k) * .pi / 2 + 0.5, dir = Float3(cos(a), sin(a), 0), side = Float3(-sin(a), cos(a), 0)
+            Primitives.tube(into: &m, from: hub, to: hub + dir * 9.4, radius: 0.13, sides: 4, color: white)
+            Primitives.tube(into: &m, from: hub + dir * 1.8 + side * 1.7, to: hub + dir * 9.4 + side * 1.7, radius: 0.06, sides: 4, color: white)
+            for j in 0..<9 {
+                let r = 1.8 + Float(j) * 0.95
+                Primitives.tube(into: &m, from: hub + dir * r, to: hub + dir * r + side * 1.7, radius: 0.045, sides: 3, color: white)
+            }
+        }
+        return m
+    }
+
+    /// Pollard willow: a stout, knobbly trunk and straight shoots. The leaves are planted on top (see `WorldBuilder`).
+    static func pollardWillow(variant: Int) -> Mesh {
+        var m = Mesh()
+        var rng = SeededRandom(seed: 0x9111 &+ UInt64(variant))
+        let bark = Float3(0.34, 0.29, 0.22)
+        Primitives.frustum(into: &m, center: Float3(0, -0.3, 0), bottomRadius: 0.42, topRadius: 0.30, height: 2.1, sides: 7, color: bark)
+        Primitives.blob(into: &m, center: Float3(0, 2.0, 0), radius: Float3(0.52, 0.42, 0.5), color: bark * 0.9, jitter: 0.25, seed: UInt64(variant + 5))
+        for k in 0..<12 {
+            let a = Float(k) * 2.4, tilt = 0.25 + Float(rng.unit()) * 0.75, tip = Float3(cos(a) * tilt, 1, sin(a) * tilt) * Float(rng.range(1.5, 2.2))
+            Primitives.tube(into: &m, from: Float3(0, 2.1, 0), to: Float3(0, 2.1, 0) + tip, radius: 0.04, sides: 3, color: bark)
+        }
+        return m
+    }
 }

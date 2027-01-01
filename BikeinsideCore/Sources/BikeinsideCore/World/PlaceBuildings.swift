@@ -32,6 +32,16 @@ enum PlaceBuildings {
         case 27: return Look(wall: Float3(0.62, 0.20, 0.13), roof: Float3(0.45, 0.20, 0.14), trim: nil, pitch: 0.35) // Etnografiska
         case 28: return Look(wall: Float3(0.90, 0.78, 0.52), roof: copper, trim: white, pitch: 0.3) // Sjöhistoriska
         case 29: return Look(wall: Float3(0.70, 0.55, 0.38), roof: Float3(0.3, 0.3, 0.3), trim: nil, pitch: 0.05)
+        // Österlen: limewashed plaster, brick and pastels under red tiles
+        case 30: return Look(wall: Float3(0.93, 0.91, 0.86), roof: Float3(0.60, 0.29, 0.19), trim: Float3(0.28, 0.38, 0.36), pitch: 0.95)
+        case 31: return Look(wall: Float3(0.90, 0.74, 0.40), roof: Float3(0.58, 0.27, 0.18), trim: white, pitch: 0.95)
+        case 32: return Look(wall: Float3(0.88, 0.66, 0.58), roof: Float3(0.55, 0.26, 0.18), trim: white, pitch: 0.95)
+        case 33: return Look(wall: Float3(0.62, 0.74, 0.80), roof: Float3(0.58, 0.28, 0.19), trim: white, pitch: 0.95)
+        case 34: return Look(wall: Float3(0.62, 0.32, 0.22), roof: Float3(0.50, 0.24, 0.17), trim: white, pitch: 0.85)
+        case 35: return Look(wall: Float3(0.70, 0.77, 0.62), roof: Float3(0.56, 0.27, 0.18), trim: white, pitch: 0.95)
+        case 36: return Look(wall: Float3(0.92, 0.90, 0.85), roof: Float3(0.40, 0.34, 0.26), trim: Float3(0.20, 0.22, 0.22), pitch: 1.1) // thatch
+        case 37: return Look(wall: Float3(0.54, 0.14, 0.10), roof: Float3(0.42, 0.40, 0.38), trim: nil, pitch: 0.75)                    // barn
+        case 38: return Look(wall: Float3(0.74, 0.74, 0.72), roof: Float3(0.36, 0.36, 0.37), trim: nil, pitch: 0.12)                    // workshop
         default: return Look(wall: Float3(0.60, 0.57, 0.52), roof: slate, trim: nil)
         }
     }

@@ -70,7 +70,7 @@ All data sparas lokalt i `~/Library/Application Support/Pedly`. Det enda som ski
 
 ## Grafik och licenser
 
-Djurgården runt bygger på kartdata © OpenStreetMaps bidragsgivare
+Djurgården runt och Österlen runt bygger på kartdata © OpenStreetMaps bidragsgivare
 ([ODbL](https://www.openstreetmap.org/copyright)) och höjddata från EU-DEM, framtagen med
 Copernicus-data och information finansierad av Europeiska unionen. Bearbetas av `scripts/make_place.py`.
 

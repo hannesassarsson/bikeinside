@@ -4,7 +4,7 @@ import Foundation
 /// generated Swedish landscape.
 public enum RouteLibrary {
     public static let all: [RouteBlueprint] = [
-        skogsslingan, djurgarden, sjorundan, fjallvagen, serpentinen, langbacken, mastberget,
+        skogsslingan, djurgarden, osterlen, sjorundan, fjallvagen, serpentinen, langbacken, mastberget,
         skargardsvagen, hogakusten, grusvagen, fabodvagen, milrundan, storsjoleden,
         gruvbyn, slottsrundan, kalfjallsvagen, raukkusten,
     ]

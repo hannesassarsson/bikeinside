@@ -361,6 +361,7 @@ public enum WorldBuilder {
         let base: [(spacing: Double, minD: Double, maxD: Double)] = long
             ? [(12.5, 9, 150), (26, 150, 650)]
             : [(10.5, 9, 210), (18, 210, 850)]
+        let rural = terrain.place?.rural == true
         // Full trees by the road, lighter ones behind them, then portraits of trees. The rings
         // tighten on long routes so the memory stays bounded.
         let lodScale = min(1, max(0.45, 10_000 / route.length)) * (quality == .low ? 0.6 : 1)
@@ -380,7 +381,7 @@ public enum WorldBuilder {
                     guard dApprox >= band.minD - terrain.cellSize, dApprox < band.maxD else { continue }
                     let density = terrain.forestDensity(x: jx, z: jz)
                     // sparse lone trees in meadows, thick in forests
-                    guard roll < 0.05 + density * 0.9 else { continue }
+                    guard roll < (terrain.crop(at: jx, jz) == nil ? 0.05 : 0.006) + density * 0.9 else { continue }
                     guard let spot = usable(jx, jz, clearance: max(band.minD, 9)) else { continue }
                     if spot.n.y < 0.8 { continue }
                     if let tl = style.treeLine, spot.h > tl + (density - 0.5) * 40 { continue }
@@ -391,7 +392,11 @@ public enum WorldBuilder {
                     let species: Int
                     let light = Float(0.82 + 0.34 * variant) // no two trees quite the same green
                     let tint: Float3
-                    if kindRoll < birchShare {
+                    if rural, kindRoll < 0.9 { // Skåne: beech, elm and birch, hardly any spruce
+                        species = kindRoll < 0.62 ? 3 : 2
+                        tree = species == 3 ? nature.broadleaf : nature.birch
+                        tint = Float3(light * Float(0.94 + 0.12 * scaleRoll), light, light * 0.97)
+                    } else if kindRoll < birchShare {
                         // open ground gets a mix of birch and other broadleaf trees
                         species = density < 0.35 && kindRoll < birchShare * 0.5 ? 3 : 2
                         tree = species == 3 ? nature.broadleaf : nature.birch
@@ -430,6 +435,7 @@ public enum WorldBuilder {
                 bx += bushSpacing
                 let dApprox = terrain.roadDistance(x: jx, z: jz)
                 guard dApprox > 5, dApprox < 40, roll < 0.32 else { continue }
+                if terrain.crop(at: jx, jz) != nil { continue }
                 guard let spot = usable(jx, jz, clearance: 6.5) else { continue }
                 if let tl = style.treeLine, spot.h > tl + 120 { continue }
                 let forest = terrain.forestDensity(x: jx, z: jz)
@@ -473,7 +479,7 @@ public enum WorldBuilder {
                     let shuffle = (pick * 991).truncatingRemainder(dividingBy: 1)
                     plant(NatureSet.pick(isFlower ? nature.flowers : nature.grass, shuffle), x: pos.x, z: pos.y, transform: MeshTransform(
                         translation: Float3(Float(pos.x), Float(spot.h) - 0.03, Float(pos.y)), yaw: Float(yaw), uniformScale: Float(sc)),
-                        tint: Float3(repeating: Float(0.85 + 0.3 * roll)))
+                        tint: (terrain.crop(at: pos.x, pos.y).map { $0 * 2.2 } ?? Float3(1, 1, 1)) * Float(0.85 + 0.3 * roll))
                     placedCover += 1
                 }
             }
@@ -553,6 +559,10 @@ public enum WorldBuilder {
                 case .gronaLund: proto = LandmarkMeshes.gronaLund()
                 case .bredablick: proto = LandmarkMeshes.bredablick()
                 case .kaknastornet: proto = LandmarkMeshes.kaknastornet()
+                case .glimmingehus: proto = LandmarkMeshes.glimmingehus()
+                case .whiteChurch: proto = LandmarkMeshes.steppedChurch(stone: false)
+                case .stoneChurch: proto = LandmarkMeshes.steppedChurch(stone: true)
+                case .smockMill: proto = LandmarkMeshes.smockMill()
                 case .village, .farmland, .bridge: continue
                 }
                 meshes[chunkIndex(Double(l.position.x), Double(l.position.z))].append(
@@ -583,12 +593,38 @@ public enum WorldBuilder {
                 let s = route.sample(at: d), right = Vec2(-s.heading.y, s.heading.x)
                 let lp = s.position.xz + right * (side * (Terrain.roadHalfWidth + 2.2))
                 if place.shore(x: lp.x, z: lp.y) > 2, place.cover(x: lp.x + right.x * side * 8, z: lp.y + right.y * side * 8) != PlaceMap.wood,
+                   !rural || place.cover(x: lp.x + right.x * side * 8, z: lp.y + right.y * side * 8) <= PlaceMap.garden,
                    let spot = usable(lp.x, lp.y, clearance: Terrain.roadHalfWidth + 1.5) {
                     meshes[chunkIndex(lp.x, lp.y)].append(lamp, transform: MeshTransform(
                         translation: Float3(Float(lp.x), Float(spot.h), Float(lp.y)), yaw: Float(atan2(right.y * side, -right.x * side))))
                 }
                 side = -side
                 d += 34
+            }
+            if rural { // rows of pollard willows between the road and the fields
+                let willows = (0..<3).map { LandmarkMeshes.pollardWillow(variant: $0) }
+                var from = 120.0
+                while from < route.length {
+                    let roll = rng.unit(), side = rng.unit() < 0.5 ? -1.0 : 1.0, run = rng.range(140, 320)
+                    defer { from += run + 60 }
+                    guard roll < 0.42 else { continue }
+                    for d in stride(from: from, to: min(from + run, route.length), by: 9) {
+                        if landmarks.contains(where: { $0.kind == .glimmingehus && abs($0.routeDistance - d) < 600 }) { continue } // the keep is seen across the fields
+                        let s = route.sample(at: d), right = Vec2(-s.heading.y, s.heading.x), turn = rng.range(0, 2 * .pi), size = rng.range(0.85, 1.15)
+                        let p = s.position.xz + right * (side * (Terrain.roadHalfWidth + 3.6)), field = s.position.xz + right * (side * 18)
+                        guard terrain.crop(at: field.x, field.y) != nil, let spot = usable(p.x, p.y, clearance: Terrain.roadHalfWidth + 3) else { continue }
+                        plant(willows[min(Int(turn), 2)], x: p.x, z: p.y, transform: MeshTransform(
+                            translation: Float3(Float(p.x), Float(spot.h) - 0.1, Float(p.y)), yaw: Float(turn), uniformScale: Float(size)), tint: Float3(1, 1, 1))
+                        if season != .winter {
+                            let crown = nature.bushes[Int(turn * 10) % nature.bushes.count], b = crown.bounds
+                            let wide = Float(size) * 3.0 / max(b.max.x - b.min.x, b.max.z - b.min.z, 0.1), high = Float(size) * 2.5 / max(b.max.y - b.min.y, 0.1)
+                            plant(crown, x: p.x, z: p.y, transform: MeshTransform(
+                                translation: Float3(Float(p.x), Float(spot.h) + Float(size) * 1.7 - b.min.y * high, Float(p.y)), yaw: Float(turn), scale: Float3(wide, high, wide)))
+                        }
+                        casters.append(ShadowCaster(base: Float3(Float(p.x), Float(spot.h), Float(p.y)), height: 5, radius: 1.7, round: true))
+                        stats.trees += 1
+                    }
+                }
             }
         }
 
@@ -636,7 +672,7 @@ public enum WorldBuilder {
         }
 
         // Rocks: more on mountains, a few boulders elsewhere.
-        let rockCount = Int(Double(route.theme == .mountain ? 1400 : (route.theme == .coast ? 1800 : 350)) * quality.treeDensity)
+        let rockCount = Int(Double(route.theme == .mountain ? 1400 : (route.theme == .coast && route.place == nil ? 1800 : 350)) * quality.treeDensity)
         var placed = 0, attempts = 0
         while placed < rockCount && attempts < rockCount * 20 {
             attempts += 1
